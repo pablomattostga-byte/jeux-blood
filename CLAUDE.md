@@ -1,6 +1,12 @@
-# jeux-blood : jeux et applications en Blood
+# jeux-blood
 
-Réponds en français. Blood est en pré-alpha : la version est fixée à 0.0.27 (`package.blood`, `outils/installer-blood.sh`, skill). Ne change de version que si on te le demande, et change alors les trois ensemble.
+Réponds en français, court.
+
+**Projet en cours : le prototype `carnage/`, en JavaScript.** Lis `CONCEPT.md` et rien d'autre : ni le skill Blood, ni les règles ci-dessous, ni `outils/verifier.sh`. Le joueur autorise le push direct sur `main`.
+
+# Docteur Bocal, en Blood (terminé, seulement si on te le demande)
+
+Blood est en pré-alpha : la version est fixée à 0.0.27 (`package.blood`, `outils/installer-blood.sh`, skill). Ne change de version que si on te le demande, et change alors les trois ensemble.
 
 ## Avant d'écrire du code
 - Lis le skill `.claude/skills/blood/SKILL.md` ; ses dossiers `references/` et `examples/` détaillent la syntaxe et les pièges. Ne devine jamais la syntaxe.
