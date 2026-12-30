@@ -1,0 +1,5 @@
+namespace jeux_blood.web
+
+/// Point d'entrée appelé par la page du navigateur.
+@export("rebond")
+pub fn rebond(t: u32, largeur: u32) -> u32 { jeux_blood.position(t, largeur) }

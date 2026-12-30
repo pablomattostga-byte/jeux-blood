@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blood dans le navigateur</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-content: center; gap: 1rem; background: #14161b; color: #eceef2; font: 1rem system-ui, sans-serif; }
+  canvas { width: min(90vw, 480px); background: #1f232b; border-radius: 8px; }
+  p { margin: 0; text-align: center; }
+</style>
+<canvas id="terrain" width="480" height="120"></canvas>
+<p id="etat">Chargement…</p>
+<script type="module">
+  const etat = document.getElementById("etat");
+  try {
+    const { instance } = await WebAssembly.instantiateStreaming(fetch("../build/jeu.wasm"));
+    const blood = instance.exports;
+    blood.__wasm_call_ctors?.();
+    etat.textContent = `rebond(130, 100) = ${blood.rebond(130, 100) >>> 0}`;
+    const ctx = document.getElementById("terrain").getContext("2d");
+    const dessiner = (ms) => {
+      const x = blood.rebond(Math.floor(ms / 4), 440) >>> 0;
+      ctx.clearRect(0, 0, 480, 120);
+      ctx.fillStyle = "#e5484d";
+      ctx.beginPath();
+      ctx.arc(20 + x, 60, 16, 0, Math.PI * 2);
+      ctx.fill();
+      requestAnimationFrame(dessiner);
+    };
+    requestAnimationFrame(dessiner);
+  } catch (e) {
+    etat.textContent = `Erreur : ${e.message}`;
+  }
+</script>
+</html>
