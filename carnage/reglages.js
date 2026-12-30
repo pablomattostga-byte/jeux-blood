@@ -1,5 +1,19 @@
 // Toutes les valeurs à régler : nom: [valeur, minimum, maximum, pas, 'libellé du curseur']
 export const REGLAGES = {
+  Percuter: {
+    projection: [0.4, 0, 1.5, 0.05, 'Projection'],
+    soulevement: [0.22, 0, 0.6, 0.02, 'Soulèvement'],
+    culbute: [0.13, 0, 0.4, 0.01, 'Culbute'],
+    percee: [0.5, 0, 1, 0.05, 'Vitesse que tu gardes'],
+    ralenti: [1, 0, 3, 0.1, 'Ralenti sur les gros chocs'],
+  },
+  Cible: {
+    allureCible: [70, 0, 200, 5, 'Sa vitesse (km/h, 0 = immobile)'],
+    masseCible: [700, 200, 3000, 50, 'Son poids (toi : 1000)'],
+    solidite: [80, 20, 500, 10, 'Sa solidité'],
+    acharnement: [2, 1, 5, 0.5, 'Dégâts multipliés sur le toit'],
+    tempsToit: [8, 1, 30, 1, 'Temps passé sur le toit (s)'],
+  },
   Moteur: {
     acceleration: [15, 4, 40, 1, 'Accélération'],
     vitesseMax: [160, 60, 300, 5, 'Vitesse maximale (km/h)'],
