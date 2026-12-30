@@ -32,3 +32,10 @@ Moche, mais pas mou : caméra, secousses et son des chocs existent en version si
 - Contrôle : la page démarre sans erreur et répond au doigt, en un seul script. Une capture au plus. Le ressenti se juge par le joueur.
 - Un réglage reçu : modifier `reglages.js`, republier ce seul fichier, répondre en deux phrases.
 - Grouper les appels d'outils. Ne pas relire un fichier déjà lu. Pas de sous-agent, pas de recherche web.
+
+## Un grand jeu avec peu de code
+- **Une seule sorte d'objet** : forme, masse, solidité, récompense. Voiture, zombie, caisse et bus sont des lignes de données, pas du code.
+- **Une seule voiture**, déclinée en adversaires par ses réglages.
+- **Un monde généré** : la route est une liste de points ; le relief et le remplissage viennent d'une formule et d'une graine.
+- **Un éditeur dans le jeu** à l'étape 4 : le joueur pose lui-même tremplins, zombies et bâtiments, puis copie le résultat.
+- **Modèles 3D libres (CC0)** à la place des cubes, seulement une fois les quatre étapes validées. Noter la source et la licence.
