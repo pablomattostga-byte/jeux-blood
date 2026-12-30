@@ -1,5 +1,20 @@
 // Toutes les valeurs à régler : nom: [valeur, minimum, maximum, pas, 'libellé du curseur']
 export const REGLAGES = {
+  Chrono: {
+    depart: [40, 0, 180, 5, 'Temps de départ (s, 0 = sans fin)'],
+    gainZombie: [1, 0, 5, 0.1, 'Temps gagné par zombie'],
+    gainCoup: [2, 0, 10, 0.5, 'Temps gagné par gros choc'],
+    gainToit: [4, 0, 20, 0.5, 'Temps gagné en retournant'],
+    gainExplosion: [10, 0, 40, 1, 'Temps gagné par explosion'],
+    durcissement: [1, 0, 4, 0.1, 'Durcissement au fil de la partie'],
+    tempsCombo: [3, 0.5, 10, 0.5, 'Délai pour enchaîner (s)'],
+  },
+  Zombies: {
+    nombre: [70, 0, 150, 5, 'Nombre'],
+    vitesseZombies: [1.8, 0, 10, 0.2, 'Vitesse (m/s)'],
+    ejection: [0.9, 0, 2, 0.1, 'Projection'],
+    freinZombie: [0.02, 0, 0.2, 0.01, 'Ralentissement par zombie'],
+  },
   Percuter: {
     projection: [0.4, 0, 1.5, 0.05, 'Projection'],
     soulevement: [0.22, 0, 0.6, 0.02, 'Soulèvement'],
@@ -53,5 +68,6 @@ export const REGLAGES = {
   Son: {
     sonMoteur: [0.3, 0, 1, 0.05, 'Moteur'],
     sonChocs: [0.8, 0, 1, 0.05, 'Chocs'],
+    sonBonus: [0.5, 0, 1, 0.05, 'Bonus et alertes'],
   },
 };

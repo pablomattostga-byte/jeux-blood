@@ -29,6 +29,11 @@ function hauteur(x, z) {
   return colline + bord / 60; // les bords remontent et ramènent la voiture
 }
 
+function sol(x, z) { // le relief, tremplin compris
+  const d = x - 65;
+  return Math.max(hauteur(x, z), d > 0 && d < 13.8 && Math.abs(z) < 5 ? 0.0108 * d * d : -Infinity);
+}
+
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#d9b48f');
 scene.fog = new THREE.Fog('#d9b48f', 90, 330);
@@ -204,6 +209,8 @@ function constater(v) { // après chaque pas : chocs et réceptions
   if (contacts.length && v.tempsAir > 0.25 && !v.morte) choc(Math.abs(v.avantDV.dot(contacts[0].raycastResult.hitNormalWorld)) * 0.8, loin);
   v.auSol = contacts.length;
   v.tempsAir = v.auSol ? 0 : v.tempsAir + PAS;
+  if (v === cible && v.haut.y < 0.3 && !v.surToit) { v.surToit = true; if (parMoi() && !v.morte) gagner('toit'); }
+  if (v.haut.y > 0.6) v.surToit = false;
   v.tempsDos = v.haut.y < 0.3 && u.length() < 2 ? v.tempsDos + PAS : 0;
   if (v.tempsDos > (v === moi ? 1.5 : R.tempsToit) && !v.morte) remettre(v);
   for (const axe of ['x', 'z']) if (Math.abs(p[axe]) > DEMI - 12 && p[axe] * u[axe] > 0) u[axe] *= -0.3; // mur invisible
@@ -249,10 +256,12 @@ function heurter(h) { // le joueur percute la cible : la physique a répondu, on
   corps.velocity.lerp(h.moi, R.percee, corps.velocity);
   moi.avantDV.copy(corps.velocity); cible.avantDV.copy(u);
   choc(force * 0.7, 0, true);
+  if (force > 10 && !cible.morte) gagner('coup');
   if (force > 10) lenteur = Math.max(lenteur, force * 0.008 * R.ralenti);
   for (let i = 0; i < force; i++) jeter(h.point, [u.x * 0.5 + hasard(7), hasard(4) + 5, u.z * 0.5 + hasard(7)], i % 3 ? '#ffb02e' : '#2f7fd1', i % 3 ? 0.1 : 0.22, 0.7);
   blesser(force);
 }
+const parMoi = () => monde.time - dernierHeurt < 4; // ce qui lui arrive après mon coup est à mon crédit
 function blesser(degats) {
   if (cible.morte) return;
   cible.vie -= degats / R.solidite * (cible.haut.y < 0.3 ? R.acharnement : 1);
@@ -272,10 +281,12 @@ function exploser() {
   secousse = Math.max(secousse, 1 / (1 + loin / 40));
   bruitDeChoc(1 / (1 + loin / 60), 1.7);
   lenteur = Math.max(lenteur, 0.6 * R.ralenti);
+  if (parMoi()) gagner('explosion');
+  for (const z of zombies) if (!z.vol && Math.hypot(z.x - p.x, z.z - p.z) < 9) faucher(z, { x: (z.x - p.x) * 2, z: (z.z - p.z) * 2 }, parMoi());
 }
-function renaitre() { // une neuve, sur le circuit, à bonne distance
+function renaitre(ou) { // une neuve, sur le circuit, à bonne distance
   const ecart = ([x, z]) => Math.abs(Math.hypot(x - corps.position.x, z - corps.position.z) - 90);
-  const i = CIRCUIT.reduce((m, c, k) => ecart(c) < ecart(CIRCUIT[m]) ? k : m, 0), [x, z] = CIRCUIT[i];
+  const i = ou ?? CIRCUIT.reduce((m, c, k) => ecart(c) < ecart(CIRCUIT[m]) ? k : m, 0), [x, z] = CIRCUIT[i];
   etape = (i + 1) % CIRCUIT.length;
   placer(cible, x, z, Math.atan2(-(CIRCUIT[etape][1] - z), CIRCUIT[etape][0] - x));
   cible.vie = 1; cible.morte = 0;
@@ -308,7 +319,7 @@ function debosseler(v) {
 
 // ---------- Éclats, flammes et fumée : des cubes sans physique ----------
 const hasard = a => (Math.random() * 2 - 1) * a;
-const MAX = 260, eclats = [], moule = new THREE.Object3D(), teinte = new THREE.Color();
+const MAX = 420, eclats = [], moule = new THREE.Object3D(), teinte = new THREE.Color();
 const nuee = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(), MAX);
 nuee.frustumCulled = false; scene.add(nuee);
 function jeter(p, v, couleur, taille, duree, poids = 1, gonfle = 0) {
@@ -325,8 +336,8 @@ function animerEclats(dt) {
     if ((e.age += dt) > e.duree) { eclats.splice(i, 1); continue; }
     e.v[1] -= R.gravite * e.poids * dt;
     for (let k = 0; k < 3; k++) e.p[k] += e.v[k] * dt;
-    const sol = hauteur(e.p[0], e.p[2]) + e.taille / 2;
-    if (e.p[1] < sol) { e.p[1] = sol; e.v[1] *= -0.45; e.v[0] *= 0.7; e.v[2] *= 0.7; e.tour *= 0.6; }
+    const bas = sol(e.p[0], e.p[2]) + e.taille / 2;
+    if (e.p[1] < bas) { e.p[1] = bas; e.v[1] *= -0.45; e.v[0] *= 0.7; e.v[2] *= 0.7; e.tour *= 0.6; }
   }
   eclats.forEach((e, i) => {
     moule.position.set(...e.p); moule.rotation.set(e.age * e.tour, e.tour, e.age * e.tour * 0.7);
@@ -336,6 +347,149 @@ function animerEclats(dt) {
   nuee.count = eclats.length; nuee.instanceMatrix.needsUpdate = true;
   if (nuee.instanceColor) nuee.instanceColor.needsUpdate = true;
 }
+
+// ---------- Zombies : des hordes qui marchent vers le joueur ----------
+const zombies = [], TROUPE = 150;
+const horde = { x: 0, z: 0, reste: 0 };
+const foule = (() => { // un seul modèle fait de cubes, répété
+  const pos = [], nor = [], col = [];
+  for (const [l, h, p, x, y, z, c] of [
+    [0.3, 0.8, 0.26, 0, 0.4, -0.17, '#3b3a4a'], [0.3, 0.8, 0.26, 0, 0.4, 0.17, '#3b3a4a'], [0.38, 0.75, 0.7, 0, 1.15, 0, '#8a5a78'],
+    [0.42, 0.42, 0.42, 0.05, 1.75, 0, '#8fd14a'], [0.75, 0.17, 0.17, 0.45, 1.4, -0.28, '#8fd14a'], [0.75, 0.17, 0.17, 0.45, 1.3, 0.28, '#8fd14a'],
+    [0.04, 0.09, 0.09, 0.27, 1.8, -0.1, '#c8102e'], [0.04, 0.09, 0.09, 0.27, 1.8, 0.1, '#c8102e'],
+  ]) {
+    const g = new THREE.BoxGeometry(l, h, p).translate(x, y, z).toNonIndexed(), k = new THREE.Color(c);
+    pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array);
+    for (let i = 0; i < 36; i++) col.push(k.r, k.g, k.b);
+  }
+  const geo = new THREE.BufferGeometry();
+  for (const [nom, a] of [['position', pos], ['normal', nor], ['color', col]]) geo.setAttribute(nom, new THREE.Float32BufferAttribute(a, 3));
+  const m = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }), TROUPE);
+  m.castShadow = true; m.frustumCulled = false; scene.add(m);
+  return m;
+})();
+
+function lever(z) { // sort de terre avec sa horde, loin devant ou derrière le joueur
+  if (horde.reste-- <= 0) {
+    const p = corps.position;
+    for (let i = 0; i < 20; i++) {
+      const a = Math.random() * 7, d = 55 + Math.random() * 70;
+      horde.x = borne(p.x + Math.cos(a) * d, -165, 165); horde.z = borne(p.z + Math.sin(a) * d, -165, 165);
+      if (Math.hypot(horde.x - p.x, horde.z - p.z) > 45) break;
+    }
+    horde.reste = 9;
+  }
+  Object.assign(z, { x: horde.x + hasard(8), z: horde.z + hasard(8), y: 0, cap: Math.random() * 7, phase: Math.random() * 7, vol: 0, pousse: 0 });
+}
+function faucher(z, u, mien) {
+  const force = Math.hypot(u.x, u.z);
+  z.vol = 0.001; z.tour = hasard(6) + 4;
+  z.v = [u.x * R.ejection + hasard(3), 4 + force * 0.2 + hasard(2), u.z * R.ejection + hasard(3)];
+  for (let i = 0; i < 7; i++) jeter({ x: z.x, y: z.y + 1.2, z: z.z }, [u.x * 0.5 + hasard(5), 3 + hasard(3), u.z * 0.5 + hasard(5)], i % 2 ? '#8fd14a' : '#4c7a20', 0.22, 1);
+  const loin = Math.hypot(z.x - corps.position.x, z.z - corps.position.z);
+  bruitMou(1 / (1 + loin / 15));
+  if (mien) { gagner('zombie'); secousse = Math.max(secousse, 0.35); }
+}
+function animerZombies(dt) {
+  while (zombies.length < R.nombre) { const z = {}; lever(z); zombies.push(z); }
+  zombies.length = Math.min(zombies.length, R.nombre);
+  const p = corps.position;
+  let pres = Infinity, vu = null;
+  zombies.forEach((z, i) => {
+    let taille = 1, roulis = 0, tangage = 0;
+    if (z.vol) { // fauché : il vole, rebondit, puis disparaît
+      z.vol += dt; z.v[1] -= R.gravite * dt;
+      z.x += z.v[0] * dt; z.y += z.v[1] * dt; z.z += z.v[2] * dt;
+      const bas = sol(z.x, z.z) + 0.2;
+      if (z.y < bas) { z.y = bas; z.v[1] *= -0.4; z.v[0] *= 0.6; z.v[2] *= 0.6; z.tour *= 0.5; }
+      z.angle = (z.angle || 0) + z.tour * dt; tangage = -z.angle; taille = borne((3 - z.vol) * 2, 0, 1);
+      if (z.vol > 3) { z.angle = 0; lever(z); }
+    } else {
+      const dx = p.x - z.x, dz = p.z - z.z, d = Math.hypot(dx, dz);
+      if (d < pres) { pres = d; vu = z; }
+      if (d > 190) lever(z);
+      if (d < 70) { const vise = Math.atan2(-dz, dx); z.cap += Math.atan2(Math.sin(vise - z.cap), Math.cos(vise - z.cap)) * vers(2, dt); }
+      const pas = d > 2.2 ? R.vitesseZombies * dt : 0;
+      z.x = borne(z.x + Math.cos(z.cap) * pas, -185, 185); z.z = borne(z.z - Math.sin(z.cap) * pas, -185, 185); z.y = sol(z.x, z.z);
+      z.pousse = Math.min(1, z.pousse + dt); taille = z.pousse;
+      z.phase += dt * (2 + R.vitesseZombies * 2.5); roulis = Math.sin(z.phase) * 0.16; tangage = -0.12;
+      for (const v of [moi, cible]) { // touché par une voiture ?
+        const c = v.corps.position, ex = z.x - c.x, ey = z.y + 0.9 - c.y, ez = z.z - c.z;
+        if (Math.abs(ex) + Math.abs(ez) > 5) continue;
+        const cote = ex * v.droite.x + ey * v.droite.y + ez * v.droite.z;
+        if (Math.abs(ex * v.avant.x + ey * v.avant.y + ez * v.avant.z) > 2.4 || Math.abs(cote) > 1.55 || Math.abs(ey) > 1.7) continue;
+        const u = v.corps.velocity;
+        if (u.length() > 4) {
+          faucher(z, u, v === moi || parMoi());
+          if (v === moi) { u.x *= 1 - R.freinZombie; u.z *= 1 - R.freinZombie; v.avantDV.copy(u); }
+          break;
+        }
+        z.x += v.droite.x * Math.sign(cote) * 0.1; z.z += v.droite.z * Math.sign(cote) * 0.1;
+      }
+    }
+    moule.position.set(z.x, z.y, z.z); moule.rotation.set(roulis, z.cap, tangage, 'YXZ'); moule.scale.setScalar(taille * 1.15); moule.updateMatrix();
+    foule.setMatrixAt(i, moule.matrix);
+  });
+  moule.rotation.order = 'XYZ';
+  foule.count = zombies.length; foule.instanceMatrix.needsUpdate = true;
+  viser('zombies', vu);
+}
+
+// ---------- Partie : le chrono, que le chaos recharge ----------
+const PRIMES = { zombie: ['gainZombie', 10], coup: ['gainCoup', 25], toit: ['gainToit', 50], explosion: ['gainExplosion', 200] };
+const partie = {};
+function commencer() {
+  Object.assign(partie, { chrono: R.depart, duree: 0, score: 0, combo: 0, meilleur: 0, dernier: -99, lancee: false, finie: 0, zombie: 0, coup: 0, toit: 0, explosion: 0 });
+  placer(moi, 0, 0, 0); debosseler(moi);
+  renaitre(1);
+  zombies.length = 0; Object.assign(horde, { x: 42, z: 0, reste: 10 }); // la première horde attend devant le tremplin
+  $('fin').hidden = true;
+}
+function gagner(type) {
+  if (partie.finie) return;
+  const [cle, points] = PRIMES[type], p = partie;
+  p.lancee = true; p[type]++;
+  p.combo = p.duree - p.dernier < R.tempsCombo ? p.combo + 1 : 1;
+  p.dernier = p.duree; p.meilleur = Math.max(p.meilleur, p.combo);
+  p.score += points * p.combo;
+  const s = R[cle] / (1 + p.duree / 100 * R.durcissement); // la partie se corse peu à peu
+  p.chrono += s;
+  $('gain').textContent = (R.depart ? `+${s.toFixed(1).replace('.', ',')} s` : `+${points * p.combo}`) + (p.combo > 1 ? `  ×${p.combo}` : '');
+  $('gain').animate([{ opacity: 1, transform: `scale(${1.2 + Math.min(p.combo, 20) * 0.04})` }, { opacity: 1, transform: 'scale(1)', offset: 0.3 }, { opacity: 0, transform: 'translateY(-30px)' }], 1100);
+  note(440 * 2 ** ([0, 2, 4, 7, 9][p.combo % 5] / 12 + Math.min(2, Math.floor(p.combo / 5))), 0.12, 0.12);
+}
+function compter(dt) {
+  const p = partie;
+  if (p.finie) { // moteur coupé ; le bilan arrive un peu après, pour ne pas le toucher par erreur
+    Object.assign(cmd, { volant: 0, gaz: 0, frein: 0, main: 0 });
+    if ((p.finie += dt) > 1.2 && $('fin').hidden) bilan();
+    return;
+  }
+  p.lancee ||= !!(cmd.gaz || cmd.frein);
+  if (p.lancee && $('panneau').hidden) { // régler met le chrono en pause
+    const avant = Math.ceil(p.chrono);
+    p.duree += dt;
+    if (R.depart) {
+      p.chrono -= dt;
+      if (p.chrono < 6 && Math.ceil(p.chrono) < avant) note(880, 0.08, 0.15, 'square');
+      if (p.chrono <= 0) { p.chrono = 0; p.finie = dt; lenteur = 0.8; note(220, 0.5, 0.25, 'square'); note(147, 1, 0.25, 'square', 0.35); }
+    }
+  }
+  $('chrono').textContent = R.depart ? Math.ceil(p.chrono) : '∞';
+  $('chrono').classList.toggle('urgent', !!R.depart && p.chrono < 10);
+  $('score').textContent = p.score;
+}
+function bilan() {
+  let record = 0;
+  try { record = +localStorage.getItem('carnage-record') || 0; if (partie.score > record) localStorage.setItem('carnage-record', partie.score); } catch {}
+  const p = partie, bat = p.score > record && p.score > 0, min = Math.floor(p.duree / 60), sec = String(Math.floor(p.duree % 60)).padStart(2, '0');
+  $('bilan-titre').textContent = bat ? 'Nouveau record !' : 'Temps écoulé';
+  $('bilan-score').textContent = p.score;
+  $('bilan-record').textContent = bat ? `Ancien record : ${record}` : `Record : ${record}`;
+  $('bilan-detail').textContent = `${p.zombie} zombie${p.zombie > 1 ? 's' : ''}, ${p.explosion} voiture${p.explosion > 1 ? 's' : ''}, enchaînement ×${p.meilleur}, tenu ${min}:${sec}`;
+  $('fin').hidden = false;
+}
+$('rejouer').onclick = e => { commencer(); lireCommandes(); e.currentTarget.blur(); };
 
 // ---------- Chocs : secousse et bruit ----------
 let secousse = 0, dernierChoc = 0, chocs = 0;
@@ -382,6 +536,20 @@ function bruitDeChoc(f, longueur = 0, metal = false) {
     g.gain.setValueAtTime(f * 0.13 * R.sonChocs, t); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.12 + f * 0.25);
     m.connect(g); m.start(t); m.stop(t + 0.5);
   }
+}
+function bruitMou(f) { // zombie fauché
+  if (!son || !R.sonChocs) return;
+  const { ctx } = son, t = ctx.currentTime, g = son.gain(0, son.sortie), src = ctx.createBufferSource(), passe = son.filtre('lowpass', 1400, g);
+  passe.frequency.exponentialRampToValueAtTime(150, t + 0.18);
+  g.gain.setValueAtTime(f * 0.9 * R.sonChocs, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+  src.buffer = son.bruit; src.connect(passe); src.start(t, Math.random() * 0.7); src.stop(t + 0.2);
+}
+function note(hz, duree, volume, forme = 'triangle', attente = 0) {
+  if (!son || !R.sonBonus) return;
+  const t = son.ctx.currentTime + attente, g = son.gain(0, son.sortie), o = son.ctx.createOscillator();
+  o.type = forme; o.frequency.value = hz; o.connect(g);
+  g.gain.setValueAtTime(volume * R.sonBonus * 2, t); g.gain.exponentialRampToValueAtTime(0.001, t + duree);
+  o.start(t); o.stop(t + duree);
 }
 function sonContinu() {
   if (!son) return;
@@ -502,7 +670,12 @@ $('copier').onclick = async () => {
 };
 
 // ---------- Boucle ----------
-const fleche = $('fleche'), jauge = $('jauge'), metres = $('metres');
+function viser(id, p) { // flèche et distance vers un point
+  const dx = p ? p.x - auto.position.x : 0, dz = p ? p.z - auto.position.z : 0;
+  $(id).style.visibility = p ? '' : 'hidden';
+  $(id).firstElementChild.style.transform = `rotate(${Math.atan2(dz * regard.x - dx * regard.z, dx * regard.x + dz * regard.z)}rad)`;
+  $(id).lastElementChild.textContent = Math.round(Math.hypot(dx, dz)) + ' m';
+}
 function avancer(reel) {
   const dt = lenteur > 0 ? reel * 0.2 : reel; // les gros chocs ralentissent le temps
   lenteur -= reel;
@@ -522,12 +695,10 @@ function avancer(reel) {
   }
   soleil.target.position.copy(auto.position);
   soleil.position.copy(auto.position).add(cible3.set(-14, 40, 12));
-  animerEclats(dt); cadrer(reel); sonContinu();
+  compter(dt); animerZombies(dt); animerEclats(dt); cadrer(reel); sonContinu();
   $('vitesse').textContent = Math.round(corps.velocity.length() * 3.6);
-  const dx = cible.auto.position.x - auto.position.x, dz = cible.auto.position.z - auto.position.z;
-  fleche.style.transform = `rotate(${Math.atan2(dz * regard.x - dx * regard.z, dx * regard.x + dz * regard.z)}rad)`;
-  jauge.style.width = cible.vie * 100 + '%';
-  metres.textContent = Math.round(Math.hypot(dx, dz)) + ' m';
+  viser('cible', cible.auto.position);
+  $('jauge').style.width = cible.vie * 100 + '%';
 }
 let avantT = 0;
 function image(t) {
@@ -535,7 +706,7 @@ function image(t) {
   rendu.render(scene, camera);
   requestAnimationFrame(image);
 }
-placer(moi, 0, 0, 0); placer(cible, 28, 0, 0);
+commencer();
 $('message').hidden = true;
 requestAnimationFrame(t => { avantT = t; image(t + 1); });
-window.carnage = { avancer, placer, moi, cible, R, eclats, etat: () => ({ chocs, secousse, lenteur, etape }) }; // pour le contrôle
+window.carnage = { avancer, placer, moi, cible, R, eclats, zombies, partie, commencer, etat: () => ({ chocs, secousse, lenteur, etape }) }; // pour le contrôle
