@@ -1,0 +1,696 @@
+/// Les règles du jeu, sans écran ni horloge : `nouveau`, puis `pas` soixante fois par seconde.
+///
+/// Les distances sont en 256es d'unité ; une case mesure 16 unités. Un corps est repéré par le
+/// milieu de ses pieds.
+namespace moteur
+
+pub const CASE: i32 = 4096
+const UNITE: i32 = 256
+pub const MAX_ROBOTS: u64 = 24
+pub const MAX_OBJETS: u64 = 64
+pub const MAX_TIRS: u64 = 16
+
+const DEMI: i32 = 1280
+const HAUT: i32 = 5632
+const CUBE_DEMI: i32 = 1792
+const CUBE_HAUT: i32 = 3584
+const ROBOT_HAUT: i32 = 4608
+
+const GRAVITE: i32 = 62
+const CHUTE_MAX: i32 = 1400
+const VITESSE: i32 = 440
+const SAUT: i32 = -1320
+const RESSORT: i32 = -1920
+pub const CUBE_DUREE: i32 = 420
+pub const COEURS: i32 = 3
+pub const BOSS_PV: i32 = 5
+
+// Boutons.
+pub const GAUCHE: u32 = 1
+pub const DROITE: u32 = 2
+pub const SAUTER: u32 = 4
+pub const TIRER: u32 = 8
+
+// Phases de la partie.
+pub const EN_JEU: i32 = 0
+pub const PERDU: i32 = 1
+pub const GAGNE: i32 = 2
+
+// Genres de robots.
+pub const PATROUILLEUR: i32 = 1
+pub const DRONE: i32 = 2
+pub const TOURELLE: i32 = 3
+
+// États d'un robot.
+pub const ACTIF: i32 = 0
+pub const CUBE: i32 = 1
+pub const BRISE: i32 = 2
+
+// Genres d'objets.
+pub const AMPOULE: i32 = 1
+pub const COEUR: i32 = 2
+pub const DRAPEAU: i32 = 3
+
+// Genres de tirs.
+pub const RAYON: i32 = 1
+pub const BOULET: i32 = 2
+pub const ONDE: i32 = 3
+
+// États du boss.
+pub const ABSENT: i32 = 0
+pub const ENTREE: i32 = 1
+pub const VOL: i32 = 2
+pub const VISEE: i32 = 3
+pub const PLONGEON: i32 = 4
+pub const COINCE: i32 = 5
+pub const REMONTE: i32 = 6
+pub const VAINCU: i32 = 7
+
+// Sons du dernier pas, un bit chacun.
+pub const S_SAUT: u32 = 1
+pub const S_TIR: u32 = 2
+pub const S_CUBE: u32 = 4
+pub const S_BRISE: u32 = 8
+pub const S_AMPOULE: u32 = 16
+pub const S_BLESSE: u32 = 32
+pub const S_RESSORT: u32 = 64
+pub const S_DRAPEAU: u32 = 128
+pub const S_COEUR: u32 = 256
+pub const S_PING: u32 = 512
+pub const S_BOSS: u32 = 1024
+pub const S_IMPACT: u32 = 2048
+pub const S_VICTOIRE: u32 = 4096
+pub const S_ENTREE: u32 = 8192
+
+@derive(Copy) @repr(C)
+pub struct Corps {
+    pub x: i32
+    pub y: i32
+    pub vx: i32
+    pub vy: i32
+}
+
+@derive(Copy) @repr(C)
+pub struct Robot {
+    pub genre: i32
+    pub c: Corps
+    pub dir: i32
+    pub etat: i32
+    pub t: i32
+    pub x0: i32
+    pub y0: i32
+}
+
+@derive(Copy) @repr(C)
+pub struct Objet {
+    pub genre: i32
+    pub x: i32
+    pub y: i32
+    pub pris: i32
+}
+
+@derive(Copy) @repr(C)
+pub struct Tir {
+    pub genre: i32
+    pub x: i32
+    pub y: i32
+    pub vx: i32
+    pub t: i32
+}
+
+@derive(Copy) @repr(C)
+pub struct Boss {
+    pub etat: i32
+    pub x: i32
+    pub y: i32
+    pub dir: i32
+    pub t: i32
+    pub pv: i32
+}
+
+/// Toute la partie. Le navigateur n'en garde que l'adresse.
+@repr(C)
+pub struct Jeu {
+    pub phase: i32
+    pub t: i32
+    pub heros: Corps
+    pub dir: i32
+    pub sol: i32
+    pub elan: i32
+    pub envie: i32
+    pub cadence: i32
+    pub coeurs: i32
+    pub abri: i32
+    pub recul: i32
+    pub reprise_x: i32
+    pub reprise_y: i32
+    pub ampoules: i32
+    pub total: i32
+    pub ko: i32
+    pub essais: i32
+    pub avant: u32
+    pub sons: u32
+    pub nb_robots: i32
+    pub nb_objets: i32
+    pub boss: Boss
+    pub robots: [Robot; 24]
+    pub objets: [Objet; 64]
+    pub tirs: [Tir; 16]
+}
+
+fn arret(x: i32, y: i32) -> Corps { Corps { x, y, vx: 0, vy: 0 } }
+
+fn vide() -> Jeu {
+    Jeu {
+        phase: EN_JEU, t: 0, heros: arret(0, 0), dir: 1, sol: 0, elan: 0, envie: 0, cadence: 0,
+        coeurs: COEURS, abri: 0, recul: 0, reprise_x: 0, reprise_y: 0, ampoules: 0, total: 0, ko: 0,
+        essais: 0, avant: 0, sons: 0, nb_robots: 0, nb_objets: 0,
+        boss: Boss { etat: ABSENT, x: 0, y: 0, dir: -1, t: 0, pv: BOSS_PV },
+        robots: [Robot { genre: 0, c: arret(0, 0), dir: -1, etat: BRISE, t: 0, x0: 0, y0: 0 }; 24],
+        objets: [Objet { genre: 0, x: 0, y: 0, pris: 1 }; 64],
+        tirs: [Tir { genre: 0, x: 0, y: 0, vx: 0, t: 0 }; 16],
+    }
+}
+
+fn poser_robots(mut j: Jeu) {
+    let n: u64 = 0
+    for c in 0..niveau.COLONNES {
+        for l in 0..niveau.LIGNES {
+            let genre = match niveau.lire(c, l) { 'r' => PATROUILLEUR, 'd' => DRONE, 't' => TOURELLE, _ => 0 }
+            if genre != 0 && n < MAX_ROBOTS {
+                let x = c * CASE + CASE / 2
+                let y = (l + 1) * CASE
+                j.robots[n] = Robot { genre, c: arret(x, y), dir: -1, etat: ACTIF, t: 0, x0: x, y0: y }
+                n += 1
+            }
+        }
+    }
+    j.nb_robots = n.to_i32()
+}
+
+fn poser_objets(mut j: Jeu) {
+    let n: u64 = 0
+    for c in 0..niveau.COLONNES {
+        for l in 0..niveau.LIGNES {
+            let q = niveau.lire(c, l)
+            let x = c * CASE + CASE / 2
+            let y = (l + 1) * CASE
+            let genre = match q { 'o' => AMPOULE, 'h' => COEUR, 'P' => DRAPEAU, _ => 0 }
+            if genre != 0 && n < MAX_OBJETS {
+                j.objets[n] = Objet { genre, x, y, pris: 0 }
+                n += 1
+                if genre == AMPOULE { j.total += 1 }
+            }
+            if q == '@' {
+                j.reprise_x = x
+                j.reprise_y = y
+            }
+        }
+    }
+    j.nb_objets = n.to_i32()
+}
+
+fn replacer(mut j: Jeu) {
+    j.heros = arret(j.reprise_x, j.reprise_y)
+    j.dir = 1
+    j.recul = 0
+    j.elan = 0
+    j.envie = 0
+    j.abri = 90
+}
+
+/// Une partie neuve, au début du niveau.
+pub fn nouveau() -> Jeu {
+    let j = vide()
+    poser_objets(mut j)
+    poser_robots(mut j)
+    replacer(mut j)
+    j.abri = 0
+    j
+}
+
+/// Après une défaite : retour au dernier drapeau, cœurs pleins, ampoules gardées.
+pub fn reprendre(mut j: Jeu) {
+    if j.phase != PERDU { return }
+    j.phase = EN_JEU
+    j.essais += 1
+    j.coeurs = COEURS
+    j.boss = Boss { etat: ABSENT, x: 0, y: 0, dir: -1, t: 0, pv: BOSS_PV }
+    for i in 0..MAX_TIRS { j.tirs[i].genre = 0 }
+    poser_robots(mut j)
+    replacer(mut j)
+}
+
+/// De une à trois étoiles : finir, trouver toutes les ampoules, ne jamais perdre.
+pub fn etoiles(j: Jeu) -> i32 {
+    if j.phase != GAGNE { return 0 }
+    let n = 1
+    if j.ampoules == j.total { n += 1 }
+    if j.essais == 0 { n += 1 }
+    n
+}
+
+// --- Physique ---------------------------------------------------------------------------------
+
+fn case_de(v: i32) -> i32 { if v < 0 { -1 } else { v / CASE } }
+fn ecart(a: i32, b: i32) -> i32 { if a > b { a - b } else { b - a } }
+fn signe(v: i32) -> i32 { if v < 0 { -1 } else { 1 } }
+fn borner(v: i32, bas: i32, haut: i32) -> i32 { if v < bas { bas } else if v > haut { haut } else { v } }
+
+@derive(Copy)
+struct Deplacement {
+    c: Corps
+    sol: bool
+    mur: bool
+    ressort: bool
+}
+
+fn colonne_pleine(col: i32, haut_y: i32, bas_y: i32) -> bool {
+    for l in case_de(haut_y)..(case_de(bas_y) + 1) {
+        if niveau.plein(col, l) { return true }
+    }
+    false
+}
+
+/// Avance un corps d'un pas et l'arrête contre le décor.
+fn deplacer(depart: Corps, demi: i32, haut: i32) -> Deplacement {
+    let c = depart
+    let mur = false
+    c.x += c.vx
+    if c.vx > 0 {
+        let col = case_de(c.x + demi)
+        if colonne_pleine(col, c.y - haut, c.y - 1) {
+            c.x = col * CASE - demi - 1
+            c.vx = 0
+            mur = true
+        }
+    } else if c.vx < 0 {
+        let col = case_de(c.x - demi)
+        if colonne_pleine(col, c.y - haut, c.y - 1) {
+            c.x = (col + 1) * CASE + demi
+            c.vx = 0
+            mur = true
+        }
+    }
+    let sol = false
+    let ressort = false
+    let avant = c.y
+    c.y += c.vy
+    let g = case_de(c.x - demi)
+    let d = case_de(c.x + demi)
+    if c.vy >= 0 {
+        let l = case_de(c.y - 1)
+        let dessus = l * CASE
+        let corniche = avant <= dessus && (niveau.porte(g, l) || niveau.porte(d, l))
+        if niveau.plein(g, l) || niveau.plein(d, l) || corniche {
+            c.y = dessus
+            c.vy = 0
+            sol = true
+            ressort = niveau.lire(case_de(c.x), l) == 'T'
+        }
+    } else {
+        let l = case_de(c.y - haut)
+        if niveau.plein(g, l) || niveau.plein(d, l) {
+            c.y = (l + 1) * CASE + haut
+            c.vy = 0
+        }
+    }
+    Deplacement { c, sol, mur, ressort }
+}
+
+fn tomber(vy: i32) -> i32 { borner(vy + GRAVITE, -4000, CHUTE_MAX) }
+
+// --- Héros ------------------------------------------------------------------------------------
+
+fn crier(mut j: Jeu, son: u32) { j.sons |= son }
+
+fn blesser(mut j: Jeu, depuis_x: i32) {
+    if j.abri > 0 || j.phase != EN_JEU || j.boss.etat == VAINCU { return }
+    j.coeurs -= 1
+    j.abri = 100
+    j.recul = 14
+    j.heros.vx = signe(j.heros.x - depuis_x) * 420
+    j.heros.vy = -760
+    crier(mut j, S_BLESSE)
+    if j.coeurs <= 0 { j.phase = PERDU }
+}
+
+fn tirer(mut j: Jeu, genre: i32, x: i32, y: i32, vx: i32, duree: i32) {
+    for i in 0..MAX_TIRS {
+        if j.tirs[i].genre == 0 {
+            j.tirs[i] = Tir { genre, x, y, vx, t: duree }
+            return
+        }
+    }
+}
+
+fn courir(mut j: Jeu, touches: u32) {
+    let sens: i32 = 0
+    if touches & GAUCHE != 0 { sens -= 1 }
+    if touches & DROITE != 0 { sens += 1 }
+    if j.recul > 0 {
+        j.recul -= 1
+        return
+    }
+    let v = j.heros.vx
+    if sens == 0 {
+        let frein = if j.sol == 1 { 60 } else { 22 }
+        j.heros.vx = if ecart(v, 0) <= frein { 0 } else { v - signe(v) * frein }
+    } else {
+        j.dir = sens
+        let pousse = if v * sens < 0 { 80 } else { 34 }
+        j.heros.vx = borner(v + sens * pousse, -VITESSE, VITESSE)
+    }
+}
+
+fn sauter(mut j: Jeu, touches: u32) {
+    let presse = touches & SAUTER != 0
+    let vient = presse && j.avant & SAUTER == 0
+    j.envie = if vient { 8 } else if j.envie > 0 { j.envie - 1 } else { 0 }
+    j.elan = if j.sol == 1 { 7 } else if j.elan > 0 { j.elan - 1 } else { 0 }
+    if j.envie > 0 && j.elan > 0 && j.recul == 0 {
+        j.heros.vy = SAUT
+        j.envie = 0
+        j.elan = 0
+        j.sol = 0
+        crier(mut j, S_SAUT)
+    }
+    // Relâcher tôt donne un petit saut ; un ressort, lui, va toujours au bout.
+    let lache = !presse && j.avant & SAUTER != 0
+    if lache && j.heros.vy < -420 && j.heros.vy >= SAUT { j.heros.vy = -420 }
+}
+
+fn viser(mut j: Jeu, touches: u32) {
+    if j.cadence > 0 { j.cadence -= 1 }
+    if touches & TIRER != 0 && j.cadence == 0 {
+        j.cadence = 16
+        tirer(mut j, RAYON, j.heros.x + j.dir * 8 * UNITE, j.heros.y - 10 * UNITE, j.dir * 1300, 28)
+        crier(mut j, S_TIR)
+    }
+}
+
+fn sur_un_cube(mut j: Jeu, avant_y: i32) {
+    if j.heros.vy < 0 { return }
+    for i in 0..j.nb_robots.to_u64() {
+        let r = j.robots[i]
+        if r.etat == CUBE && ecart(r.c.x, j.heros.x) < DEMI + CUBE_DEMI {
+            let dessus = r.c.y - CUBE_HAUT
+            if avant_y <= dessus + 1024 && j.heros.y >= dessus {
+                j.heros.y = dessus
+                j.heros.vy = 0
+                j.sol = 1
+            }
+        }
+    }
+}
+
+/// Au sol, le héros pousse le cube qu'il touche de côté.
+fn pousser(mut j: Jeu) {
+    if j.sol == 0 || j.heros.vx == 0 { return }
+    for i in 0..j.nb_robots.to_u64() {
+        let r = j.robots[i]
+        let devant = (r.c.x - j.heros.x) * signe(j.heros.vx) > 0
+        let cote = ecart(r.c.x, j.heros.x) < DEMI + CUBE_DEMI
+        if r.etat == CUBE && devant && cote && ecart(r.c.y, j.heros.y) < 1024 {
+            j.robots[i].c.vx = j.heros.vx
+        }
+    }
+}
+
+fn bouger_heros(mut j: Jeu, touches: u32) {
+    courir(mut j, touches)
+    sauter(mut j, touches)
+    viser(mut j, touches)
+    j.heros.vy = tomber(j.heros.vy)
+    let avant_y = j.heros.y
+    let d = deplacer(j.heros, DEMI, HAUT)
+    j.heros = d.c
+    j.sol = if d.sol { 1 } else { 0 }
+    if d.ressort {
+        j.heros.vy = RESSORT
+        j.sol = 0
+        crier(mut j, S_RESSORT)
+    }
+    sur_un_cube(mut j, avant_y)
+    pousser(mut j)
+    let gauche = if j.boss.etat == ABSENT { DEMI } else { niveau.ARENE * CASE + DEMI }
+    if j.heros.x < gauche { j.heros.x = gauche }
+    if j.abri > 0 { j.abri -= 1 }
+}
+
+fn dangers_du_decor(mut j: Jeu) {
+    let l = case_de(j.heros.y - 1)
+    let col = case_de(j.heros.x)
+    if niveau.lire(col, l) == '^' && j.heros.y > l * CASE + 6 * UNITE {
+        blesser(mut j, j.heros.x + j.dir * UNITE)
+    }
+    if j.heros.y > (niveau.LIGNES + 3) * CASE {
+        j.coeurs -= 1
+        crier(mut j, S_BLESSE)
+        if j.coeurs <= 0 { j.phase = PERDU } else { replacer(mut j) }
+    }
+}
+
+fn ramasser(mut j: Jeu) {
+    for i in 0..j.nb_objets.to_u64() {
+        let o = j.objets[i]
+        let touche = ecart(o.x, j.heros.x) < DEMI + 6 * UNITE && ecart(o.y - 8 * UNITE, j.heros.y - 11 * UNITE) < 18 * UNITE
+        if o.pris == 0 && touche {
+            if o.genre == AMPOULE {
+                j.objets[i].pris = 1
+                j.ampoules += 1
+                crier(mut j, S_AMPOULE)
+            } else if o.genre == COEUR && j.coeurs < COEURS {
+                j.objets[i].pris = 1
+                j.coeurs += 1
+                crier(mut j, S_COEUR)
+            } else if o.genre == DRAPEAU {
+                j.objets[i].pris = 1
+                j.reprise_x = o.x
+                j.reprise_y = o.y
+                crier(mut j, S_DRAPEAU)
+            }
+        }
+    }
+}
+
+// --- Robots -----------------------------------------------------------------------------------
+
+fn vivre_cube(r: Robot) -> Robot {
+    let n = r
+    n.c.vy = tomber(n.c.vy)
+    let d = deplacer(n.c, CUBE_DEMI, CUBE_HAUT)
+    n.c = d.c
+    if d.sol { n.c.vx = 0 }
+    n.t -= 1
+    if n.t <= 0 {
+        n.etat = ACTIF
+        n.t = 0
+        n.c.vx = 0
+        n.c.vy = 0
+        n.x0 = n.c.x
+    }
+    if n.c.y > (niveau.LIGNES + 3) * CASE { n.etat = BRISE }
+    n
+}
+
+fn vivre_patrouilleur(r: Robot) -> Robot {
+    let n = r
+    n.c.vx = n.dir * 150
+    n.c.vy = tomber(n.c.vy)
+    let d = deplacer(n.c, CUBE_DEMI, ROBOT_HAUT)
+    n.c = d.c
+    let devant = case_de(n.c.x + n.dir * (CUBE_DEMI + 512))
+    let bord = d.sol && !niveau.porte(devant, case_de(n.c.y))
+    let pique = niveau.lire(devant, case_de(n.c.y - 1)) == '^'
+    if d.mur || bord || pique { n.dir = -n.dir }
+    n
+}
+
+fn vivre_drone(r: Robot) -> Robot {
+    let n = r
+    n.c.x += n.dir * 210
+    if ecart(n.c.x, n.x0) > 3 * CASE { n.dir = signe(n.x0 - n.c.x) }
+    if n.c.y > n.y0 { n.c.y -= 160 }
+    n
+}
+
+fn vivre_tourelle(mut j: Jeu, i: u64) {
+    let r = j.robots[i]
+    j.robots[i].dir = signe(j.heros.x - r.c.x)
+    let proche = ecart(j.heros.x, r.c.x) < 8 * CASE && ecart(j.heros.y, r.c.y) < 5 * CASE
+    if !proche {
+        j.robots[i].t = 0
+        return
+    }
+    j.robots[i].t += 1
+    if j.robots[i].t >= 120 {
+        j.robots[i].t = 0
+        let dir = j.robots[i].dir
+        tirer(mut j, BOULET, r.c.x + dir * 9 * UNITE, r.c.y - 10 * UNITE, dir * 430, 150)
+    }
+}
+
+fn mettre_en_cube(mut j: Jeu, i: u64) {
+    j.robots[i].etat = CUBE
+    j.robots[i].t = CUBE_DUREE
+    j.robots[i].c.vx = 0
+    j.robots[i].c.vy = 0
+    crier(mut j, S_CUBE)
+}
+
+fn toucher_heros(mut j: Jeu, i: u64) {
+    let r = j.robots[i]
+    if ecart(r.c.x, j.heros.x) >= DEMI + 6 * UNITE { return }
+    let tete = r.c.y - ROBOT_HAUT + 2 * UNITE
+    if j.heros.y <= tete || j.heros.y - HAUT >= r.c.y { return }
+    let par_dessus = j.heros.vy > 0 && j.heros.y < tete + 8 * UNITE
+    if par_dessus {
+        j.heros.vy = -900
+        mettre_en_cube(mut j, i)
+    } else {
+        blesser(mut j, r.c.x)
+    }
+}
+
+fn vivre_robots(mut j: Jeu) {
+    for i in 0..j.nb_robots.to_u64() {
+        let r = j.robots[i]
+        if r.etat == BRISE || ecart(r.c.x, j.heros.x) > 24 * CASE { continue }
+        if r.etat == CUBE {
+            j.robots[i] = vivre_cube(r)
+            continue
+        }
+        if r.genre == PATROUILLEUR { j.robots[i] = vivre_patrouilleur(r) }
+        if r.genre == DRONE { j.robots[i] = vivre_drone(r) }
+        if r.genre == TOURELLE { vivre_tourelle(mut j, i) }
+        toucher_heros(mut j, i)
+    }
+}
+
+// --- Tirs -------------------------------------------------------------------------------------
+
+/// Le rayon a-t-il touché un robot ? Un robot devient cube, un cube se brise.
+fn rayon_sur_robot(mut j: Jeu, x: i32, y: i32) -> bool {
+    for i in 0..j.nb_robots.to_u64() {
+        let r = j.robots[i]
+        let vise = ecart(r.c.x, x) < 10 * UNITE && y < r.c.y + UNITE && y > r.c.y - ROBOT_HAUT - 2 * UNITE
+        if r.etat != BRISE && vise {
+            if r.etat == ACTIF {
+                mettre_en_cube(mut j, i)
+            } else {
+                j.robots[i].etat = BRISE
+                j.ko += 1
+                crier(mut j, S_BRISE)
+            }
+            return true
+        }
+    }
+    false
+}
+
+fn rayon_sur_boss(mut j: Jeu, x: i32, y: i32) -> bool {
+    let b = j.boss
+    if b.etat == ABSENT || b.etat == VAINCU { return false }
+    if ecart(b.x, x) > 14 * UNITE || y > b.y || y < b.y - 40 * UNITE { return false }
+    if b.etat != COINCE {
+        crier(mut j, S_PING)
+        return true
+    }
+    j.boss.pv -= 1
+    j.boss.t = 0
+    j.boss.etat = if j.boss.pv <= 0 { VAINCU } else { REMONTE }
+    crier(mut j, S_BOSS)
+    true
+}
+
+fn vivre_tirs(mut j: Jeu) {
+    for i in 0..MAX_TIRS {
+        let t = j.tirs[i]
+        if t.genre == 0 { continue }
+        t.x += t.vx
+        t.t -= 1
+        let fini = t.t <= 0 || niveau.plein(case_de(t.x), case_de(t.y))
+        if t.genre == RAYON {
+            if rayon_sur_robot(mut j, t.x, t.y) || rayon_sur_boss(mut j, t.x, t.y) { fini = true }
+        } else {
+            let proche = ecart(t.x, j.heros.x) < DEMI + 3 * UNITE
+            if proche && t.y > j.heros.y - HAUT && t.y < j.heros.y + UNITE && j.abri == 0 {
+                blesser(mut j, t.x)
+                if t.genre == BOULET { fini = true }
+            }
+        }
+        if fini { t.genre = 0 }
+        j.tirs[i] = t
+    }
+}
+
+// --- Boss -------------------------------------------------------------------------------------
+
+const TOIT: i32 = 45056
+const PLAFOND: i32 = 22528
+
+fn changer(mut j: Jeu, etat: i32) {
+    j.boss.etat = etat
+    j.boss.t = 0
+}
+
+fn vivre_boss(mut j: Jeu) {
+    let b = j.boss
+    let bord = niveau.ARENE * CASE
+    if b.etat == ABSENT {
+        if j.heros.x > bord + 4 * CASE {
+            j.boss = Boss { etat: ENTREE, x: bord + 16 * CASE, y: -CASE, dir: -1, t: 0, pv: BOSS_PV }
+            crier(mut j, S_ENTREE)
+        }
+        return
+    }
+    j.boss.t += 1
+    let perdus = BOSS_PV - b.pv
+    if b.etat == ENTREE {
+        j.boss.y = borner(b.y + 300, -CASE, PLAFOND)
+        if b.t > 110 { changer(mut j, VOL) }
+    } else if b.etat == VOL {
+        let dx = borner(j.heros.x - b.x, -300 - perdus * 25, 300 + perdus * 25)
+        j.boss.x = borner(b.x + dx, bord + CASE, bord + 22 * CASE)
+        j.boss.dir = signe(j.heros.x - b.x)
+        if b.t > 110 - perdus * 14 { changer(mut j, VISEE) }
+    } else if b.etat == VISEE {
+        if b.t > 40 { changer(mut j, PLONGEON) }
+    } else if b.etat == PLONGEON {
+        j.boss.y += 1500
+        if j.boss.y >= TOIT {
+            j.boss.y = TOIT
+            changer(mut j, COINCE)
+            crier(mut j, S_IMPACT)
+            if b.pv <= 3 {
+                tirer(mut j, ONDE, b.x - CASE, TOIT - 4 * UNITE, -330, 100)
+                tirer(mut j, ONDE, b.x + CASE, TOIT - 4 * UNITE, 330, 100)
+            }
+        }
+    } else if b.etat == COINCE {
+        if b.t > 115 { changer(mut j, REMONTE) }
+    } else if b.etat == REMONTE {
+        j.boss.y = borner(b.y - 420, PLAFOND, TOIT)
+        if j.boss.y == PLAFOND && b.t > 60 { changer(mut j, VOL) }
+    } else if b.etat == VAINCU && b.t > 170 {
+        j.phase = GAGNE
+        crier(mut j, S_VICTOIRE)
+    }
+    let touche = ecart(j.boss.x, j.heros.x) < DEMI + 11 * UNITE && j.heros.y > j.boss.y - 38 * UNITE && j.heros.y - HAUT < j.boss.y
+    if j.boss.etat == PLONGEON && touche { blesser(mut j, j.boss.x) }
+}
+
+/// Un soixantième de seconde, avec les boutons tenus par le joueur.
+pub fn pas(mut j: Jeu, touches: u32) {
+    j.sons = 0
+    if j.phase != EN_JEU { return }
+    j.t += 1
+    bouger_heros(mut j, touches)
+    dangers_du_decor(mut j)
+    ramasser(mut j)
+    vivre_robots(mut j)
+    vivre_tirs(mut j)
+    vivre_boss(mut j)
+    j.avant = touches
+}

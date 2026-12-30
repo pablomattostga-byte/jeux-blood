@@ -1,5 +1,65 @@
+/// Ce que la page du navigateur peut appeler. Elle garde l'adresse d'un `Jeu` et le fait avancer.
 namespace jeux_blood.web
 
-/// Point d'entrée appelé par la page du navigateur.
-@export("rebond")
-pub fn rebond(t: u32, largeur: u32) -> u32 { jeux_blood.position(t, largeur) }
+@export("jeu_taille")
+pub fn jeu_taille() -> u32 { std.mem.size_of<moteur.Jeu>().to_u32() }
+
+@export("jeu_nouveau")
+pub fn jeu_nouveau(mut j: moteur.Jeu) { j = moteur.nouveau() }
+
+@export("jeu_reprendre")
+pub fn jeu_reprendre(mut j: moteur.Jeu) { moteur.reprendre(mut j) }
+
+@export("jeu_pas")
+pub fn jeu_pas(mut j: moteur.Jeu, touches: u32) { moteur.pas(mut j, touches) }
+
+@export("jeu_colonnes")
+pub fn jeu_colonnes() -> i32 { niveau.COLONNES }
+
+/// Le décor d'une case : `#`, `=`, `^`, `T` ou `.`.
+@export("jeu_decor")
+pub fn jeu_decor(colonne: i32, ligne: i32) -> u32 { niveau.decor(colonne, ligne).to_u32() }
+
+/// Écrit tout ce que la page doit dessiner : 27 nombres sur la partie, puis les robots (6 chacun),
+/// les objets (4 chacun) et les tirs (4 chacun). Rend la quantité écrite.
+@export("jeu_vue")
+pub fn jeu_vue(j: moteur.Jeu, mut s: [i32]) -> u32 {
+    let tete: [i32; 27] = [
+        j.phase, j.t, j.heros.x, j.heros.y, j.heros.vx, j.heros.vy, j.dir, j.sol, j.coeurs, j.abri,
+        j.ampoules, j.total, j.ko, j.essais, j.sons.to_i32(), j.cadence,
+        j.boss.etat, j.boss.x, j.boss.y, j.boss.dir, j.boss.t, j.boss.pv,
+        moteur.etoiles(j), j.nb_robots, j.nb_objets, moteur.MAX_TIRS.to_i32(), moteur.COEURS,
+    ]
+    let n: u64 = 0
+    for v in tete {
+        s[n] = v
+        n += 1
+    }
+    for i in 0..j.nb_robots.to_u64() {
+        let r = j.robots[i]
+        s[n] = r.genre
+        s[n + 1] = r.c.x
+        s[n + 2] = r.c.y
+        s[n + 3] = r.dir
+        s[n + 4] = r.etat
+        s[n + 5] = r.t
+        n += 6
+    }
+    for i in 0..j.nb_objets.to_u64() {
+        let o = j.objets[i]
+        s[n] = o.genre
+        s[n + 1] = o.x
+        s[n + 2] = o.y
+        s[n + 3] = o.pris
+        n += 4
+    }
+    for i in 0..moteur.MAX_TIRS {
+        let t = j.tirs[i]
+        s[n] = t.genre
+        s[n + 1] = t.x
+        s[n + 2] = t.y
+        s[n + 3] = t.vx
+        n += 4
+    }
+    n.to_u32()
+}

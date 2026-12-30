@@ -1,0 +1,126 @@
+namespace moteur
+
+priv fn avancer(mut j: Jeu, touches: u32, fois: i32) {
+    for _ in 0..fois { pas(mut j, touches) }
+}
+
+/// Une partie où seul le robot 0 compte, posé à `cases` cases à droite du héros.
+priv fn face_a_un_robot(cases: i32) -> Jeu {
+    let j = nouveau()
+    j.nb_robots = 1
+    j.robots[0] = Robot { genre: TOURELLE, c: arret(j.heros.x + cases * CASE, j.heros.y), dir: -1, etat: ACTIF, t: 0, x0: 0, y0: j.heros.y }
+    j
+}
+
+test "le héros tient debout et avance" {
+    let j = nouveau()
+    let x = j.heros.x
+    let y = j.heros.y
+    avancer(mut j, 0, 30)
+    assert j.heros.x == x && j.heros.y == y && j.sol == 1
+    avancer(mut j, DROITE, 30)
+    assert j.heros.x > x + 2 * CASE
+}
+
+test "un saut tenu monte de plus de trois cases, un saut bref bien moins" {
+    let haut = nouveau()
+    let bref = nouveau()
+    let sol = haut.heros.y
+    avancer(mut haut, 0, 5)
+    avancer(mut bref, 0, 5)
+    avancer(mut haut, SAUTER, 21)
+    avancer(mut bref, SAUTER, 3)
+    let sommet = sol
+    for _ in 0..30 {
+        pas(mut bref, 0)
+        if bref.heros.y < sommet { sommet = bref.heros.y }
+    }
+    assert sol - haut.heros.y > 3 * CASE
+    assert sol - sommet < 2 * CASE
+}
+
+test "le rayon change un robot en cube, le deuxième le brise" {
+    let j = face_a_un_robot(5)
+    avancer(mut j, TIRER, 16)
+    assert j.robots[0].etat == CUBE && j.ko == 0
+    avancer(mut j, TIRER, 20)
+    assert j.robots[0].etat == BRISE && j.ko == 1
+}
+
+test "un cube oublié redevient robot" {
+    let j = face_a_un_robot(5)
+    avancer(mut j, TIRER, 14)
+    assert j.robots[0].etat == CUBE
+    avancer(mut j, 0, CUBE_DUREE + 20)
+    assert j.robots[0].etat == ACTIF
+}
+
+test "on peut monter sur un cube, et le pousser" {
+    let j = face_a_un_robot(3)
+    avancer(mut j, TIRER, 14)
+    let depart = j.robots[0].c.x
+    avancer(mut j, DROITE, 60)
+    assert j.robots[0].c.x > depart + CASE
+    let sol = j.heros.y
+    j.heros = arret(j.robots[0].c.x, sol - 2 * CASE)
+    avancer(mut j, 0, 40)
+    assert j.sol == 1 && j.heros.y == sol - CUBE_HAUT
+}
+
+test "un robot blesse, puis laisse un répit" {
+    let j = face_a_un_robot(0)
+    avancer(mut j, 0, 2)
+    assert j.coeurs == COEURS - 1 && j.abri > 0
+    avancer(mut j, 0, 20)
+    assert j.coeurs == COEURS - 1
+}
+
+test "sans cœur la partie s'arrête, reprendre rend trois cœurs" {
+    let j = nouveau()
+    j.coeurs = 1
+    j.heros.y = 20 * CASE
+    avancer(mut j, 0, 1)
+    assert j.phase == PERDU
+    reprendre(mut j)
+    assert j.phase == EN_JEU && j.coeurs == COEURS && j.essais == 1
+}
+
+test "le boss ne craint le rayon que coincé" {
+    let j = nouveau()
+    j.nb_robots = 0
+    j.heros = arret((niveau.ARENE + 6) * CASE, TOIT)
+    j.boss = Boss { etat: VOL, x: j.heros.x + 3 * CASE, y: TOIT, dir: -1, t: 0, pv: BOSS_PV }
+    assert rayon_sur_boss(mut j, j.boss.x, TOIT - CASE)
+    assert j.boss.pv == BOSS_PV
+    j.boss.etat = COINCE
+    assert rayon_sur_boss(mut j, j.boss.x, TOIT - CASE)
+    assert j.boss.pv == BOSS_PV - 1 && j.boss.etat == REMONTE
+}
+
+test "vaincre le boss fait gagner, avec trois étoiles pour une partie parfaite" {
+    let j = nouveau()
+    j.nb_robots = 0
+    j.heros = arret((niveau.ARENE + 6) * CASE, TOIT)
+    j.boss = Boss { etat: COINCE, x: j.heros.x + 3 * CASE, y: TOIT, dir: -1, t: 0, pv: 1 }
+    j.ampoules = j.total
+    avancer(mut j, TIRER, 250)
+    assert j.phase == GAGNE && etoiles(j) == 3
+}
+
+test "quoi que fasse le joueur, la partie reste cohérente" (seed: u64, mut random: std.Tape) {
+    let j = nouveau()
+    // Départ n'importe où dans le niveau, pour croiser tous les pièges.
+    j.heros.x = random.pick(230).to_i32() * CASE + CASE
+    j.heros.y = 4 * CASE
+    let sains = true
+    for _ in 0..60 {
+        let touches = random.pick(16).to_u32()
+        for _ in 0..12 {
+            pas(mut j, touches)
+            let dedans = j.heros.x > 0 && j.heros.x < niveau.COLONNES * CASE
+            if !dedans || j.coeurs > COEURS || j.coeurs < 0 || j.ampoules > j.total { sains = false }
+        }
+        if j.phase == PERDU { reprendre(mut j) }
+    }
+    assert sains
+}

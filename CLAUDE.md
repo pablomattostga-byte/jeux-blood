@@ -9,7 +9,7 @@ Réponds en français. Blood est en pré-alpha : la version est fixée à 0.0.27
 
 ## Boucle de travail
 1. Éditer, puis `blood test`. Recommencer.
-2. Avant de dire qu'une tâche est finie : `outils/verifier.sh` doit passer en entier (`blood test`, `blood check`, `blood lint`, compilation native, compilation WebAssembly, test dans Chromium).
+2. Avant de dire qu'une tâche est finie : `outils/verifier.sh` doit passer en entier (`blood test`, `blood check`, `blood lint`, compilation native, compilation WebAssembly, joueur automatique, page assemblée, test sur téléphone simulé).
 3. Un échec se montre tel quel. Ne jamais retirer ni affaiblir un test pour faire passer le contrôle.
 
 ## Conventions
@@ -18,6 +18,9 @@ Réponds en français. Blood est en pré-alpha : la version est fixée à 0.0.27
 - Toute règle générale (« la balle ne sort jamais ») mérite un test de propriété (`seed: u64, mut random: std.Tape`).
 
 ## Organisation
-- `main.blood` : logique et tests. `web/web.blood` : fonctions exportées vers le navigateur.
-- Une nouvelle fonction exportée : `@export("nom")` et `"nom"` dans `ffi.symbols` de `package.blood`. La compilation part de l'espace de noms `jeux_blood.web` et garde tous ses exports.
-- `web/index.html` : page et dessin (JavaScript minimal). `build/` : résultats, hors git.
+- `jeu/niveau.blood` : la carte du niveau en texte (légende en tête). `jeu/moteur.blood` : toutes les règles, en fonctions pures. `jeu/moteur_tests.blood` : leurs tests.
+- `web/web.blood` : fonctions exportées vers le navigateur (`jeu_*`, déjà autorisées dans `ffi.symbols`). La page garde l'adresse d'un `Jeu` et appelle `jeu_pas` 60 fois par seconde. Si l'ordre de `jeu_vue` change, changer `NOMS` dans la page et les lectures de `outils/joueur-automatique.js`.
+- `web/index.html` : dessin, sons, commandes. Aucune règle du jeu ici.
+- `outils/joueur-automatique.js` : prouve que le niveau est faisable et que chaque ampoule est accessible. À relancer après tout changement de carte ou de physique.
+- `outils/assembler.js` : produit `build/docteur-bocal.html`, le jeu en un seul fichier. `build/` est hors git.
+- Personnages originaux seulement : le dépôt est public, ne pas reprendre de noms ni de dessins de films ou de jeux existants.

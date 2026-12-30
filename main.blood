@@ -1,30 +1,7 @@
 namespace jeux_blood
 
-/// Position d'une balle qui va et vient entre 0 et `largeur`, au temps `t`.
-pub fn position(t: u32, largeur: u32) -> u32 {
-    if largeur == 0 { return 0 }
-    let phase = t.to_u64() % (largeur.to_u64() * 2)
-    let l = largeur.to_u64()
-    if phase <= l { phase.to_u32() } else { (l * 2 - phase).to_u32() }
-}
-
+/// En natif, affiche seulement la fiche du niveau ; le jeu se joue dans le navigateur.
 pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
-    std.sys.Stdio.write_out("position(130, 100) = ${position(130, 100)}\n")?
-}
-
-test "la balle repart en arrière après le bord" {
-    assert position(0, 100) == 0
-    assert position(100, 100) == 100
-    assert position(130, 100) == 70
-    assert position(200, 100) == 0
-}
-
-test "une largeur nulle ne plante pas" {
-    assert position(42, 0) == 0
-}
-
-test "la balle ne sort jamais du terrain" (seed: u64, mut random: std.Tape) {
-    let largeur = random.pick(5000).to_u32()
-    let t = random.pick(1000000).to_u32()
-    assert position(t, largeur) <= largeur
+    let j = moteur.nouveau()
+    std.sys.Stdio.write_out("Docteur Bocal : ${j.nb_robots} robots, ${j.total} ampoules, ${niveau.COLONNES} colonnes\n")?
 }

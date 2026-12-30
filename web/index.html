@@ -1,35 +1,601 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="fr">
+<head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Blood dans le navigateur</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Docteur Bocal</title>
+<meta name="claude:search" content="Jeu de plateforme 2D en un niveau, jouable au doigt sur téléphone ou au clavier. On dirige le Docteur Bocal, un génie du mal au cerveau sous verre, qui change les robots en cubes, grimpe dessus et affronte le Capitaine Mâchoire sur les toits. Style bande dessinée au crépuscule, en français.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Rubik:wght@500;700&display=swap">
 <style>
-  body { margin: 0; min-height: 100vh; display: grid; place-content: center; gap: 1rem; background: #14161b; color: #eceef2; font: 1rem system-ui, sans-serif; }
-  canvas { width: min(90vw, 480px); background: #1f232b; border-radius: 8px; }
-  p { margin: 0; text-align: center; }
+:root{--ciel:#ff6a50;--encre:#24102f;--toit:#38184a;--creme:#fff1d0;--acide:#b8ff2e}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;overscroll-behavior:none}
+body{margin:0;color-scheme:dark;background:var(--encre);color:var(--creme);font:500 16px/1.4 Rubik,system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#jeu{position:fixed;inset:0;display:flex;flex-direction:column}
+#scene{position:relative;flex:1;min-height:0;overflow:hidden;background:var(--ciel)}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#haut{position:absolute;inset:0 0 auto;display:flex;align-items:center;gap:14px;padding:10px 12px;color:var(--encre);font-weight:700;font-size:18px;font-variant-numeric:tabular-nums}
+#haut svg{width:24px;height:24px;display:block}
+#vies{display:flex;gap:3px}#vies .vide{opacity:.28}
+#compte{display:flex;align-items:center;gap:4px}
+#haut button{width:44px;height:44px;border:0;border-radius:50%;background:var(--encre);color:var(--creme);display:grid;place-items:center;padding:0;font:inherit}
+#son{margin-left:auto}
+#pv{position:absolute;left:12px;right:12px;top:62px;color:var(--encre);font-weight:700;font-size:14px}
+#pv i{display:block;height:12px;margin-top:3px;background:var(--encre);border-radius:6px;padding:3px}
+#pv b{display:block;height:6px;border-radius:3px;background:var(--acide);width:100%;transition:width .2s}
+#conseil{position:absolute;left:12px;right:12px;bottom:12px;margin:auto;max-width:460px;width:fit-content;background:var(--creme);color:var(--encre);padding:8px 14px;border-radius:12px;text-align:center;font-size:15px;transition:opacity .25s;pointer-events:none}
+#conseil.off{opacity:0}
+#manette{flex:none;height:min(228px,34vh);background:var(--encre);display:flex;justify-content:space-between;align-items:center;padding:12px 14px 20px;touch-action:none}
+#manette div{display:flex;gap:10px;align-items:center;touch-action:none}
+#manette button{border:0;padding:0;color:var(--creme);background:var(--toit);font:700 15px/1 Rubik,system-ui,sans-serif;touch-action:none;box-shadow:0 6px 0 #150719}
+#manette button.on{transform:translateY(5px);box-shadow:0 1px 0 #150719;filter:brightness(1.35)}
+#manette svg{width:34px;height:34px;pointer-events:none}
+.fl{width:76px;height:96px;border-radius:18px}
+#tir{width:78px;height:78px;border-radius:50%;background:var(--acide)!important;color:var(--encre)!important;align-self:flex-end}
+#saut{width:92px;height:92px;border-radius:50%;background:var(--ciel)!important;color:var(--encre)!important;align-self:flex-start}
+#manette div:last-child{height:122px}
+.ecran{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:12px;padding:20px 20px 26px;text-align:center;color:var(--encre)}
+.ecran h1,.ecran h2{font:400 clamp(38px,12vw,68px)/.98 "Bowlby One",Rubik,sans-serif;margin:0;text-wrap:balance}
+.ecran h2{font-size:clamp(32px,9vw,50px)}
+.ecran p{margin:0;max-width:34ch;font-size:17px}
+#titre{justify-content:space-between;padding-top:22px}
+#titre p{color:var(--creme);margin-bottom:12px}
+.ecran button{min-height:56px;padding:0 34px;border:0;border-radius:28px;background:var(--acide);color:var(--encre);font:700 20px/1 Rubik,system-ui,sans-serif}
+.carte{background:var(--creme);border-radius:22px;padding:22px 20px;width:min(400px,100%);display:grid;gap:12px;justify-items:center;margin:auto}
+.carte dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0;width:100%}
+.carte dt{font-size:13px}.carte dd{margin:0;font-weight:700;font-size:22px;font-variant-numeric:tabular-nums}
+#etoiles{display:flex;gap:6px}#etoiles svg{width:52px;height:52px}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+@media (orientation:landscape){
+  #manette{position:absolute;inset:auto 0 0;height:auto;background:none;padding:0 18px 16px;pointer-events:none;z-index:1}
+  #manette button{pointer-events:auto;opacity:.82}
+  .fl{width:72px;height:72px;border-radius:50%}
+  #tir{width:68px;height:68px}#saut{width:80px;height:80px}#manette div:last-child{height:104px}
+  #conseil{max-width:min(460px,46vw);font-size:14px}
+  #pv{left:28%;right:28%;top:10px}
+  .ecran{padding:12px 20px}.ecran h1{font-size:clamp(34px,8vw,68px)}.carte{padding:14px 20px;gap:8px}#etoiles svg{width:38px;height:38px}
+  body:not(.joue) #manette{display:none}
+}
+@media (orientation:landscape) and (hover:hover) and (pointer:fine){#manette{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
-<canvas id="terrain" width="480" height="120"></canvas>
-<p id="etat">Chargement…</p>
+</head>
+<body>
+<main id="jeu">
+  <div id="scene">
+    <canvas id="toile" aria-label="Le jeu"></canvas>
+    <div id="haut" hidden>
+      <div id="vies" role="img" aria-label="Cœurs"></div>
+      <div id="compte"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2zM8.5 18.5h7V20l-2 2h-3l-2-2z" fill="#24102f"/></svg><span id="nb">0/0</span></div>
+      <button id="son" aria-label="Couper le son"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path id="ondes" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg></button>
+    </div>
+    <div id="pv" hidden>Capitaine Mâchoire<i><b></b></i></div>
+    <p id="conseil" class="off" role="status"></p>
+    <section class="ecran" id="titre">
+      <h1>Docteur Bocal</h1>
+      <div><p id="etat">Traverse les toits, change les robots en cubes et cloue le bec au Capitaine Mâchoire.</p><button id="jouer" disabled>Chargement</button></div>
+    </section>
+    <section class="ecran" id="carte" hidden><div class="carte">
+      <div id="etoiles"></div><h2 id="grand"></h2><p id="petit"></p><dl id="bilan"></dl><button id="suite"></button>
+    </div></section>
+  </div>
+  <div id="manette" aria-label="Commandes">
+    <div><button class="fl" data-b="1" aria-label="Gauche"><svg viewBox="0 0 24 24"><path d="M16 4 7 12l9 8z" fill="currentColor"/></svg></button><button class="fl" data-b="2" aria-label="Droite"><svg viewBox="0 0 24 24"><path d="m8 4 9 8-9 8z" fill="currentColor"/></svg></button></div>
+    <div><button id="tir" data-b="8">Rayon</button><button id="saut" data-b="4">Saut</button></div>
+  </div>
+</main>
+<!-- JEU_WASM : outils/assembler.js place ici le moteur, pour une page en un seul fichier. -->
 <script type="module">
-  const etat = document.getElementById("etat");
-  try {
-    const { instance } = await WebAssembly.instantiateStreaming(fetch("../build/jeu.wasm"));
-    const blood = instance.exports;
-    blood.__wasm_call_ctors?.();
-    etat.textContent = `rebond(130, 100) = ${blood.rebond(130, 100) >>> 0}`;
-    const ctx = document.getElementById("terrain").getContext("2d");
-    const dessiner = (ms) => {
-      const x = blood.rebond(Math.floor(ms / 4), 440) >>> 0;
-      ctx.clearRect(0, 0, 480, 120);
-      ctx.fillStyle = "#e5484d";
-      ctx.beginPath();
-      ctx.arc(20 + x, 60, 16, 0, Math.PI * 2);
-      ctx.fill();
-      requestAnimationFrame(dessiner);
-    };
-    requestAnimationFrame(dessiner);
-  } catch (e) {
-    etat.textContent = `Erreur : ${e.message}`;
+{
+const $ = (id) => document.getElementById(id);
+const toile = $("toile"), c = toile.getContext("2d");
+const calme = matchMedia("(prefers-reduced-motion: reduce)");
+const U = 256, CASE = 16, HAUT = 14 * CASE;
+const ENCRE = "#24102f", CREME = "#fff1d0", ACIDE = "#b8ff2e";
+let W = 390, H = 600, ech = 2, dpr = 1;
+
+// --- Moteur en Blood --------------------------------------------------------------------------
+let B, jeu, vue, colonnes = 240, decor = [], v = null, robots = [], objets = [], tirs = [];
+
+async function charger() {
+  const b64 = globalThis.JEU_WASM;
+  const octets = b64 ? Uint8Array.from(atob(b64), (x) => x.charCodeAt(0)) : await (await fetch("../build/jeu.wasm")).arrayBuffer();
+  B = (await WebAssembly.instantiate(octets)).instance.exports;
+  B.__wasm_call_ctors?.();
+  jeu = B.blood_alloc(B.jeu_taille(), 16) >>> 0;
+  vue = B.blood_alloc(8192, 16) >>> 0;
+  colonnes = B.jeu_colonnes();
+  for (let l = 0; l < 14; l++) decor.push(Array.from({ length: colonnes }, (_, k) => String.fromCharCode(B.jeu_decor(k, l))));
+  B.jeu_nouveau(jeu);
+  lire();
+}
+
+const NOMS = "phase t x y vx vy dir sol coeurs abri ampoules total ko essais sons cadence boss bx by bdir bt pv etoiles nr no nt max".split(" ");
+function lire() {
+  const n = B.jeu_vue(jeu, vue, 2048) >>> 0;
+  const s = new Int32Array(B.memory.buffer, vue, n);
+  v = {};
+  NOMS.forEach((k, i) => v[k] = s[i]);
+  for (const k of ["x", "y", "vx", "vy", "bx", "by"]) v[k] /= U;
+  let i = NOMS.length;
+  const avant = robots;
+  robots = [];
+  for (let k = 0; k < v.nr; k++, i += 6) {
+    const r = { genre: s[i], x: s[i + 1] / U, y: s[i + 2] / U, dir: s[i + 3], etat: s[i + 4], t: s[i + 5] };
+    const a = avant[k];
+    if (a && a.etat !== r.etat && Math.abs(r.x - v.x) < 400) {
+      if (r.etat === 1) eclats(r.x, r.y - 9, ACIDE, 10);
+      if (r.etat === 2 && r.y < 240) eclats(r.x, r.y - 7, "#dfe9ee", 16);
+    }
+    robots.push(r);
   }
+  const vieux = objets;
+  objets = [];
+  for (let k = 0; k < v.no; k++, i += 4) {
+    const o = { genre: s[i], x: s[i + 1] / U, y: s[i + 2] / U, pris: s[i + 3] };
+    if (vieux[k] && !vieux[k].pris && o.pris) eclats(o.x, o.y - 8, o.genre === 2 ? "#ff3d5a" : CREME, 8);
+    objets.push(o);
+  }
+  tirs = [];
+  for (let k = 0; k < v.nt; k++, i += 4) if (s[i]) tirs.push({ genre: s[i], x: s[i + 1] / U, y: s[i + 2] / U, vx: s[i + 3] / U });
+}
+
+// --- Sons -------------------------------------------------------------------------------------
+let audio = null, muet = false, sortie = null, temps = 0, mesure = 0;
+function ouvrirSon() {
+  try {
+    audio ??= new (window.AudioContext || window.webkitAudioContext)();
+    if (!sortie) { sortie = audio.createGain(); sortie.connect(audio.destination); }
+    sortie.gain.value = muet ? 0 : 0.5;
+    audio.resume?.();
+  } catch { audio = null; }
+}
+function bip(f1, f2, d, type = "square", vol = 0.12, quand = 0) {
+  if (!audio || muet) return;
+  const t = audio.currentTime + quand, o = audio.createOscillator(), g = audio.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(f1, t);
+  o.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t + d);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + d);
+  o.connect(g).connect(sortie);
+  o.start(t);
+  o.stop(t + d + 0.02);
+}
+const SONS = [
+  [1, () => bip(260, 560, .13)], [2, () => bip(1500, 380, .12, "sawtooth", .07)], [4, () => { bip(700, 180, .16); bip(180, 360, .1, "square", .1, .12); }],
+  [8, () => { bip(420, 60, .2, "sawtooth", .13); bip(1200, 300, .08, "square", .08); }], [16, () => { bip(880, 890, .07, "triangle", .2); bip(1320, 1330, .13, "triangle", .2, .07); }],
+  [32, () => { bip(300, 70, .32, "sawtooth", .18); navigator.vibrate?.(60); }], [64, () => bip(180, 900, .24, "triangle", .25)],
+  [128, () => [523, 659, 784].forEach((f, i) => bip(f, f, .12, "square", .1, i * .09))], [256, () => { bip(520, 1040, .2, "triangle", .25); }],
+  [512, () => bip(2100, 1900, .1, "triangle", .12)], [1024, () => { bip(200, 50, .4, "sawtooth", .2); bip(900, 200, .2); navigator.vibrate?.(40); }],
+  [2048, () => { bip(110, 28, .4, "sawtooth", .3); navigator.vibrate?.(80); }], [4096, () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => bip(f, f, .16, "square", .12, i * .13))],
+  [8192, () => [392, 392, 523].forEach((f, i) => bip(f, f, .2, "sawtooth", .12, i * .2))],
+];
+const BASSE = [55, 0, 55, 65.4, 0, 55, 82.4, 73.4, 49, 0, 49, 58.3, 0, 49, 73.4, 65.4];
+function musique() {
+  if (!audio || muet || !enCours) return;
+  if (temps < audio.currentTime) temps = audio.currentTime + 0.05;
+  while (temps < audio.currentTime + 0.15) {
+    const f = BASSE[mesure++ % 16], q = temps - audio.currentTime;
+    if (f) bip(f * 2, f * 2, .17, "triangle", .2, q);
+    if (mesure % 4 === 3) bip(5200, 3000, .03, "square", .018, q);
+    temps += v?.boss ? 0.135 : 0.165;
+  }
+}
+
+// --- Effets -----------------------------------------------------------------------------------
+let parts = [], secousse = 0, ecrase = 0;
+function eclats(x, y, couleur, n) {
+  if (calme.matches) return;
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * 6.28, f = 0.6 + Math.random() * 2;
+    parts.push({ x, y, vx: Math.cos(a) * f, vy: Math.sin(a) * f - 1, t: 26 + Math.random() * 14, couleur, s: 1.5 + Math.random() * 2.5 });
+  }
+}
+function vivreEffets() {
+  for (const p of parts) { p.x += p.vx; p.y += p.vy; p.vy += 0.12; p.t--; }
+  parts = parts.filter((p) => p.t > 0);
+  secousse *= 0.86;
+  ecrase *= 0.85;
+}
+
+// --- Dessin -----------------------------------------------------------------------------------
+const hasard = (n) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
+function forme(couleur, trait = ENCRE, l = 1.3) { c.fillStyle = couleur; c.fill(); if (trait) { c.strokeStyle = trait; c.lineWidth = l; c.lineJoin = c.lineCap = "round"; c.stroke(); } }
+function boite(x, y, w, h, r, couleur, trait, l) { c.beginPath(); c.roundRect(x, y, w, h, r); forme(couleur, trait, l); }
+function rond(x, y, r, couleur, trait, l) { c.beginPath(); c.arc(x, y, r, 0, 7); forme(couleur, trait, l); }
+function poly(pts, couleur, trait, l) { c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); forme(couleur, trait, l); }
+function ligne(x1, y1, x2, y2, couleur, l) { c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.strokeStyle = couleur; c.lineWidth = l; c.lineCap = "round"; c.stroke(); }
+
+/// Ciel en aplats, soleil, puis deux rangs d'immeubles qui défilent moins vite.
+function fond(camX, vw, vh) {
+  const bandes = ["#f4503f", "#ff6a50", "#ff8558", "#ffa264", "#ffc07a"];
+  bandes.forEach((b, i) => { c.fillStyle = b; const y = vh * i * 0.16; c.fillRect(0, y, vw, vh - y); });
+  const sx = vw * 0.66 - camX * 0.012, sy = vh - 104;
+  rond(sx, sy, 62, "#ffe0a0", null);
+  rond(sx, sy, 50, "#fff1d0", null);
+  for (const [vit, col, base, amp, larg, fen] of [[0.12, "#e0495a", 78, 62, 34, null], [0.3, "#94305c", 44, 58, 44, "#ffb45e"]]) {
+    const dec = camX * vit, i0 = Math.floor(dec / larg) - 1;
+    for (let i = i0; i < i0 + vw / larg + 3; i++) {
+      const h = base + hasard(i * 3.1 + larg) * amp, x = i * larg - dec, y = vh - h;
+      c.fillStyle = col;
+      c.fillRect(x, y, larg + 0.6, h);
+      if (hasard(i + 9) > 0.6) c.fillRect(x + larg * 0.45, y - 16, 2, 16);
+      if (hasard(i + 4) > 0.72) { c.beginPath(); c.arc(x + larg / 2, y, larg * 0.32, Math.PI, 0); c.fill(); }
+      if (fen) { c.fillStyle = fen; for (let k = 0; k < 9; k++) if (hasard(i * 17 + k) > 0.6) c.fillRect(x + 7 + (k % 3) * 11, y + 9 + Math.floor(k / 3) * 14, 5, 7); }
+    }
+  }
+}
+
+function affiche(x, y) {
+  ligne(x + 12, y + 50, x + 12, y + 90, ENCRE, 4);
+  ligne(x + 78, y + 50, x + 78, y + 90, ENCRE, 4);
+  boite(x, y, 90, 52, 3, CREME, ENCRE, 2.5);
+  c.save(); c.beginPath(); c.rect(x + 2, y + 2, 86, 48); c.clip();
+  c.fillStyle = "#17a79c"; c.fillRect(x, y, 90, 34);
+  c.translate(x + 24, y + 47); c.scale(0.95, 0.95); tete(1, 0); c.restore();
+  c.fillStyle = ENCRE; c.textAlign = "center";
+  c.font = "400 9px 'Bowlby One',Rubik,sans-serif"; c.fillText("SOURIEZ,", x + 63, y + 18);
+  c.fillText("CITOYENS", x + 62, y + 29);
+  c.font = "700 6px Rubik,sans-serif"; c.fillText("Cap. Mâchoire", x + 62, y + 44);
+}
+
+function toits(x0, x1) {
+  c.fillStyle = "#38184a"; c.fillRect(colonnes * CASE, 0, 500, HAUT + 90);
+  for (let k = x0; k <= x1; k++) for (let l = 0; l < 14; l++) {
+    const q = decor[l]?.[k], x = k * CASE, y = l * CASE;
+    if (!q || q === ".") continue;
+    const dessus = l === 0 ? "#" : decor[l - 1][k];
+    if (q === "#") {
+      c.fillStyle = "#38184a"; c.fillRect(x, y, CASE + 0.5, CASE + 0.5);
+      if (l === 13) c.fillRect(x, y, CASE + 0.5, 90);
+      const g = decor[l][k - 1] !== "#", d = decor[l][k + 1] !== "#" && k < colonnes - 1;
+      c.fillStyle = ENCRE;
+      if (g) c.fillRect(x, y, 2, CASE + 0.5);
+      if (d) c.fillRect(x + CASE - 2, y, 2, CASE + 0.5);
+      if (dessus !== "#") {
+        c.fillStyle = "#ff8f5e"; c.fillRect(x - (g ? 2 : 0), y, CASE + 0.5 + (g ? 2 : 0) + (d ? 2 : 0), 3);
+        c.fillStyle = "#6b2f6a"; c.fillRect(x, y + 3, CASE + 0.5, 3);
+      } else if (hasard(k * 7 + l * 31) > 0.5) { c.fillStyle = hasard(k + l * 5) > 0.35 ? "#ffc95e" : "#522566"; c.fillRect(x + 4, y + 3, 8, 9); c.fillStyle = "#38184a"; c.fillRect(x + 7.5, y + 3, 1, 9); }
+    } else if (q === "=") {
+      c.fillStyle = ENCRE; c.fillRect(x, y, CASE + 0.5, 5);
+      c.fillStyle = "#ff8f5e"; c.fillRect(x, y, CASE + 0.5, 2.5);
+      ligne(x + 3, y + 5, x + 8, y + 10, ENCRE, 1.5); ligne(x + 13, y + 5, x + 8, y + 10, ENCRE, 1.5);
+    } else if (q === "^") {
+      for (const [dx, h] of [[3, 11], [8, 14], [13, 10]]) { poly([[x + dx - 2.5, y + 16], [x + dx, y + 16 - h], [x + dx + 2.5, y + 16]], "#cfd9e2", ENCRE, 1); rond(x + dx, y + 16 - h, 1.5, "#ff2f4e", null); }
+    } else if (q === "T") {
+      const e = Math.abs(k * CASE + 8 - v.x) < 24 ? ecrase * 7 : 0;
+      ligne(x + 3, y + 16, x + 3, y + 7 + e, ENCRE, 2); ligne(x + 13, y + 16, x + 13, y + 7 + e, ENCRE, 2);
+      for (let i = 0; i < 4; i++) { c.fillStyle = i % 2 ? CREME : "#17a79c"; c.fillRect(x + i * 4, y + e, 4.2, 7); }
+      c.strokeStyle = ENCRE; c.lineWidth = 1.3; c.strokeRect(x, y + e, 16, 7);
+    }
+  }
+}
+
+/// Brume claire au pied de la ville : les vides entre les toits se voient au premier coup d'œil.
+function brume(vw, vh) {
+  c.fillStyle = "#ffb27a"; c.globalAlpha = 0.45; c.fillRect(0, vh - 62, vw, 62);
+  c.globalAlpha = 0.8; c.fillRect(0, vh - 34, vw, 34);
+  c.globalAlpha = 1;
+}
+
+/// Le Docteur Bocal : un cerveau rose sous un dôme de verre, une blouse sombre, des gants acides.
+function bocal(dir, marche, air, tir, t) {
+  c.save();
+  c.scale(dir, 1);
+  const p = air ? 3 : Math.sin(marche) * 4, rebond = air ? 0 : Math.abs(Math.cos(marche)) * 1;
+  for (const s of [-1, 1]) {
+    ligne(s * 1.5, -7, s * 2 + p * s, -2, ENCRE, 3);
+    boite(s * 2 + p * s - 2, -3 - (air ? s : 0), 6, 3, 1.4, ACIDE, ENCRE, 1);
+  }
+  c.translate(0, -rebond);
+  poly([[-4, -15], [4, -15], [6, -5], [2, -4], [-7 - Math.min(3, Math.abs(p) / 2), -4]], "#5b2a86", ENCRE);
+  ligne(1, -14, 2, -5, "#8f55bd", 1);
+  const bras = tir > 8 ? -1.5 : 0;
+  ligne(-3, -12, -6, -8, "#5b2a86", 2.6); rond(-6, -7.5, 1.9, ACIDE, ENCRE, 1);
+  poly([[5 + bras, -12.5], [12 + bras, -12.5], [12 + bras, -9.5], [9 + bras, -9.5], [8 + bras, -6.5], [5 + bras, -6.5]], "#cfd9e2", ENCRE, 1);
+  rond(12.5 + bras, -11, 1.7, ACIDE, ENCRE, 1);
+  ligne(2, -12, 6 + bras, -9, "#5b2a86", 2.6); rond(6.5 + bras, -8.5, 1.9, ACIDE, ENCRE, 1);
+  boite(-6, -17, 12, 3, 1.5, "#cfd9e2", ENCRE, 1);
+  rond(0, -23, 7.6, "#c9f3ee", ENCRE);
+  c.beginPath();
+  for (const [x, y, r] of [[-2.6, -25.5, 2.9], [1.5, -26.5, 3], [3.3, -23.8, 2.3], [-3.2, -22.7, 2.2], [0, -23.5, 3]]) { c.moveTo(x + r, y); c.arc(x, y, r, 0, 7); }
+  c.fillStyle = "#ff8fb1"; c.fill();
+  c.beginPath(); c.arc(-1, -26, 2, 0.5, 2.8); c.moveTo(3.5, -25); c.arc(1.8, -24.8, 1.8, 0, 2.5); c.strokeStyle = "#d9527f"; c.lineWidth = 0.8; c.stroke();
+  const cligne = t % 190 < 8;
+  if (cligne) { ligne(0, -20.5, 2.5, -20.5, ENCRE, 1); ligne(4, -20.5, 6, -20.5, ENCRE, 1); }
+  else { rond(1.3, -20.5, 1.7, "#fff", ENCRE, 0.8); rond(5, -20.5, 1.5, "#fff", ENCRE, 0.8); rond(1.9, -20.3, 0.7, ENCRE, null); rond(5.5, -20.3, 0.7, ENCRE, null); }
+  ligne(-0.5, -23, 2.8, -22, ENCRE, 1.1); ligne(6.5, -23, 4, -22, ENCRE, 1.1);
+  c.beginPath(); c.arc(0, -23, 5.7, 3.5, 4.3); c.strokeStyle = "#fff"; c.lineWidth = 1.3; c.stroke();
+  c.restore();
+}
+
+function patrouilleur(r, t) {
+  c.save(); c.scale(r.dir, 1);
+  const p = Math.sin(t * 0.25) * 1.5;
+  rond(-4, -3, 3, "#4a5b6b", ENCRE, 1); rond(4, -3, 3, "#4a5b6b", ENCRE, 1);
+  ligne(-4, -3, -4 + p, -3 - 1.5, CREME, 1); ligne(4, -3, 4 + p, -4.5, CREME, 1);
+  boite(-7, -14, 14, 10, 2.5, "#dfe9ee", ENCRE);
+  boite(-6, -21, 12, 8, 3, "#1d8a99", ENCRE);
+  boite(-1, -19, 8, 3.5, 1.5, "#ff2f4e", ENCRE, 1);
+  poly([[-3, -21], [0, -25], [3, -21]], t % 40 < 20 ? "#ff2f4e" : "#4a7dff", ENCRE, 1);
+  poly([[-3, -11], [0, -12.5], [3, -11], [2, -7.5], [0, -6], [-2, -7.5]], "#ffc95e", ENCRE, 0.8);
+  c.restore();
+}
+function drone(r, t) {
+  const y = Math.sin(t * 0.09 + r.x * 0.01) * 1.5;
+  c.save(); c.translate(0, y); c.scale(r.dir, 1);
+  const h = 8 + 3 * Math.sin(t * 1.3);
+  ligne(0, -17, 0, -20, ENCRE, 1.5);
+  c.beginPath(); c.ellipse(0, -20.5, h, 1.4, 0, 0, 7); forme("#cfd9e2", ENCRE, 0.8);
+  c.beginPath(); c.ellipse(0, -10, 9, 7.5, 0, 0, 7); forme("#1d8a99", ENCRE);
+  c.beginPath(); c.ellipse(0, -7, 8, 4, 0, 0, Math.PI); forme("#dfe9ee", ENCRE, 1);
+  rond(3.5, -11, 3.6, CREME, ENCRE, 1); rond(4.6, -10.8, 1.6, "#ff2f4e", null);
+  ligne(0.5, -15, 7, -13.5, ENCRE, 1.5);
+  c.restore();
+}
+function tourelle(r) {
+  c.save(); c.scale(r.dir, 1);
+  const alerte = r.t > 92, recul = r.t < 8 && r.t > 0 ? -2 : 0;
+  poly([[-7, 0], [-4, -6], [4, -6], [7, 0]], "#4a5b6b", ENCRE);
+  boite(3 + recul, -13, 9, 5.5, 1.5, alerte && r.t % 8 < 4 ? "#ff2f4e" : "#cfd9e2", ENCRE);
+  rond(0, -11, 7, "#dfe9ee", ENCRE); rond(0, -11, 3.5, alerte ? "#ff2f4e" : "#1d8a99", ENCRE, 1);
+  c.restore();
+}
+function cube(r, t) {
+  const fin = r.t < 100, tremble = fin && !calme.matches ? Math.sin(t * 1.5) * 0.9 : 0;
+  c.save(); c.translate(tremble, 0);
+  const col = fin && r.t % 16 < 8 ? "#e8ffb0" : ACIDE;
+  boite(-7, -14, 14, 14, 2, col, ENCRE, 1.5);
+  boite(-4.5, -11.5, 9, 9, 1, "#8fd41a", null);
+  ligne(-3, -8, -0.5, -6.5, ENCRE, 1.2); ligne(3, -8, 0.5, -6.5, ENCRE, 1.2);
+  c.beginPath(); c.arc(0, -2.6, 1.8, 3.5, 5.9); c.strokeStyle = ENCRE; c.lineWidth = 1; c.stroke();
+  c.restore();
+}
+
+/// La tête du Capitaine : un tout petit front, une mâchoire immense.
+function tete(rire, t) {
+  poly([[-9, -24], [-8, -34], [8, -34], [9, -24]], "#f2b07c", ENCRE);
+  poly([[-9, -31], [-9, -37], [-2, -40], [9, -38], [12, -34], [4, -33]], "#ffc95e", ENCRE);
+  poly([[-9, -26], [-13, -21], [-12, -10], [-6, -5], [6, -5], [12, -10], [13, -21], [9, -26]], "#f2b07c", ENCRE, 1.5);
+  ligne(0, -9, 0, -6, "#b86f45", 1.2);
+  poly([[-9, -29.5], [9, -29.5], [8, -25], [2, -26], [-2, -26], [-8, -25]], "#17a79c", ENCRE, 1);
+  rond(-4.5, -27.3, 1.3, "#fff", null); rond(4.5, -27.3, 1.3, "#fff", null);
+  boite(-9, -20, 18, rire ? 7 : 3, 2.5, "#fff", ENCRE, 1);
+  if (rire) for (let x = -6; x <= 6; x += 3) ligne(x, -19.5, x, -13.5, "#c9bfae", 0.6);
+}
+function capitaine(t) {
+  c.save();
+  const e = v.boss, vole = e === 1 || e === 2 || e === 6;
+  if (e === 7) {
+    const g = Math.min(1, v.bt / 30);
+    c.scale(1 + g * 0.3, 1 + g * 0.3);
+    boite(-15, -30, 30, 30, 3, ACIDE, ENCRE, 2); c.save(); c.translate(0, 2); c.scale(0.85, 0.85); tete(0, t); c.restore();
+    c.restore(); return;
+  }
+  if (e === 3 && !calme.matches) c.translate(Math.sin(t * 1.8) * 1.3, 0);
+  if (vole) c.translate(0, Math.sin(t * 0.1) * 2.5);
+  if (e === 4 || e === 5) {
+    // Il plonge tête la première : la mâchoire se plante dans le toit.
+    c.translate(0, e === 5 ? 3 : 0);
+    const agite = e === 5 ? Math.sin(t * 0.5) * 3 : 0;
+    poly([[-9, -30], [9, -30], [14 + agite, -52], [0, -47], [-13 + agite, -53]], "#ff8a1f", ENCRE);
+    ligne(-3, -40, -5 + agite, -50, "#0e7d75", 5); ligne(3, -40, 6 - agite, -50, "#0e7d75", 5);
+    boite(-9, -42, 18, 16, 5, "#17a79c", ENCRE);
+    c.save(); c.translate(0, -39); c.scale(1, -1); tete(0, t); c.restore();
+    if (e === 5) {
+      c.fillStyle = "#38184a"; c.fillRect(-18, -3, 36, 4);
+      poly([[-18, 0], [-14, -5], [-9, -1], [-4, -6], [2, -1], [8, -6], [12, -1], [18, -4], [18, 0]], "#6b2f6a", ENCRE, 1);
+      for (let i = 0; i < 3; i++) { const a = t * 0.09 + i * 2.1; c.save(); c.translate(Math.cos(a) * 17, -48 + Math.sin(a) * 4); etoile(3, "#ffe14d"); c.restore(); }
+    }
+    c.restore(); return;
+  }
+  c.scale(v.bdir, 1);
+  const f = Math.sin(t * 0.2) * 3;
+  poly([[-7, -20], [7, -20], [5, -6], [-14, 4 + f], [-20, -4 + f]], "#ff8a1f", ENCRE);
+  ligne(-3, -8, -4, 0, "#0e7d75", 5); ligne(3, -8, 5, -1, "#0e7d75", 5);
+  boite(-9, -22, 18, 16, 5, "#17a79c", ENCRE);
+  poly([[0, -18], [5, -14], [0, -8], [-5, -14]], "#ffc95e", ENCRE, 1);
+  if (e === 3) { ligne(8, -18, 15, -28, "#17a79c", 5); rond(16, -29, 3, "#f2b07c", ENCRE, 1); } else { ligne(-8, -18, -13, -11, "#17a79c", 5); ligne(8, -18, 13, -11, "#17a79c", 5); }
+  c.translate(1, -13); c.scale(0.9, 0.9); tete(1, t);
+  c.restore();
+}
+function etoile(r, couleur) { const p = []; for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, q = i % 2 ? r * 0.45 : r; p.push([Math.cos(a) * q, Math.sin(a) * q]); } poly(p, couleur, ENCRE, 1); }
+
+function objet(o, t) {
+  const y = Math.sin(t * 0.07 + o.x) * 1.5;
+  if (o.genre === 3) {
+    ligne(0, 0, 0, -26, ENCRE, 2.5);
+    const f = Math.sin(t * 0.12) * 1.5;
+    poly([[1, -26], [15, -24 + f], [12, -19 + f], [15, -14 + f], [1, -14]], o.pris ? ACIDE : "#cfd9e2", ENCRE);
+    return;
+  }
+  if (o.pris) return;
+  c.translate(0, y);
+  if (o.genre === 1) {
+    rond(0, -9, 5, "#fff7c2", ENCRE, 1.2); boite(-2.5, -5, 5, 4, 1, "#4a5b6b", ENCRE, 1);
+    ligne(-1.5, -8, 0, -10, "#ff8a1f", 0.9); ligne(0, -10, 1.5, -8, "#ff8a1f", 0.9);
+  } else {
+    c.beginPath(); c.moveTo(0, -2); c.bezierCurveTo(-11, -9, -6, -17, 0, -11.5); c.bezierCurveTo(6, -17, 11, -9, 0, -2); forme("#ff3d5a", ENCRE);
+  }
+}
+function tir(q) {
+  if (q.genre === 1) { ligne(-7 * Math.sign(q.vx), 0, 3 * Math.sign(q.vx), 0, ENCRE, 5.5); ligne(-7 * Math.sign(q.vx), 0, 3 * Math.sign(q.vx), 0, ACIDE, 3.2); }
+  else if (q.genre === 2) { rond(0, 0, 3.6, "#ff2f4e", ENCRE); rond(-1, -1, 1, "#fff", null); }
+  else poly([[-7, 4], [-3, -7], [0, -2], [4, -9], [7, 4]], "#ffe14d", ENCRE);
+}
+
+let camX = 0;
+function dessiner(t) {
+  c.setTransform(dpr * ech, 0, 0, dpr * ech, 0, 0);
+  const vw = W / ech, vh = H / ech;
+  if (!enJeu) { couverture(t, vw, vh); return; }
+  const debut = v.boss ? 216 * CASE : 0;
+  const cible = v.boss && vw >= 384 ? 216 * CASE - (vw - 384) / 2 : Math.max(debut, Math.min(colonnes * CASE - vw, v.x - vw * 0.42 + v.dir * vw * 0.06));
+  camX += (cible - camX) * (Math.abs(cible - camX) > 300 ? 1 : 0.1);
+  const cx = Math.round(camX * ech * dpr) / (ech * dpr), camY = HAUT - vh;
+  fond(cx, vw, vh);
+  brume(vw, vh);
+  const s = calme.matches ? 0 : secousse;
+  c.translate(-cx + (Math.random() - 0.5) * s, -camY + (Math.random() - 0.5) * s);
+  for (const x of [27, 96, 146, 199]) if (x * CASE > cx - 100 && x * CASE < cx + vw) affiche(x * CASE, 88);
+  const a = Math.max(0, Math.floor(cx / CASE) - 1), b = Math.min(colonnes - 1, Math.ceil((cx + vw) / CASE) + 1);
+  const visible = (x) => x > cx - 40 && x < cx + vw + 40;
+  const poser = (x, y, f) => { if (visible(x)) { c.save(); c.translate(x, y); f(); c.restore(); } };
+  for (const o of objets) if (o.genre === 3) poser(o.x, o.y, () => objet(o, t));
+  toits(a, b);
+  if (v.boss && v.boss < 7) for (let y = 0; y < 176; y += 8) ligne(216 * CASE + 1 + Math.sin(y + t * 0.3) * 1.5, y, 216 * CASE + 1 + Math.sin(y + 8 + t * 0.3) * 1.5, y + 8, "#ffe14d", 2.5);
+  for (const o of objets) if (o.genre !== 3) poser(o.x, o.y, () => objet(o, t));
+  for (const r of robots) if (r.etat !== 2) poser(r.x, r.y, () => r.etat === 1 ? cube(r, t) : [0, patrouilleur, drone, tourelle][r.genre](r, t));
+  if (v.boss) {
+    if (v.boss === 3 || v.boss === 4) { c.beginPath(); c.ellipse(v.bx, 176, 16, 3, 0, 0, 7); c.fillStyle = "#ff2f4e"; c.fill(); }
+    poser(v.bx, v.by, () => capitaine(t));
+  }
+  if (v.abri % 10 < 6 || calme.matches) poser(v.x, v.y, () => { if (calme.matches && v.abri) c.globalAlpha = 0.6; bocal(v.dir, v.sol && Math.abs(v.vx) < 0.1 ? 0 : v.x * 0.16, !v.sol, v.cadence, t); });
+  for (const q of tirs) poser(q.x, q.y, () => tir(q));
+  for (const p of parts) { c.fillStyle = p.couleur; c.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s); }
+}
+
+/// L'écran titre : le Docteur sur son toit, le Capitaine qui parade devant le soleil.
+function couverture(t, vw, vh) {
+  const m = calme.matches ? 0 : t;
+  fond(120 + m * 0.12, vw, vh);
+  // Le décor se règle sur les textes : les pieds au-dessus du résumé, les têtes sous le titre.
+  const haut = toile.getBoundingClientRect().top, sous = $("titre").querySelector("h1").getBoundingClientRect().bottom;
+  const sol = ($("etat").getBoundingClientRect().top - haut - 16) / ech;
+  const k = Math.min(vw / 105, (sol - (sous - haut) / ech - 5) / 58);
+  c.save(); c.translate(vw * 0.73, sol - 14 * k + Math.sin(m * 0.03) * 4); c.scale(k * 0.8, k * 0.8);
+  const garde = v; v = { boss: 2, bdir: -1, bt: 0 }; capitaine(m * 0.5); v = garde; c.restore();
+  c.fillStyle = "#38184a"; c.fillRect(0, sol, vw, vh - sol);
+  c.fillStyle = "#ff8f5e"; c.fillRect(0, sol, vw, 4);
+  c.fillStyle = "#6b2f6a"; c.fillRect(0, sol + 4, vw, 4);
+  c.save(); c.translate(vw * 0.33, sol); c.scale(k * 1.75, k * 1.75); bocal(1, 0, false, 0, t); c.restore();
+}
+
+// --- Interface --------------------------------------------------------------------------------
+const COEUR = (plein) => `<svg viewBox="0 0 24 24" class="${plein ? "" : "vide"}"><path d="M12 21C-3 11 5 1 12 7c7-6 15 4 0 14z" fill="${plein ? "#fff1d0" : "#24102f"}" stroke="#24102f" stroke-width="2"/></svg>`;
+const ETOILE = (p) => `<svg viewBox="0 0 24 24"><path d="m12 2 3 6.6 7 .8-5.2 4.8L18.2 21 12 17.5 5.8 21l1.4-6.8L2 9.4l7-.8z" fill="${p ? "#ff6a50" : "none"}" stroke="#24102f" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+const duree = (t) => { const s = Math.floor(t / 60); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+const CONSEILS = [
+  [0, 8, "Garde le doigt sur Saut pour sauter plus haut."],
+  [24, 40, "Rayon change un robot en cube : pousse‑le, grimpe dessus."],
+  [50, 56, "Ce store fait trampoline."],
+  [74, 82, "Drapeau atteint : tu repartiras d'ici."],
+  [83, 88, "La tourelle clignote en rouge avant de tirer."],
+  [120, 131, "Trop haut ? Pousse un cube sous la corniche et grimpe."],
+];
+let enJeu = false, enCours = false, affiches = "", conseil = "";
+function interface_() {
+  const cle = `${v.coeurs},${v.ampoules},${v.pv},${v.boss}`;
+  if (cle !== affiches) {
+    affiches = cle;
+    $("vies").innerHTML = Array.from({ length: v.max }, (_, i) => COEUR(i < v.coeurs)).join("");
+    $("vies").setAttribute("aria-label", `${v.coeurs} cœurs`);
+    $("nb").textContent = `${v.ampoules}/${v.total}`;
+    $("pv").hidden = !v.boss || v.boss === 7;
+    $("pv").querySelector("b").style.width = `${v.pv * 20}%`;
+  }
+  const col = v.x / CASE;
+  let texte = CONSEILS.find(([a, b]) => col >= a && col < b)?.[2] ?? "";
+  if (v.boss && v.boss < 7) texte = v.pv === 5 ? "Esquive son plongeon, puis tire quand sa mâchoire est coincée !" : v.pv === 3 && v.boss !== 5 ? "Attention, ses chutes font des ondes : saute par-dessus." : "";
+  if (texte !== conseil) { conseil = texte; if (texte) $("conseil").textContent = texte; $("conseil").classList.toggle("off", !texte); }
+}
+function carte(grand, petit, bouton, action, bilan = [], etoiles = -1) {
+  enCours = false;
+  $("grand").textContent = grand;
+  $("petit").textContent = petit;
+  $("etoiles").innerHTML = etoiles < 0 ? "" : [0, 1, 2].map((i) => ETOILE(i < etoiles)).join("");
+  $("bilan").innerHTML = bilan.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join("");
+  $("suite").textContent = bouton;
+  $("suite").onclick = () => { ouvrirSon(); $("carte").hidden = true; action(); touches.clear(); clavier.clear(); enCours = true; };
+  $("carte").hidden = false;
+}
+function neuf() { B.jeu_nouveau(jeu); robots = []; objets = []; parts = []; lire(); camX = 0; affiches = ""; }
+function gagner() {
+  let record = Infinity;
+  try { record = Number(localStorage.getItem("bocal-record")) || Infinity; if (v.t < record) localStorage.setItem("bocal-record", v.t); } catch {}
+  const mots = v.etoiles === 3 ? "Un crime parfait. Même ta mère serait fière." : v.ampoules < v.total ? "La ville est à toi, mais il reste des ampoules sur les toits." : "La ville est à toi. Prochain défi : sans jamais perdre.";
+  carte("Mâchoire bouclée !", mots, "Rejouer", neuf, [["Temps", duree(v.t)], ["Ampoules", `${v.ampoules}/${v.total}`], ["Record", duree(Math.min(record, v.t))]], v.etoiles);
+}
+function mettreEnPause() { if (enCours && v.phase === 0) carte("Pause", "Même les génies du mal prennent un goûter.", "Reprendre", () => {}); }
+
+const touches = new Map(), clavier = new Set();
+const CLES = { ArrowLeft: 1, KeyA: 1, ArrowRight: 2, KeyD: 2, ArrowUp: 4, Space: 4, KeyW: 4, KeyX: 8, KeyK: 8, ShiftLeft: 8, Enter: 8 };
+const boutons = [...document.querySelectorAll("[data-b]")];
+/// Le bouton le plus proche du doigt : on peut glisser de l'un à l'autre sans lever la main.
+function sousLeDoigt(x, y) {
+  let mieux = 0, d2 = 40 * 40;
+  for (const b of boutons) {
+    const r = b.getBoundingClientRect(), dx = Math.max(r.left - x, 0, x - r.right), dy = Math.max(r.top - y, 0, y - r.bottom), d = dx * dx + dy * dy;
+    if (d < d2) { d2 = d; mieux = Number(b.dataset.b); }
+  }
+  return mieux;
+}
+function tenus() { let m = 0; for (const b of touches.values()) m |= b; for (const k of clavier) m |= CLES[k]; return m; }
+const manette = $("manette");
+manette.addEventListener("pointerdown", (e) => { e.preventDefault(); ouvrirSon(); try { manette.setPointerCapture(e.pointerId); } catch {} touches.set(e.pointerId, sousLeDoigt(e.clientX, e.clientY)); });
+manette.addEventListener("pointermove", (e) => { if (touches.has(e.pointerId)) touches.set(e.pointerId, sousLeDoigt(e.clientX, e.clientY)); });
+for (const n of ["pointerup", "pointercancel", "lostpointercapture"]) manette.addEventListener(n, (e) => touches.delete(e.pointerId));
+for (const n of ["contextmenu", "gesturestart", "dblclick"]) document.addEventListener(n, (e) => e.preventDefault());
+addEventListener("keydown", (e) => {
+  if (e.code === "Escape" || e.code === "KeyP") { mettreEnPause(); return; }
+  if (enCours && CLES[e.code]) { e.preventDefault(); clavier.add(e.code); }
+});
+addEventListener("keyup", (e) => clavier.delete(e.code));
+addEventListener("blur", () => { touches.clear(); clavier.clear(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) mettreEnPause(); });
+$("pause").onclick = mettreEnPause;
+$("son").onclick = () => { muet = !muet; ouvrirSon(); $("ondes").style.display = muet ? "none" : ""; $("son").setAttribute("aria-label", muet ? "Remettre le son" : "Couper le son"); };
+$("jouer").onclick = () => { ouvrirSon(); neuf(); $("titre").hidden = true; $("haut").hidden = false; document.body.classList.add("joue"); enJeu = enCours = true; $("jouer").blur(); };
+
+function mesurer() {
+  const r = $("scene").getBoundingClientRect();
+  W = r.width; H = r.height;
+  dpr = Math.min(2, devicePixelRatio || 1);
+  toile.width = Math.round(W * dpr); toile.height = Math.round(H * dpr);
+  ech = Math.min(H / HAUT, W / 205);
+}
+const oeil = new ResizeObserver(mesurer);
+oeil.observe($("scene"));
+
+let dernier = 0, reste = 0, image = 0;
+function boucle(ms) {
+  requestAnimationFrame(boucle);
+  reste = Math.min(100, reste + ms - dernier);
+  dernier = ms;
+  while (reste >= 1000 / 60) {
+    reste -= 1000 / 60;
+    image++;
+    if (enCours) avancer();
+  }
+  const m = tenus();
+  for (const b of boutons) b.classList.toggle("on", (m & Number(b.dataset.b)) !== 0);
+  musique();
+  dessiner(image);
+}
+function avancer() {
+  B.jeu_pas(jeu, tenus());
+  lire();
+  for (const [bit, f] of SONS) if (v.sons & bit) f();
+  if (v.sons & 2048) { secousse = 9; eclats(v.bx, 172, "#6b2f6a", 18); }
+  if (v.sons & 32) secousse = 5;
+  if (v.sons & 64) ecrase = 1;
+  if (v.sons & 1024) eclats(v.bx, v.by - 20, "#ffe14d", 20);
+  vivreEffets();
+  interface_();
+  if (v.phase === 1) carte("Aïe.", v.boss ? "Le Capitaine sourit encore plus fort. Retour au drapeau." : "Un génie apprend de ses erreurs. Retour au drapeau.", "Réessayer", () => { B.jeu_reprendre(jeu); robots = []; lire(); camX = v.x - W / ech * 0.42; });
+  if (v.phase === 2) gagner();
+}
+
+// Pour outils/test-navigateur.js : l'état affiché, et de quoi tenir des boutons.
+globalThis.essai = { get v() { return v; }, jouer(suite, pas) { for (const m of suite) for (let i = 0; i < pas && v.phase === 0; i++) { B.jeu_pas(jeu, m); lire(); } interface_(); if (v.phase === 2) gagner(); }, neuf };
+
+mesurer();
+charger().then(() => { $("jouer").disabled = false; $("jouer").textContent = "Jouer"; requestAnimationFrame((t) => { dernier = t; boucle(t); }); })
+  .catch((e) => { $("jouer").textContent = "Indisponible"; $("etat").textContent = `Le moteur du jeu n'a pas démarré : ${e.message}`; });
+}
 </script>
+</body>
 </html>
