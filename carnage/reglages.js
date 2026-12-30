@@ -2,7 +2,7 @@
 export const REGLAGES = {
   Chrono: {
     depart: [40, 0, 180, 5, 'Temps de départ (s, 0 = sans fin)'],
-    gainZombie: [1, 0, 5, 0.1, 'Temps gagné par zombie'],
+    gainZombie: [1.2, 0, 5, 0.1, 'Temps gagné par zombie'],
     gainCoup: [2, 0, 10, 0.5, 'Temps gagné par gros choc'],
     gainToit: [4, 0, 20, 0.5, 'Temps gagné en retournant'],
     gainExplosion: [10, 0, 40, 1, 'Temps gagné par explosion'],
@@ -11,9 +11,12 @@ export const REGLAGES = {
   },
   Zombies: {
     nombre: [70, 0, 150, 5, 'Nombre'],
-    vitesseZombies: [1.8, 0, 10, 0.2, 'Vitesse (m/s)'],
-    ejection: [0.9, 0, 2, 0.1, 'Projection'],
-    freinZombie: [0.02, 0, 0.2, 0.01, 'Ralentissement par zombie'],
+    reaction: [-0.4, -1, 1, 0.1, 'Face à toi : fuir (−1), t’ignorer (0), attaquer (1)'],
+    vitesseZombies: [1.4, 0, 10, 0.2, 'Vitesse (m/s)'],
+    vitesseEclat: [20, 0, 100, 5, 'Vitesse pour les éclater (km/h)'],
+    masseZombie: [40, 0, 300, 5, 'Leur poids (kg, toi : 1000)'],
+    ejection: [1.2, 0, 2.5, 0.1, 'Projection des morceaux'],
+    dureeMorceaux: [15, 2, 40, 1, 'Durée des morceaux au sol (s)'],
   },
   Percuter: {
     projection: [0.4, 0, 1.5, 0.05, 'Projection'],

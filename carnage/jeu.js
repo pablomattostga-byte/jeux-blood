@@ -282,7 +282,7 @@ function exploser() {
   bruitDeChoc(1 / (1 + loin / 60), 1.7);
   lenteur = Math.max(lenteur, 0.6 * R.ralenti);
   if (parMoi()) gagner('explosion');
-  for (const z of zombies) if (!z.vol && Math.hypot(z.x - p.x, z.z - p.z) < 9) faucher(z, { x: (z.x - p.x) * 2, z: (z.z - p.z) * 2 }, parMoi());
+  for (const z of zombies) if (!z.vol && Math.hypot(z.x - p.x, z.z - p.z) < 9) faucher(z, { x: (z.x - p.x) * 3, z: (z.z - p.z) * 3 }, parMoi());
 }
 function renaitre(ou) { // une neuve, sur le circuit, à bonne distance
   const ecart = ([x, z]) => Math.abs(Math.hypot(x - corps.position.x, z - corps.position.z) - 90);
@@ -348,16 +348,16 @@ function animerEclats(dt) {
   if (nuee.instanceColor) nuee.instanceColor.needsUpdate = true;
 }
 
-// ---------- Zombies : des hordes qui marchent vers le joueur ----------
-const zombies = [], TROUPE = 150;
-const horde = { x: 0, z: 0, reste: 0 };
-const foule = (() => { // un seul modèle fait de cubes, répété
+// ---------- Zombies : des hordes de corps solides, faits de six membres ----------
+const MEMBRES = [ // longueur, hauteur, épaisseur, position, couleur
+  [0.3, 0.8, 0.26, 0, 0.4, -0.17, '#3b3a4a'], [0.3, 0.8, 0.26, 0, 0.4, 0.17, '#3b3a4a'], [0.38, 0.75, 0.7, 0, 1.15, 0, '#8a5a78'],
+  [0.42, 0.42, 0.42, 0.05, 1.75, 0, '#8fd14a'], [0.75, 0.17, 0.17, 0.45, 1.4, -0.28, '#8fd14a'], [0.75, 0.17, 0.17, 0.45, 1.3, 0.28, '#8fd14a'],
+];
+const YEUX = [[0.04, 0.09, 0.09, 0.27, 1.8, -0.1, '#c8102e'], [0.04, 0.09, 0.09, 0.27, 1.8, 0.1, '#c8102e']];
+const TAILLE = 1.15, TROUPE = 150, zombies = [], horde = { x: 0, z: 0, reste: 0 };
+const foule = (() => { // un seul modèle, répété
   const pos = [], nor = [], col = [];
-  for (const [l, h, p, x, y, z, c] of [
-    [0.3, 0.8, 0.26, 0, 0.4, -0.17, '#3b3a4a'], [0.3, 0.8, 0.26, 0, 0.4, 0.17, '#3b3a4a'], [0.38, 0.75, 0.7, 0, 1.15, 0, '#8a5a78'],
-    [0.42, 0.42, 0.42, 0.05, 1.75, 0, '#8fd14a'], [0.75, 0.17, 0.17, 0.45, 1.4, -0.28, '#8fd14a'], [0.75, 0.17, 0.17, 0.45, 1.3, 0.28, '#8fd14a'],
-    [0.04, 0.09, 0.09, 0.27, 1.8, -0.1, '#c8102e'], [0.04, 0.09, 0.09, 0.27, 1.8, 0.1, '#c8102e'],
-  ]) {
+  for (const [l, h, p, x, y, z, c] of [...MEMBRES, ...YEUX]) {
     const g = new THREE.BoxGeometry(l, h, p).translate(x, y, z).toNonIndexed(), k = new THREE.Color(c);
     pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array);
     for (let i = 0; i < 36; i++) col.push(k.r, k.g, k.b);
@@ -369,7 +369,26 @@ const foule = (() => { // un seul modèle fait de cubes, répété
   return m;
 })();
 
-function lever(z) { // sort de terre avec sa horde, loin devant ou derrière le joueur
+// Une boule de rayon r à la place p touche-t-elle la voiture v ? Rend la sortie la plus courte, ou null.
+const CAISSES = [[0, -0.05, 0, 2, 0.5, 1], [-0.25, 0.7, 0, 0.95, 0.28, 0.72]]; // centre puis demi-tailles : avant, haut, droite
+function toucher(v, p, r, debout) {
+  const c = v.auto.position, x = p.x - c.x, y = p.y - c.y, z = p.z - c.z;
+  if (Math.abs(x) + Math.abs(z) > 5 || Math.abs(y) > 3.5) return null;
+  const axes = [v.avant, v.haut, v.droite], ici = axes.map(a => x * a.x + y * a.y + z * a.z);
+  for (const b of CAISSES) {
+    let fond = Infinity, axe = 0, sens = 1;
+    for (let k = 0; k < 3; k++) {
+      const e = ici[k] - b[k], f = b[k + 3] + r - Math.abs(e);
+      if (f <= 0) { fond = 0; break; }
+      if (debout && k === 1) continue; // un corps debout est repoussé sur les côtés, pas vers le haut
+      if (f < fond) { fond = f; axe = k; sens = Math.sign(e) || 1; }
+    }
+    if (fond > 0) return { fond, x: axes[axe].x * sens, y: axes[axe].y * sens, z: axes[axe].z * sens };
+  }
+  return null;
+}
+
+function lever(z) { // rejoint une horde, à bonne distance du joueur
   if (horde.reste-- <= 0) {
     const p = corps.position;
     for (let i = 0; i < 20; i++) {
@@ -379,60 +398,116 @@ function lever(z) { // sort de terre avec sa horde, loin devant ou derrière le 
     }
     horde.reste = 9;
   }
-  Object.assign(z, { x: horde.x + hasard(8), z: horde.z + hasard(8), y: 0, cap: Math.random() * 7, phase: Math.random() * 7, vol: 0, pousse: 0 });
+  Object.assign(z, { x: horde.x + hasard(8), z: horde.z + hasard(8), y: 0, chezX: horde.x, chezZ: horde.z, cap: Math.random() * 7, phase: Math.random() * 7, vol: 0, pousse: 0 });
 }
-function faucher(z, u, mien) {
-  const force = Math.hypot(u.x, u.z);
-  z.vol = 0.001; z.tour = hasard(6) + 4;
-  z.v = [u.x * R.ejection + hasard(3), 4 + force * 0.2 + hasard(2), u.z * R.ejection + hasard(3)];
-  for (let i = 0; i < 7; i++) jeter({ x: z.x, y: z.y + 1.2, z: z.z }, [u.x * 0.5 + hasard(5), 3 + hasard(3), u.z * 0.5 + hasard(5)], i % 2 ? '#8fd14a' : '#4c7a20', 0.22, 1);
-  const loin = Math.hypot(z.x - corps.position.x, z.z - corps.position.z);
+function faucher(z, u, mien) { // éclate en ses six membres, chacun un vrai morceau
+  const loin = Math.hypot(z.x - corps.position.x, z.z - corps.position.z), c = Math.cos(z.cap), s = Math.sin(z.cap);
+  z.vol = 0.001;
+  for (const [l, h, p, x, y, d, couleur] of MEMBRES) {
+    if (morceaux.length >= MORCEAUX) morceaux.shift();
+    const elan = R.ejection * (0.75 + Math.random() * 0.6), haut = y / 1.8; // le haut du corps part plus haut
+    morceaux.push({
+      p: new THREE.Vector3(z.x + (x * c + d * s) * TAILLE, z.y + y * TAILLE, z.z + (d * c - x * s) * TAILLE),
+      v: new THREE.Vector3(u.x * elan + hasard(3.5), 2 + haut * 4 + Math.random() * 3, u.z * elan + hasard(3.5)),
+      q: new THREE.Quaternion().setFromAxisAngle(HAUT, z.cap), axe: new THREE.Vector3(hasard(1), hasard(1), hasard(1)).normalize(), tour: 6 + Math.random() * 12,
+      dim: new THREE.Vector3(l, h, p).multiplyScalar(TAILLE), r: (l + h + p) / 6 * TAILLE, plat: Math.min(l, h, p) / 2 * TAILLE,
+      couche: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.random() * 7, h > l ? Math.PI / 2 : 0)), couleur, age: 0,
+    });
+  }
+  for (let i = 0; i < 6; i++) jeter({ x: z.x, y: z.y + 1.2, z: z.z }, [u.x * 0.6 + hasard(5), 3 + hasard(3), u.z * 0.6 + hasard(5)], '#4c7a20', 0.16, 0.9);
   bruitMou(1 / (1 + loin / 15));
-  if (mien) { gagner('zombie'); secousse = Math.max(secousse, 0.35); }
+  if (mien) gagner('zombie');
 }
 function animerZombies(dt) {
   while (zombies.length < R.nombre) { const z = {}; lever(z); zombies.push(z); }
   zombies.length = Math.min(zombies.length, R.nombre);
-  const p = corps.position;
+  const p = corps.position, n = zombies.length;
   let pres = Infinity, vu = null;
+  for (let i = 0; i < n; i++) { // ils se bousculent au lieu de se superposer
+    const a = zombies[i];
+    if (!a.vol) for (let j = i + 1; j < n; j++) {
+      const b = zombies[j], dx = b.x - a.x, dz = b.z - a.z, d2 = dx * dx + dz * dz;
+      if (b.vol || d2 > 0.8 || d2 < 1e-6) continue;
+      const d = Math.sqrt(d2), k = (0.9 - d) / d / 2;
+      a.x -= dx * k; a.z -= dz * k; b.x += dx * k; b.z += dz * k;
+    }
+  }
   zombies.forEach((z, i) => {
-    let taille = 1, roulis = 0, tangage = 0;
-    if (z.vol) { // fauché : il vole, rebondit, puis disparaît
-      z.vol += dt; z.v[1] -= R.gravite * dt;
-      z.x += z.v[0] * dt; z.y += z.v[1] * dt; z.z += z.v[2] * dt;
-      const bas = sol(z.x, z.z) + 0.2;
-      if (z.y < bas) { z.y = bas; z.v[1] *= -0.4; z.v[0] *= 0.6; z.v[2] *= 0.6; z.tour *= 0.5; }
-      z.angle = (z.angle || 0) + z.tour * dt; tangage = -z.angle; taille = borne((3 - z.vol) * 2, 0, 1);
-      if (z.vol > 3) { z.angle = 0; lever(z); }
-    } else {
+    if (z.vol) { if ((z.vol += dt) > 3) lever(z); }
+    else {
       const dx = p.x - z.x, dz = p.z - z.z, d = Math.hypot(dx, dz);
       if (d < pres) { pres = d; vu = z; }
       if (d > 190) lever(z);
-      if (d < 70) { const vise = Math.atan2(-dz, dx); z.cap += Math.atan2(Math.sin(vise - z.cap), Math.cos(vise - z.cap)) * vers(2, dt); }
-      const pas = d > 2.2 ? R.vitesseZombies * dt : 0;
+      // sans toi ils flânent autour de leur coin ; selon « reaction », ils te fuient ou t'attaquent
+      let vise = Math.sin(monde.time * 0.25 + z.phase * 0.1 + i * 2.4) * 3 + i, allure = 1, vif = 1;
+      if (Math.hypot(z.chezX - z.x, z.chezZ - z.z) > 12) vise = Math.atan2(z.z - z.chezZ, z.chezX - z.x);
+      if (R.reaction < 0 && d < -R.reaction * 35) { vise = Math.atan2(dz, -dx); allure = 2.6; vif = 8; }
+      if (R.reaction > 0 && d < R.reaction * 70) { vise = Math.atan2(-dz, dx); vif = 2; }
+      z.cap += Math.atan2(Math.sin(vise - z.cap), Math.cos(vise - z.cap)) * vers(vif, dt);
+      const pas = R.vitesseZombies * allure * dt;
       z.x = borne(z.x + Math.cos(z.cap) * pas, -185, 185); z.z = borne(z.z - Math.sin(z.cap) * pas, -185, 185); z.y = sol(z.x, z.z);
-      z.pousse = Math.min(1, z.pousse + dt); taille = z.pousse;
-      z.phase += dt * (2 + R.vitesseZombies * 2.5); roulis = Math.sin(z.phase) * 0.16; tangage = -0.12;
-      for (const v of [moi, cible]) { // touché par une voiture ?
-        const c = v.corps.position, ex = z.x - c.x, ey = z.y + 0.9 - c.y, ez = z.z - c.z;
-        if (Math.abs(ex) + Math.abs(ez) > 5) continue;
-        const cote = ex * v.droite.x + ey * v.droite.y + ez * v.droite.z;
-        if (Math.abs(ex * v.avant.x + ey * v.avant.y + ez * v.avant.z) > 2.4 || Math.abs(cote) > 1.55 || Math.abs(ey) > 1.7) continue;
-        const u = v.corps.velocity;
-        if (u.length() > 4) {
+      z.pousse = Math.min(1, z.pousse + dt); z.phase += dt * (2 + R.vitesseZombies * allure * 2.5);
+      for (const v of [moi, cible]) {
+        const h = toucher(v, { x: z.x, y: borne(v.auto.position.y, z.y, z.y + 1.9), z: z.z }, 0.32, true);
+        if (!h) continue;
+        const u = v.corps.velocity, vite = u.length();
+        if (vite > R.vitesseEclat / 3.6) {
           faucher(z, u, v === moi || parMoi());
-          if (v === moi) { u.x *= 1 - R.freinZombie; u.z *= 1 - R.freinZombie; v.avantDV.copy(u); }
+          // la voiture encaisse le poids du corps, là où il a tapé
+          const k = Math.min(0.5, R.masseZombie / v.corps.mass), recul = new C.Vec3(-u.x * k * v.corps.mass, 0, -u.z * k * v.corps.mass);
+          v.corps.applyImpulse(recul, new C.Vec3((z.x - v.corps.position.x) * 0.5, 0.3, (z.z - v.corps.position.z) * 0.5));
+          v.avantDV.copy(u);
+          if (v === moi) { secousse = Math.min(1, Math.max(secousse, 0.3 + vite / 80)); lenteur = Math.max(lenteur, 0.03 * R.ralenti); }
           break;
         }
-        z.x += v.droite.x * Math.sign(cote) * 0.1; z.z += v.droite.z * Math.sign(cote) * 0.1;
+        // trop lent pour l'éclater : il fait obstacle, on le pousse
+        z.x += h.x * h.fond; z.z += h.z * h.fond;
+        const contre = u.x * h.x + u.z * h.z;
+        if (contre > 0) { const k = contre * Math.min(1, R.masseZombie / v.corps.mass * dt * 60); u.x -= h.x * k; u.z -= h.z * k; }
       }
     }
-    moule.position.set(z.x, z.y, z.z); moule.rotation.set(roulis, z.cap, tangage, 'YXZ'); moule.scale.setScalar(taille * 1.15); moule.updateMatrix();
+    moule.position.set(z.x, z.y, z.z); moule.rotation.set(Math.sin(z.phase) * 0.16, z.cap, -0.12, 'YXZ');
+    moule.scale.setScalar(z.vol ? 0 : z.pousse * TAILLE); moule.updateMatrix();
     foule.setMatrixAt(i, moule.matrix);
   });
   moule.rotation.order = 'XYZ';
-  foule.count = zombies.length; foule.instanceMatrix.needsUpdate = true;
+  foule.count = n; foule.instanceMatrix.needsUpdate = true;
   viser('zombies', vu);
+}
+
+// ---------- Morceaux : ils cognent le sol et les voitures, puis restent par terre ----------
+const MORCEAUX = 480, morceaux = [], pose = new THREE.Matrix4(), giration = new THREE.Quaternion(), grandeur = new THREE.Vector3();
+const tas = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial(), MORCEAUX);
+tas.castShadow = tas.receiveShadow = true; tas.frustumCulled = false; scene.add(tas);
+function animerMorceaux(dt) {
+  for (let i = morceaux.length - 1; i >= 0; i--) {
+    const m = morceaux[i], { p, v } = m;
+    if ((m.age += dt) > R.dureeMorceaux) { morceaux.splice(i, 1); continue; }
+    v.y -= R.gravite * dt; p.addScaledVector(v, dt);
+    for (const a of [moi, cible]) {
+      const h = toucher(a, p, m.r);
+      if (!h) continue;
+      p.x += h.x * h.fond; p.y += h.y * h.fond; p.z += h.z * h.fond;
+      const u = a.corps.velocity, choque = (v.x - u.x) * h.x + (v.y - u.y) * h.y + (v.z - u.z) * h.z;
+      if (choque < 0) {
+        v.x -= 1.35 * choque * h.x; v.y -= 1.35 * choque * h.y; v.z -= 1.35 * choque * h.z;
+        if (choque < -3) { v.y += -choque * 0.2 * Math.random(); m.tour = Math.min(18, -choque); if (a === moi) bruitSec(borne(-choque / 25, 0.1, 1)); }
+      }
+    }
+    const pose = m.tour < 1.5, bas = sol(p.x, p.z) + (pose ? m.plat : Math.max(m.plat, m.r * 0.8));
+    if (p.y < bas) {
+      p.y = bas; v.y = v.y < -2 ? v.y * -0.4 : 0;
+      const k = Math.exp(-5 * dt); v.x *= k; v.z *= k; m.tour *= Math.exp(-4 * dt);
+      if (pose) m.q.slerp(m.couche, vers(14, dt));
+    }
+    if (!pose) m.q.premultiply(giration.setFromAxisAngle(m.axe, m.tour * dt));
+  }
+  morceaux.forEach((m, i) => {
+    grandeur.copy(m.dim).multiplyScalar(borne((R.dureeMorceaux - m.age) * 2, 0.001, 1));
+    tas.setMatrixAt(i, pose.compose(m.p, m.q, grandeur)); tas.setColorAt(i, teinte.set(m.couleur));
+  });
+  tas.count = morceaux.length; tas.instanceMatrix.needsUpdate = true;
+  if (tas.instanceColor) tas.instanceColor.needsUpdate = true;
 }
 
 // ---------- Partie : le chrono, que le chaos recharge ----------
@@ -442,7 +517,7 @@ function commencer() {
   Object.assign(partie, { chrono: R.depart, duree: 0, score: 0, combo: 0, meilleur: 0, dernier: -99, lancee: false, finie: 0, zombie: 0, coup: 0, toit: 0, explosion: 0 });
   placer(moi, 0, 0, 0); debosseler(moi);
   renaitre(1);
-  zombies.length = 0; Object.assign(horde, { x: 42, z: 0, reste: 10 }); // la première horde attend devant le tremplin
+  zombies.length = morceaux.length = 0; Object.assign(horde, { x: 42, z: 0, reste: 10 }); // la première horde attend devant le tremplin
   $('fin').hidden = true;
 }
 function gagner(type) {
@@ -537,12 +612,25 @@ function bruitDeChoc(f, longueur = 0, metal = false) {
     m.connect(g); m.start(t); m.stop(t + 0.5);
   }
 }
-function bruitMou(f) { // zombie fauché
+function bouffee(volume, grave, duree) { // un souffle de bruit filtré, qui retombe
+  const { ctx } = son, t = ctx.currentTime, g = son.gain(0, son.sortie), src = ctx.createBufferSource(), passe = son.filtre('lowpass', grave * 7, g);
+  passe.frequency.exponentialRampToValueAtTime(grave, t + duree);
+  g.gain.setValueAtTime(volume * R.sonChocs, t); g.gain.exponentialRampToValueAtTime(0.001, t + duree);
+  src.buffer = son.bruit; src.connect(passe); src.start(t, Math.random() * 0.6); src.stop(t + duree);
+}
+function bruitMou(f) { // un corps contre la calandre : un coup sourd, puis ça craque
   if (!son || !R.sonChocs) return;
-  const { ctx } = son, t = ctx.currentTime, g = son.gain(0, son.sortie), src = ctx.createBufferSource(), passe = son.filtre('lowpass', 1400, g);
-  passe.frequency.exponentialRampToValueAtTime(150, t + 0.18);
-  g.gain.setValueAtTime(f * 0.9 * R.sonChocs, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
-  src.buffer = son.bruit; src.connect(passe); src.start(t, Math.random() * 0.7); src.stop(t + 0.2);
+  bouffee(f, 170, 0.22);
+  const t = son.ctx.currentTime, g = son.gain(0, son.sortie), o = son.ctx.createOscillator();
+  g.gain.setValueAtTime(f * 1.1 * R.sonChocs, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+  o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.18);
+  o.connect(g); o.start(t); o.stop(t + 0.2);
+}
+let dernierSec = 0;
+function bruitSec(f) { // un morceau rebondit sur la tôle
+  if (!son || !R.sonChocs || son.ctx.currentTime - dernierSec < 0.04) return;
+  dernierSec = son.ctx.currentTime;
+  bouffee(f * 0.5, 600, 0.07);
 }
 function note(hz, duree, volume, forme = 'triangle', attente = 0) {
   if (!son || !R.sonBonus) return;
@@ -695,7 +783,7 @@ function avancer(reel) {
   }
   soleil.target.position.copy(auto.position);
   soleil.position.copy(auto.position).add(cible3.set(-14, 40, 12));
-  compter(dt); animerZombies(dt); animerEclats(dt); cadrer(reel); sonContinu();
+  compter(dt); animerZombies(dt); animerMorceaux(dt); animerEclats(dt); cadrer(reel); sonContinu();
   $('vitesse').textContent = Math.round(corps.velocity.length() * 3.6);
   viser('cible', cible.auto.position);
   $('jauge').style.width = cible.vie * 100 + '%';
@@ -709,4 +797,4 @@ function image(t) {
 commencer();
 $('message').hidden = true;
 requestAnimationFrame(t => { avantT = t; image(t + 1); });
-window.carnage = { avancer, placer, moi, cible, R, eclats, zombies, partie, commencer, etat: () => ({ chocs, secousse, lenteur, etape }) }; // pour le contrôle
+window.carnage = { avancer, placer, moi, cible, R, eclats, zombies, morceaux, toucher, partie, commencer, etat: () => ({ chocs, secousse, lenteur, etape }) }; // pour le contrôle
