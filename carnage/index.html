@@ -13,7 +13,9 @@ button,.pad{border:0;color:#fff;background:#1c1a19b8;font:inherit;border-radius:
 button{min-height:44px;padding:0 14px}
 button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
 #haut{position:absolute;top:10px;left:10px;right:10px;display:flex;gap:8px;align-items:center}
-#vitesse{margin-left:auto;font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;text-shadow:0 1px 4px #0009}
+#vitesse{min-width:42px;text-align:right;font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;text-shadow:0 1px 4px #0009}
+#vitesse{line-height:1}
+#vitesse::after{content:'km/h';display:block;font-size:13px;font-weight:600}
 #direction{position:absolute;left:0;bottom:0;width:50%;height:65%}
 #rail{position:absolute;left:50%;bottom:52px;width:150px;height:56px;margin-left:-75px;border-radius:28px;background:#1c1a1980;pointer-events:none}
 #pouce{position:absolute;left:50%;top:4px;width:48px;height:48px;margin-left:-24px;border-radius:50%;background:#fff}
@@ -29,14 +31,15 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
 #panneau input{grid-column:1/-1;width:100%;height:30px;margin:0;accent-color:#ff5a2b;touch-action:pan-y}
 #panneau textarea{width:100%;height:90px;margin-top:8px;font-size:16px;user-select:text;-webkit-user-select:text}
 #message{position:absolute;left:16px;right:16px;top:45%;text-align:center;pointer-events:none}
-#info{position:absolute;top:62px;left:10px;right:10px;max-width:420px;margin:auto;display:grid;grid-template-columns:84px 1fr 84px;text-align:center;font-size:14px;pointer-events:none;text-shadow:0 1px 4px #0009}
-#info>div{display:grid;justify-items:center;align-content:start;gap:4px}
+#info{position:absolute;top:62px;left:10px;right:10px;display:flex;justify-content:space-between;text-align:center;font-size:14px;pointer-events:none;text-shadow:0 1px 4px #0009}
+#info>div{width:64px;display:grid;justify-items:center;align-content:start;gap:4px}
 #info i{width:100%;height:8px;border-radius:4px;background:#1c1a19b8;overflow:hidden}
 #jauge{display:block;height:100%;background:#4a9cf0}
-#chrono{font-size:58px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums}
+#temps{margin-inline:auto;display:grid;justify-items:center;pointer-events:none;text-shadow:0 1px 4px #0009}
+#chrono{font-size:34px;line-height:.9;font-weight:800;font-variant-numeric:tabular-nums}
 #chrono.urgent{color:#ff3b1f}
-#score{font-size:18px}
-#gain{position:absolute;top:27%;left:0;right:0;text-align:center;font-size:34px;font-weight:800;opacity:0;white-space:pre;pointer-events:none;text-shadow:0 2px 6px #000a}
+#score{font-size:14px;line-height:1.1}
+#gain{position:absolute;top:64px;left:0;right:0;text-align:center;font-size:22px;font-weight:800;opacity:0;white-space:pre;pointer-events:none;text-shadow:0 2px 6px #000a}
 #fin{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:10px;padding:20px;text-align:center;background:#1c1a19c9}
 #fin h1{margin:0;font-size:36px;line-height:1.05}
 #fin p{margin:0;max-width:30ch;font-weight:500}
@@ -55,11 +58,11 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
 <div id="haut">
   <button id="ouvrir">Réglages</button>
   <button id="remettre">Remettre</button>
+  <div id="temps"><span id="chrono"></span><span id="score">0</span></div>
   <span id="vitesse">0</span>
 </div>
 <div id="info">
   <div id="cible"><svg width="34" height="34" viewBox="-17 -17 34 34" aria-hidden="true"><path d="M0-15 11 12 0 6-11 12Z" fill="#4a9cf0" stroke="#1c1a19" stroke-width="2"/></svg><i><b id="jauge"></b></i><span></span></div>
-  <div><span id="chrono"></span><span id="score">0</span></div>
   <div id="zombies"><svg width="34" height="34" viewBox="-17 -17 34 34" aria-hidden="true"><path d="M0-15 11 12 0 6-11 12Z" fill="#8fd14a" stroke="#1c1a19" stroke-width="2"/></svg><span></span></div>
 </div>
 <div id="gain"></div>

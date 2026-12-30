@@ -530,7 +530,7 @@ function gagner(type) {
   const s = R[cle] / (1 + p.duree / 100 * R.durcissement); // la partie se corse peu à peu
   p.chrono += s;
   $('gain').textContent = (R.depart ? `+${s.toFixed(1).replace('.', ',')} s` : `+${points * p.combo}`) + (p.combo > 1 ? `  ×${p.combo}` : '');
-  $('gain').animate([{ opacity: 1, transform: `scale(${1.2 + Math.min(p.combo, 20) * 0.04})` }, { opacity: 1, transform: 'scale(1)', offset: 0.3 }, { opacity: 0, transform: 'translateY(-30px)' }], 1100);
+  $('gain').animate([{ opacity: 1, transform: `scale(${1.2 + Math.min(p.combo, 20) * 0.04})` }, { opacity: 1, transform: 'scale(1)', offset: 0.3 }, { opacity: 0, transform: 'translateY(-8px)' }], 1100);
   note(440 * 2 ** ([0, 2, 4, 7, 9][p.combo % 5] / 12 + Math.min(2, Math.floor(p.combo / 5))), 0.12, 0.12);
 }
 function compter(dt) {
