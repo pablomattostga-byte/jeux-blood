@@ -19,7 +19,7 @@ Des cubes gris, une seule question par étape. On ne passe à la suivante que si
 
 Moche, mais pas mou : caméra, secousses et son des chocs existent en version simple dès l'étape 1.
 
-Étapes 1 et 2 : validées par le joueur. Étape en cours : **3**, construite, à juger par le joueur.
+Étapes 1 et 2 : validées par le joueur. Étape 3 : jugée parfaite, sauf les chocs à basse vitesse, corrigés et à confirmer. Ensuite : **4**.
 
 ## Technique
 - JavaScript, sans Blood et sans étape de construction. Three.js pour l'image, cannon-es (`RaycastVehicle`) pour la physique, chargés depuis cdn.jsdelivr.net en versions fixées.

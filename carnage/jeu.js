@@ -282,7 +282,10 @@ function exploser() {
   bruitDeChoc(1 / (1 + loin / 60), 1.7);
   lenteur = Math.max(lenteur, 0.6 * R.ralenti);
   if (parMoi()) gagner('explosion');
-  for (const z of zombies) if (!z.vol && Math.hypot(z.x - p.x, z.z - p.z) < 9) faucher(z, { x: (z.x - p.x) * 3, z: (z.z - p.z) * 3 }, parMoi());
+  for (const z of zombies) { // plus ils sont près, plus ça souffle
+    const dx = z.x - p.x, dz = z.z - p.z, d = Math.hypot(dx, dz) || 1, k = (32 - 2.6 * d) / d;
+    if (!z.vol && d < 10) faucher(z, { x: dx * k, z: dz * k }, parMoi());
+  }
 }
 function renaitre(ou) { // une neuve, sur le circuit, à bonne distance
   const ecart = ([x, z]) => Math.abs(Math.hypot(x - corps.position.x, z - corps.position.z) - 90);
@@ -354,7 +357,7 @@ const MEMBRES = [ // longueur, hauteur, épaisseur, position, couleur
   [0.42, 0.42, 0.42, 0.05, 1.75, 0, '#8fd14a'], [0.75, 0.17, 0.17, 0.45, 1.4, -0.28, '#8fd14a'], [0.75, 0.17, 0.17, 0.45, 1.3, 0.28, '#8fd14a'],
 ];
 const YEUX = [[0.04, 0.09, 0.09, 0.27, 1.8, -0.1, '#c8102e'], [0.04, 0.09, 0.09, 0.27, 1.8, 0.1, '#c8102e']];
-const TAILLE = 1.15, TROUPE = 150, zombies = [], horde = { x: 0, z: 0, reste: 0 };
+const TAILLE = 1.15, MILIEU = 1.05, TROUPE = 150, zombies = [], horde = { x: 0, z: 0, reste: 0 };
 const foule = (() => { // un seul modèle, répété
   const pos = [], nor = [], col = [];
   for (const [l, h, p, x, y, z, c] of [...MEMBRES, ...YEUX]) {
@@ -398,25 +401,39 @@ function lever(z) { // rejoint une horde, à bonne distance du joueur
     }
     horde.reste = 9;
   }
-  Object.assign(z, { x: horde.x + hasard(8), z: horde.z + hasard(8), y: 0, chezX: horde.x, chezZ: horde.z, cap: Math.random() * 7, phase: Math.random() * 7, vol: 0, pousse: 0 });
+  Object.assign(z, { x: horde.x + hasard(8), z: horde.z + hasard(8), y: 0, chezX: horde.x, chezZ: horde.z, cap: Math.random() * 7, phase: Math.random() * 7, vol: 0, pousse: 0, corps: null });
 }
-function faucher(z, u, mien) { // éclate en ses six membres, chacun un vrai morceau
-  const loin = Math.hypot(z.x - corps.position.x, z.z - corps.position.z), c = Math.cos(z.cap), s = Math.sin(z.cap);
+// Trois effets selon la vitesse du coup : renversé d'un bloc, disloqué, ou pulvérisé.
+function faucher(z, u, mien) {
+  const loin = Math.hypot(z.x - corps.position.x, z.z - corps.position.z), vite = Math.hypot(u.x, u.z), kmh = vite * 3.6;
+  const entier = kmh < R.vitesseEclat && !z.corps;
+  const f = entier ? 0.25 : borne(0.35 + (kmh - R.vitesseEclat) / 70, 0.35, 1.3); // violence : 1 vers 95 km/h
+  if (mien && !z.corps) gagner('zombie');
+  bruitMou(f / (1 + loin / 15));
   z.vol = 0.001;
+  if (entier) {
+    z.corps = {
+      p: new THREE.Vector3(z.x, z.y + MILIEU, z.z), v: new THREE.Vector3(u.x * 1.1 + hasard(0.6), 1 + vite * 0.12, u.z * 1.1 + hasard(0.6)),
+      q: new THREE.Quaternion().setFromAxisAngle(HAUT, z.cap), axe: new THREE.Vector3(-u.z, 0, u.x).normalize(), tour: 3 + vite * 0.25, // bascule vers le capot
+      r: 0.42, plat: 0.24, couche: null, age: 0,
+    };
+    return;
+  }
+  const c = Math.cos(z.cap), s = Math.sin(z.cap), dresse = z.corps ? 0.3 : 1; // déjà à terre : les morceaux partent du sol
+  z.corps = null;
   for (const [l, h, p, x, y, d, couleur] of MEMBRES) {
     if (morceaux.length >= MORCEAUX) morceaux.shift();
-    const elan = R.ejection * (0.75 + Math.random() * 0.6), haut = y / 1.8; // le haut du corps part plus haut
+    const elan = 1 + (R.ejection - 1) * f + hasard(0.3) * f, ecart = 1 + 3 * f;
     morceaux.push({
-      p: new THREE.Vector3(z.x + (x * c + d * s) * TAILLE, z.y + y * TAILLE, z.z + (d * c - x * s) * TAILLE),
-      v: new THREE.Vector3(u.x * elan + hasard(3.5), 2 + haut * 4 + Math.random() * 3, u.z * elan + hasard(3.5)),
-      q: new THREE.Quaternion().setFromAxisAngle(HAUT, z.cap), axe: new THREE.Vector3(hasard(1), hasard(1), hasard(1)).normalize(), tour: 6 + Math.random() * 12,
+      p: new THREE.Vector3(z.x + (x * c + d * s) * TAILLE, z.y + y * TAILLE * dresse, z.z + (d * c - x * s) * TAILLE),
+      v: new THREE.Vector3(u.x * elan + hasard(ecart), (1 + y / 1.8 * 4 + Math.random() * 3) * f, u.z * elan + hasard(ecart)), // le haut du corps part plus haut
+      q: new THREE.Quaternion().setFromAxisAngle(HAUT, z.cap), axe: new THREE.Vector3(hasard(1), hasard(1), hasard(1)).normalize(), tour: (5 + Math.random() * 12) * f,
       dim: new THREE.Vector3(l, h, p).multiplyScalar(TAILLE), r: (l + h + p) / 6 * TAILLE, plat: Math.min(l, h, p) / 2 * TAILLE,
       couche: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.random() * 7, h > l ? Math.PI / 2 : 0)), couleur, age: 0,
     });
   }
-  for (let i = 0; i < 6; i++) jeter({ x: z.x, y: z.y + 1.2, z: z.z }, [u.x * 0.6 + hasard(5), 3 + hasard(3), u.z * 0.6 + hasard(5)], '#4c7a20', 0.16, 0.9);
-  bruitMou(1 / (1 + loin / 15));
-  if (mien) gagner('zombie');
+  for (let i = 0; i < 8 * f; i++) jeter({ x: z.x, y: z.y + 1.2 * dresse, z: z.z }, [u.x * 0.6 + hasard(5 * f), 3 * f + hasard(2), u.z * 0.6 + hasard(5 * f)], '#4c7a20', 0.16, 0.9);
+  if (mien && f > 0.8) lenteur = Math.max(lenteur, 0.04 * R.ralenti);
 }
 function animerZombies(dt) {
   while (zombies.length < R.nombre) { const z = {}; lever(z); zombies.push(z); }
@@ -433,7 +450,12 @@ function animerZombies(dt) {
     }
   }
   zombies.forEach((z, i) => {
-    if (z.vol) { if ((z.vol += dt) > 3) lever(z); }
+    if (z.corps) { // renversé : un seul bloc, qu'on peut encore éclater en repassant dessus
+      const m = z.corps, u = corps.velocity;
+      z.vol += dt;
+      if (m.age > 0.6 && u.length() * 3.6 > R.vitesseEclat && toucher(moi, m.p, m.r)) { z.x = m.p.x; z.z = m.p.z; z.y = sol(z.x, z.z); faucher(z, u, true); }
+      else { bouger(m, dt); if (m.age > R.dureeMorceaux) lever(z); }
+    } else if (z.vol) { if ((z.vol += dt) > 3) lever(z); }
     else {
       const dx = p.x - z.x, dz = p.z - z.z, d = Math.hypot(dx, dz);
       if (d < pres) { pres = d; vu = z; }
@@ -451,13 +473,13 @@ function animerZombies(dt) {
         const h = toucher(v, { x: z.x, y: borne(v.auto.position.y, z.y, z.y + 1.9), z: z.z }, 0.32, true);
         if (!h) continue;
         const u = v.corps.velocity, vite = u.length();
-        if (vite > R.vitesseEclat / 3.6) {
+        if (vite > R.vitesseRenverse / 3.6) {
           faucher(z, u, v === moi || parMoi());
           // la voiture encaisse le poids du corps, là où il a tapé
           const k = Math.min(0.5, R.masseZombie / v.corps.mass), recul = new C.Vec3(-u.x * k * v.corps.mass, 0, -u.z * k * v.corps.mass);
           v.corps.applyImpulse(recul, new C.Vec3((z.x - v.corps.position.x) * 0.5, 0.3, (z.z - v.corps.position.z) * 0.5));
           v.avantDV.copy(u);
-          if (v === moi) { secousse = Math.min(1, Math.max(secousse, 0.3 + vite / 80)); lenteur = Math.max(lenteur, 0.03 * R.ralenti); }
+          if (v === moi) { secousse = Math.min(1, Math.max(secousse, 0.15 + vite / 55)); }
           break;
         }
         // trop lent pour l'éclater : il fait obstacle, on le pousse
@@ -468,6 +490,11 @@ function animerZombies(dt) {
     }
     moule.position.set(z.x, z.y, z.z); moule.rotation.set(Math.sin(z.phase) * 0.16, z.cap, -0.12, 'YXZ');
     moule.scale.setScalar(z.vol ? 0 : z.pousse * TAILLE); moule.updateMatrix();
+    if (z.corps) { // le modèle est posé sur ses pieds, le corps tourne autour de son milieu
+      const m = z.corps, t = borne((R.dureeMorceaux - m.age) * 2, 0.001, 1) * TAILLE;
+      pied.set(0, -MILIEU, 0).applyQuaternion(m.q).add(m.p);
+      moule.matrix.compose(pied, m.q, grandeur.setScalar(t));
+    }
     foule.setMatrixAt(i, moule.matrix);
   });
   moule.rotation.order = 'XYZ';
@@ -476,31 +503,38 @@ function animerZombies(dt) {
 }
 
 // ---------- Morceaux : ils cognent le sol et les voitures, puis restent par terre ----------
-const MORCEAUX = 480, morceaux = [], pose = new THREE.Matrix4(), giration = new THREE.Quaternion(), grandeur = new THREE.Vector3();
+const MORCEAUX = 480, morceaux = [], pose = new THREE.Matrix4(), giration = new THREE.Quaternion(), grandeur = new THREE.Vector3(), pied = new THREE.Vector3();
 const tas = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial(), MORCEAUX);
 tas.castShadow = tas.receiveShadow = true; tas.frustumCulled = false; scene.add(tas);
+function bouger(m, dt) {
+  const { p, v } = m;
+  m.age += dt;
+  v.y -= R.gravite * dt; p.addScaledVector(v, dt);
+  for (const a of [moi, cible]) {
+    const h = toucher(a, p, m.r);
+    if (!h) continue;
+    p.x += h.x * h.fond; p.y += h.y * h.fond; p.z += h.z * h.fond;
+    const u = a.corps.velocity, choque = (v.x - u.x) * h.x + (v.y - u.y) * h.y + (v.z - u.z) * h.z;
+    if (choque < 0) {
+      v.x -= 1.35 * choque * h.x; v.y -= 1.35 * choque * h.y; v.z -= 1.35 * choque * h.z;
+      if (choque < -3) { v.y += -choque * 0.2 * Math.random(); m.tour = Math.min(18, -choque * 0.7); if (a === moi) bruitSec(borne(-choque / 25, 0.1, 1)); }
+    }
+  }
+  const pose = m.tour < 1.5, bas = sol(p.x, p.z) + (pose ? m.plat : Math.max(m.plat, m.r * 0.8));
+  if (p.y < bas) {
+    p.y = bas; v.y = v.y < -2 ? v.y * -0.4 : 0;
+    const k = Math.exp(-5 * dt); v.x *= k; v.z *= k; m.tour *= Math.exp(-4 * dt);
+    if (pose && !m.couche) { // s'allonge dans la direction où il est tombé
+      pied.set(0, 1, 0).applyQuaternion(m.q);
+      m.couche = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.atan2(pied.z, -pied.x), Math.PI / 2));
+    }
+    if (pose) m.q.slerp(m.couche, vers(14, dt));
+  }
+  if (!pose) m.q.premultiply(giration.setFromAxisAngle(m.axe, m.tour * dt));
+}
 function animerMorceaux(dt) {
   for (let i = morceaux.length - 1; i >= 0; i--) {
-    const m = morceaux[i], { p, v } = m;
-    if ((m.age += dt) > R.dureeMorceaux) { morceaux.splice(i, 1); continue; }
-    v.y -= R.gravite * dt; p.addScaledVector(v, dt);
-    for (const a of [moi, cible]) {
-      const h = toucher(a, p, m.r);
-      if (!h) continue;
-      p.x += h.x * h.fond; p.y += h.y * h.fond; p.z += h.z * h.fond;
-      const u = a.corps.velocity, choque = (v.x - u.x) * h.x + (v.y - u.y) * h.y + (v.z - u.z) * h.z;
-      if (choque < 0) {
-        v.x -= 1.35 * choque * h.x; v.y -= 1.35 * choque * h.y; v.z -= 1.35 * choque * h.z;
-        if (choque < -3) { v.y += -choque * 0.2 * Math.random(); m.tour = Math.min(18, -choque); if (a === moi) bruitSec(borne(-choque / 25, 0.1, 1)); }
-      }
-    }
-    const pose = m.tour < 1.5, bas = sol(p.x, p.z) + (pose ? m.plat : Math.max(m.plat, m.r * 0.8));
-    if (p.y < bas) {
-      p.y = bas; v.y = v.y < -2 ? v.y * -0.4 : 0;
-      const k = Math.exp(-5 * dt); v.x *= k; v.z *= k; m.tour *= Math.exp(-4 * dt);
-      if (pose) m.q.slerp(m.couche, vers(14, dt));
-    }
-    if (!pose) m.q.premultiply(giration.setFromAxisAngle(m.axe, m.tour * dt));
+    if (morceaux[i].age > R.dureeMorceaux) morceaux.splice(i, 1); else bouger(morceaux[i], dt);
   }
   morceaux.forEach((m, i) => {
     grandeur.copy(m.dim).multiplyScalar(borne((R.dureeMorceaux - m.age) * 2, 0.001, 1));
