@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Carnage</title>
-<meta name="claude:search" content="Prototype de jeu de course et de destruction en 3D pour téléphone. On suit une route en boucle de porte en porte, on percute une meute de onze voitures, on fauche des zombies, on évite les enragés, les kamikazes et les colosses, on rattrape les porteurs de caisson, on coupe les virages par des passerelles en hauteur, on cherche des sabliers et des caissons de pouvoir cachés à l’écart, et tout recharge le chrono. Un éditeur intégré permet de poser tremplins, bâtiments et hordes.">
+<meta name="claude:search" content="Prototype de jeu de course et de destruction en 3D pour téléphone. On suit une route en boucle de porte en porte, on percute une meute de onze voitures, on fauche des zombies, on évite les enragés, les kamikazes et les colosses, on rattrape les porteurs de caisson, on coupe les virages par des passerelles en hauteur, on cherche des sabliers et des caissons de pouvoir cachés à l’écart, contre la montre ou en survie avec cinq vies. Le score donne des crédits pour acheter des voitures et réparer ; trois circuits se débloquent l’un après l’autre : les Dunes, la Saline, le Canyon. Un éditeur intégré permet de poser tremplins, bâtiments et hordes.">
 <meta name="viewport" content="viewport-fit=cover,width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <style>
 *{box-sizing:border-box}
@@ -53,7 +53,9 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
 #jauge{display:block;height:100%;background:#4a9cf0}
 #etat{position:absolute;top:37px;right:8px;width:64px;height:5px;border-radius:3px;background:#1c1a19b8;overflow:hidden;pointer-events:none}
 #vie{display:block;height:100%}
-#pouvoirs{position:absolute;left:8px;top:122px;white-space:pre;font-size:15px;font-weight:800;color:#d9c8ff;pointer-events:none;text-shadow:0 1px 4px #000}
+#buts{position:absolute;left:8px;top:104px;white-space:pre;font-size:12px;line-height:1.25;font-weight:600;opacity:.8;pointer-events:none;text-shadow:0 1px 4px #000b}
+#reparer{position:absolute;right:4px;top:96px;min-height:40px;padding:0 10px;font-size:13px;background:#1c1a1980;border:2px solid #8fd14a}
+#pouvoirs{position:absolute;left:8px;top:154px;white-space:pre;font-size:15px;font-weight:800;color:#d9c8ff;pointer-events:none;text-shadow:0 1px 4px #000}
 #temps{margin-inline:auto;padding-top:6px;display:flex;align-items:baseline;gap:8px}
 #chrono{font-size:26px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums}
 #chrono.urgent{color:#ff3b1f}
@@ -68,18 +70,22 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
 #defile{display:grid;grid-template-columns:60px 1fr 60px;align-items:center;text-align:center}
 #defile button{min-height:56px;font-size:20px;background:#3a3634}
 #garage h1{margin:0;font-size:34px;line-height:1.05}
-#garage p{margin:0;min-height:2.6em;text-align:center;font-weight:500;text-wrap:balance}
-#notes{display:grid;gap:8px;font-size:15px}
+#garage p{margin:0;font-size:14px;text-align:center;font-weight:500;text-wrap:balance}
+#notes{display:grid;gap:5px;font-size:14px}
+#credits{font-size:14px;font-weight:700;color:#ffd23f}
+#choix{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#choix button{padding:0 6px;font-size:15px;background:#3a3634}
+#partir.non{background:#4a4542;color:#cfc8c2}
 #notes div{display:grid;grid-template-columns:90px 1fr;align-items:center}
 #notes i{height:10px;border-radius:5px;background:#ffffff24;overflow:hidden}
 #notes b{display:block;height:100%;background:#ff7a4d;transition:width .2s}
 #partir{min-height:60px;font-size:22px;background:#ff5a2b;color:#1c0d06}
-.au-garage :is(#haut,#info,#etat,#pouvoirs,#droite,#direction,#gain){display:none}
+.au-garage :is(#haut,#info,#etat,#buts,#reparer,#pouvoirs,#droite,#direction,#gain){display:none}
 @media (max-height:480px){ /* téléphone couché, parfois à peine 260 px de haut */
 #saut{right:100px;bottom:112px}
 #panneau{max-height:calc(100% - 56px)}
 #garage{top:0;width:44%;max-width:360px;margin-right:0;align-content:space-evenly;gap:4px;padding:6px 14px 8px;border-radius:0;box-shadow:0 0 0 0 #0000;overflow-y:auto}
-#garage h1{font-size:24px}#garage p{min-height:0;font-size:13px}#defile button{min-height:40px}
+#garage h1{font-size:24px}#garage #mot{display:none}#garage p{font-size:12px;line-height:1.2}#credits{font-size:12px}#choix button{min-height:40px;font-size:13px}#reparer{right:190px;top:4px}#defile button{min-height:40px}
 #notes{gap:2px;font-size:13px;line-height:1.25}#notes i{height:8px}#partir{min-height:46px;font-size:19px}
 #fin{grid-template-columns:auto auto;gap:6px 10px;padding:8px}#fin>:not(button){grid-column:span 2}
 #fin h1{font-size:22px}#bilan-score{font-size:42px}#fin p{max-width:80ch;font-size:13px}#rejouer{margin:0;min-height:46px;font-size:18px}
@@ -109,7 +115,9 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
   <div id="porte"><svg width="34" height="34" viewBox="-17 -17 34 34" aria-hidden="true"><path d="M0-15 11 12 0 6-11 12Z" fill="#ff5a2b" stroke="#1c1a19" stroke-width="2"/></svg><span></span></div>
 </div>
 <div id="gain"></div>
+<div id="buts"></div>
 <div id="pouvoirs"></div>
+<button id="reparer" hidden></button>
 <div id="etat" hidden><i id="vie"></i></div>
 <div id="editeur" hidden>
   <button id="avant" aria-label="Objet précédent">◀</button><b id="objet"></b><button id="apres" aria-label="Objet suivant">▶</button>
@@ -119,15 +127,17 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
 <div id="panneau" hidden>
   <button id="copier">Copier les valeurs</button>
   <button id="defaut">Valeurs d’origine</button>
-  <button id="garer">Changer de voiture</button>
+  <button id="garer">Garage</button>
   <button id="editer">Construire le monde</button>
   <textarea id="texte" readonly hidden></textarea>
   <div id="curseurs"></div>
 </div>
 <div id="garage" hidden>
-  <div id="defile"><button id="precedente" aria-label="Voiture précédente">◀</button><h1 id="nom-voiture"></h1><button id="suivante" aria-label="Voiture suivante">▶</button></div>
+  <div id="defile"><button id="precedente" aria-label="Voiture précédente">◀</button><div><h1 id="nom-voiture"></h1><span id="credits"></span></div><button id="suivante" aria-label="Voiture suivante">▶</button></div>
   <p id="mot"></p>
   <div id="notes"></div>
+  <div id="choix"><button id="mode"></button><button id="circuit"></button></div>
+  <p id="but"></p>
   <button id="partir">Partir</button>
 </div>
 <div id="fin" hidden>
@@ -136,7 +146,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
   <p id="bilan-record"></p>
   <p id="bilan-detail"></p>
   <button id="rejouer">Rejouer</button>
-  <button id="changer">Changer de voiture</button>
+  <button id="changer">Garage</button>
 </div>
 <div id="message">Chargement…</div>
 </div>

@@ -7,7 +7,7 @@ Course-destruction 3D pour téléphone, dans l'esprit de Carmageddon. Univers en
 - **Un monde assez ouvert.** On quitte la route pour explorer un peu, puis on y revient.
 - **S'acharner.** Des voitures ratent, tombent, se retournent, et on va les achever.
 - **Des zombies** à la place des piétons.
-- **Un chrono** que le chaos recharge.
+- **Un chrono large** : seuls les tours, les sabliers et la Rallonge le rechargent, le chaos rapporte des points.
 
 ## Méthode : petit, moche, pas cher
 Des cubes gris, une seule question par étape. On ne passe à la suivante que si le joueur répond oui, téléphone en main.
@@ -21,19 +21,19 @@ Moche, mais pas mou : caméra, secousses et son des chocs existent en version si
 
 Étapes 1, 2 et 3 : validées par le joueur. Étape 4 : construite, conduite et dérapage réglés avec lui. Ajoutés à sa demande, à juger : le choix entre quatre véhicules, une grille de départ de douze voitures, un style désert et ferraille (attirail en blocs, formes originales), des sols qui ralentissent hors de la route, sept caractères d'adversaires (`CARACTERES` dans `monde.js`, leur conduite dans `decider`), un bouton Saut qui devient Figure en l'air (`voltiger`), sept sortes de zombies (`ZOMBIES` : errants, enragés, gonflés, hurleurs, porteurs, kamikazes, colosses), de gros barils en dépôts loin de la route et une jauge que seuls les zombies entament, cinq passerelles qui coupent les virages (`PASSERELLES`), quinze caissons cachés qui donnent sept pouvoirs (`POUVOIRS`, `ouvrir`).
 
-**Affichage :** tout ce qui s'écrit longe les bords, les pédales sont des contours transparents ; rien au milieu.
+**Progression, à sa demande :** deux modes, « Contre la montre » et « Survie » (cinq vies, pas de chrono). Un circuit se gagne de trois façons, une seule suffit : tours, épaves ou zombies (`but` dans `CIRCUITS`) ; il ouvre le suivant. Le score devient des crédits, pour acheter des voitures au garage ou réparer en roulant. Les chocs, les zombies dangereux et les kamikazes usent la voiture ; à zéro elle explose et renaît ailleurs. Sauvegarde : `carnage-progres` (`progres` dans `jeu.js`).
 
-**Plus tard, à sa demande :** sa voiture est très solide pour l'instant, c'est voulu pour les essais ; il faudra la rendre plus fragile.
+**Affichage :** tout ce qui s'écrit longe les bords, les pédales sont des contours transparents ; rien au milieu.
 
 ## Technique
 - JavaScript, sans Blood et sans étape de construction. Three.js pour l'image, cannon-es (`RaycastVehicle`) pour la physique, chargés depuis cdn.jsdelivr.net en versions fixées.
-- Tout dans `carnage/` : `reglages.js` (toutes les valeurs à régler, rien d'autre), `monde.js` (route, types d'objets, objets posés, véhicules à choisir, adversaires : des données, rien d'autre), `jeu.js`, `index.html`.
-- **Monde reçu de l'éditeur** (`ajouts`, `retraits`) : ajouter les `ajouts` à `OBJETS` ; un retrait vise soit une ligne d'`OBJETS`, à supprimer, soit un objet semé par la graine, à exclure du remplissage.
+- Tout dans `carnage/` : `reglages.js` (toutes les valeurs à régler, rien d'autre), `monde.js` (circuits, types d'objets, objets posés, véhicules à choisir, adversaires : des données, rien d'autre), `jeu.js`, `index.html`.
+- **Monde reçu de l'éditeur** (`ajouts`, `retraits`) : ajouter les `ajouts` à la liste d'objets du circuit concerné (`OBJETS_DUNES`, …) ; un retrait vise soit une ligne de cette liste, à supprimer, soit un objet semé par la graine, à exclure du remplissage.
 - **Curseurs dans le jeu** pour chaque valeur de `reglages.js`, et un bouton qui copie les valeurs. Le joueur règle lui-même et colle le résultat.
 - Blood : à rediscuter seulement si le prototype plaît.
 
 ## Budget
-- Ne rien ajouter qui ne serve pas la question de l'étape. Pas de menu, pas de décor, pas de niveau.
+- Ne rien ajouter qui ne serve pas la question de l'étape. Pas de décor.
 - Contrôle : la page démarre sans erreur et répond au doigt, en un seul script. Une capture au plus. Le ressenti se juge par le joueur.
 - Un réglage reçu : modifier `reglages.js`, republier ce seul fichier, répondre en deux phrases.
 - Grouper les appels d'outils. Ne pas relire un fichier déjà lu. Pas de sous-agent, pas de recherche web.

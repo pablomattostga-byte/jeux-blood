@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import * as C from 'cannon-es';
 import { REGLAGES } from './reglages.js';
-import { GRAINE, ROUTE, PORTES, VEHICULES, CARACTERES, RIVAUX, TYPES, POUVOIRS, PASSERELLES, ZOMBIES, OBJETS } from './monde.js';
+import { PORTES, VEHICULES, CARACTERES, RIVAUX, TYPES, POUVOIRS, ZOMBIES, CIRCUITS } from './monde.js';
 
 const $ = id => document.getElementById(id);
 const borne = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -54,11 +54,13 @@ monde.defaultContactMaterial.restitution = 0.15;
 function hasardFixe(graine) { // suite toujours identique pour une même graine
   return () => { graine = graine + 0x6D2B79F5 | 0; let t = Math.imul(graine ^ graine >>> 15, 1 | graine); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 }
-const route = (() => { // un point tous les 2,5 m
-  const c = new THREE.CatmullRomCurve3(ROUTE.map(([x, z]) => new THREE.Vector3(x, 0, z)), true, 'centripetal');
+let carte = CIRCUITS[0]; // le circuit chargé
+const route = []; // se remplit au chargement du circuit
+function tracer() { // un point tous les 2,5 m
+  const c = new THREE.CatmullRomCurve3(carte.route.map(([x, z]) => new THREE.Vector3(x, 0, z)), true, 'centripetal');
   c.arcLengthDivisions = 1000;
-  return c.getSpacedPoints(Math.round(c.getLength() / 2.5)).slice(0, -1);
-})();
+  route.length = 0; route.push(...c.getSpacedPoints(Math.round(c.getLength() / 2.5)).slice(0, -1));
+}
 const surRoute = i => route[((i % route.length) + route.length) % route.length];
 const capRoute = i => { const a = surRoute(i - 1), b = surRoute(i + 1); return Math.atan2(-(b.z - a.z), b.x - a.x); };
 function pointRoute(x, z) { // point de route le plus proche : [indice, distance]
@@ -66,21 +68,21 @@ function pointRoute(x, z) { // point de route le plus proche : [indice, distance
   for (let i = 0; i < route.length; i++) { const d = (route[i].x - x) ** 2 + (route[i].z - z) ** 2; if (d < m) { m = d; k = i; } }
   return [k, Math.sqrt(m)];
 }
-const niveaux = (() => { // la route suit un sol doux ; les bosses n'apparaissent qu'à l'écart
-  const h = [], a = hasardFixe(GRAINE), [p, q, r, s, t, u] = Array.from({ length: 6 }, () => a() * 7);
+const niveaux = [];
+function relever() { // la route suit un sol doux ; les bosses n'apparaissent qu'à l'écart
+  const h = niveaux, a = hasardFixe(carte.graine), [p, q, r, s, t, u] = Array.from({ length: 6 }, () => a() * 7);
   for (let i = 0; i <= N; i++) {
-    h.push([]);
+    h[i] = [];
     for (let j = 0; j <= N; j++) {
       const x = i * CASE - DEMI, z = DEMI - j * CASE, d = pointRoute(x, z)[1];
       const doux = 5 * (1 + Math.sin(x / 120 + p) * Math.cos(z / 140 + q));
       const bosses = Math.max(0, 11 * Math.sin(x / 42 + r) * Math.sin(z / 47 + s) + 4 * Math.sin(x / 24 + z / 31 + t) + 2 * Math.sin(z / 17 + u));
       const bord = Math.max(0, Math.abs(x) - BORD) ** 2 + Math.max(0, Math.abs(z) - BORD) ** 2; // les bords ramènent la voiture
       const k = borne((d - 10) / 40, 0, 1);
-      h[i].push(doux + bosses * k * k * (3 - 2 * k) + bord / 60);
+      h[i].push(doux + carte.relief * bosses * k * k * (3 - 2 * k) + bord / 60);
     }
   }
-  return h;
-})();
+}
 function hauteur(x, z) { // lue sur les mêmes triangles que la physique et l'image
   const a = borne((x + DEMI) / CASE, 0, N - 0.001), b = borne((DEMI - z) / CASE, 0, N - 0.001), i = a | 0, j = b | 0, f = a - i, g = b - j, h = niveaux;
   return f + g < 1 ? h[i][j] + (h[i + 1][j] - h[i][j]) * f + (h[i][j + 1] - h[i][j]) * g
@@ -94,7 +96,8 @@ function nature(x, z, d = pointRoute(x, z)[1]) { // sur quoi roule-t-on ?
 // ---------- Passerelles : des dalles posées bout à bout le long d'une courbe ----------
 const DALLE = 6, LARGEUR = 13, EPAISSEUR = 0.5, grille = new Map(); // grille : quelles dalles au-dessus de chaque case de 8 m
 const case8 = (x, z) => Math.floor(x / 8) * 1000 + Math.floor(z / 8);
-const passerelles = PASSERELLES.map(l => {
+const passerelles = [];
+function dresser() { grille.clear(); passerelles.length = 0; passerelles.push(...carte.passerelles.map(l => {
   const b = surRoute(l.de), f = surRoute(l.a), cap = capRoute(l.de) - l.cote * 0.1, fin = capRoute(l.a), rampe = TYPES.envol.rampe;
   const x0 = b.x + Math.sin(capRoute(l.de)) * l.cote * 5.5, z0 = b.z + Math.cos(capRoute(l.de)) * l.cote * 5.5; // le pied de la rampe
   const pente = (hauteur(x0 + Math.cos(cap) * 13, z0 - Math.sin(cap) * 13) - hauteur(x0, z0)) / 13;
@@ -123,7 +126,7 @@ const passerelles = PASSERELLES.map(l => {
     return { x: a.x + (c.x - a.x) * f + Math.sin(cap) * voie, y: y[i] + (y[i + 1] - y[i]) * f, z: a.z + (c.z - a.z) * f + Math.cos(cap) * voie, cap };
   };
   return Object.assign(l, { dalles, lieu, points, depart: ['envol', x0, z0, cap], rampe: { x: x0, z: z0, cap } });
-});
+})); }
 function tablier(x, z, y, dessous = false) { // la dalle sous ce point (ou au-dessus de lui), avec sa hauteur ici
   for (const d of grille.get(case8(x, z)) ?? []) {
     const dx = x - d.x, dz = z - d.z, c = Math.cos(d.cap), s = Math.sin(d.cap), u = dx * c - dz * s;
@@ -154,7 +157,8 @@ soleil.shadow.mapSize.set(1024, 1024);
 Object.assign(soleil.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, far: 110 });
 scene.add(soleil, soleil.target);
 
-{ // le sol
+const decor = []; // ce que le circuit suivant remplacera : [image, corps…]
+function terrasser() { // le sol
   const points = [], uv = [], faces = [];
   for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) {
     const a = i * (N + 1) + j;
@@ -164,15 +168,16 @@ scene.add(soleil, soleil.target);
   const corps = new C.Body({ mass: 0, shape: new C.Heightfield(niveaux, { elementSize: CASE }) });
   corps.position.set(-DEMI, 0, DEMI);
   corps.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
-  monde.addBody(corps);
+  monde.addBody(corps); decor.push(corps);
+  scene.background.set(carte.ciel); scene.fog.color.set(carte.ciel);
 
   // une seule grande image, vue du ciel : damier et route
   const T = 2048, e = T / (2 * DEMI), toile = Object.assign(document.createElement('canvas'), { width: T, height: T }), d = toile.getContext('2d');
   d.scale(e, e); d.translate(DEMI, DEMI);
-  d.fillStyle = '#a88763'; d.fillRect(-DEMI, -DEMI, 2 * DEMI, 2 * DEMI);
-  d.fillStyle = '#9c7b58';
+  d.fillStyle = carte.sol[0]; d.fillRect(-DEMI, -DEMI, 2 * DEMI, 2 * DEMI);
+  d.fillStyle = carte.sol[1];
   for (let x = -DEMI; x < DEMI; x += 8) for (let z = -DEMI; z < DEMI; z += 8) if ((x + z) / 8 & 1) d.fillRect(x, z, 8, 8);
-  for (let x = -DEMI; x < DEMI; x += 4) for (let z = -DEMI; z < DEMI; z += 4) if (nature(x + 2, z + 2) === 'sable') { d.fillStyle = (x + z) / 4 & 1 ? '#e3b765' : '#d9ab59'; d.fillRect(x, z, 4.1, 4.1); }
+  for (let x = -DEMI; x < DEMI; x += 4) for (let z = -DEMI; z < DEMI; z += 4) if (nature(x + 2, z + 2) === 'sable') { d.fillStyle = carte.sol[(x + z) / 4 & 1 ? 2 : 3]; d.fillRect(x, z, 4.1, 4.1); }
   const trait = (couleur, l, pointille = []) => {
     d.beginPath(); route.forEach(p => d.lineTo(p.x, p.z)); d.closePath();
     d.strokeStyle = couleur; d.lineWidth = l; d.setLineDash(pointille); d.lineJoin = 'round'; d.stroke();
@@ -185,7 +190,7 @@ scene.add(soleil, soleil.target);
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.setIndex(faces); geo.computeVertexNormals();
   const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map }));
-  mesh.receiveShadow = true; scene.add(mesh);
+  mesh.receiveShadow = true; scene.add(mesh); decor.push(mesh);
 }
 
 function cube(parent, [l, h, p], couleur, x = 0, y = 0, z = 0, decoupe = []) {
@@ -211,7 +216,7 @@ function troupeau(blocs, max) { // beaucoup d'exemplaires d'un modèle, dessiné
   return m;
 }
 
-{ // les passerelles : tout en une seule forme, et un corps fixe par dalle
+function daller() { // les passerelles : tout en une seule forme, et un corps fixe par dalle
   const pos = [], nor = [], col = [], P = new THREE.Vector3(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), M = new THREE.Matrix4(), un = new THREE.Vector3(1, 1, 1), K = new THREE.Color(), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
   const bloc = (l, h, e, x, y, z, couleur) => {
     const g = new THREE.BoxGeometry(l, h, e).translate(x, y, z).applyMatrix4(M).toNonIndexed(); K.set(couleur);
@@ -220,7 +225,7 @@ function troupeau(blocs, max) { // beaucoup d'exemplaires d'un modèle, dessiné
   };
   const fixe = (l, h, e, x, y, z) => {
     const c = new C.Body({ mass: 0, shape: new C.Box(new C.Vec3(l / 2, h / 2, e / 2)) });
-    c.position.copy(P.set(x, y, z).applyMatrix4(M)); c.quaternion.copy(Q); c.aabbNeedsUpdate = true; c.dalle = true; monde.addBody(c); // ignoré tant qu'aucune voiture n'est près
+    c.position.copy(P.set(x, y, z).applyMatrix4(M)); c.quaternion.copy(Q); c.aabbNeedsUpdate = true; c.dalle = true; monde.addBody(c); decor.push(c); // ignoré tant qu'aucune voiture n'est près
   };
   for (const l of passerelles) l.dalles.forEach((d, i) => {
     Q.setFromAxisAngle(Y, d.cap).multiply(Q2.setFromAxisAngle(Z, Math.atan(d.pente)));
@@ -238,7 +243,7 @@ function troupeau(blocs, max) { // beaucoup d'exemplaires d'un modèle, dessiné
   const geo = new THREE.BufferGeometry();
   for (const [nom, t] of [['position', pos], ['normal', nor], ['color', col]]) geo.setAttribute(nom, new THREE.Float32BufferAttribute(t, 3));
   const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
-  m.castShadow = m.receiveShadow = true; scene.add(m);
+  m.castShadow = m.receiveShadow = true; scene.add(m); decor.push(m);
 }
 
 // ---------- Voitures : l'avant est +x, la droite +z ----------
@@ -292,7 +297,7 @@ function creerVoiture(ligne, type) {
   vehicule.addToWorld(monde);
   const v = {
     corps, vehicule, auto, toles: [], roues, avant: new C.Vec3(), haut: new C.Vec3(), droite: new C.Vec3(), avantDV: new C.Vec3(),
-    cmd: { volant: 0, gaz: 0, frein: 0, main: 0, saut: 0, haut: 0 }, volant: 0, auSol: 0, tempsAir: 0, tempsSol: 0, figure: null, figures: [], saute: false, touche: -1, tenu: 0, demande: 0, tempsDos: 0, glisse: 0, allure: 0, vie: 1, morte: 0,
+    cmd: { volant: 0, gaz: 0, frein: 0, main: 0, saut: 0, haut: 0 }, volant: 0, auSol: 0, tempsAir: 0, tempsSol: 0, figure: null, figures: [], saute: false, touche: -1, tenu: 0, demande: 0, tempsDos: 0, cogne: -9, glisse: 0, allure: 0, vie: 1, morte: 0,
     type, heurte: -9, charge: 0, palier: 0, turbo: 0, sortie: 0, sens: 0, cap: 0, lance: 0, perte: 0, travers: 0, etape: 0, voie: 0, loin: 0, bloquee: 0, recule: 0, colle: 0, sensRoute: 1, attaque: false, humeur: 0, rancune: 0,
   };
   corps.addEventListener('collide', e => { // premier contact, avant que la physique ne réponde
@@ -495,6 +500,7 @@ function constater(v) { // après chaque pas : chocs et réceptions
   const loin = v === moi ? 0 : p.distanceTo(corps.position);
   // un choc de carrosserie change la vitesse d'un seul coup ; les suspensions, non
   const dv = Math.hypot(u.x - v.avantDV.x, u.y - v.avantDV.y + pesanteur() * PAS, u.z - v.avantDV.z);
+  if (v === moi && dv > 4 && monde.time - dernierHeurt > 0.15 && !heurt && monde.time - v.cogne > 0.2) { v.cogne = monde.time; abimer((dv - 3) * 0.011 * R.fragilite / Math.sqrt(v.profil.masse)); } // un mur coûte plus cher qu'un adversaire
   if (v === moi && (dv > 1.3 || heurt)) v.sortie = 0; // un vrai choc doit arrêter la voiture
   if (dv > 1.3 && monde.time - dernierHeurt > 0.15 && !heurt) { choc(dv * 1.6, loin); if (v !== moi) blesser(v, parMoi(v) ? dv : dv * 0.25); }
   if (contacts.length && v.tempsAir > 0.25 && !v.morte) choc(Math.abs(v.avantDV.dot(contacts[0].raycastResult.hitNormalWorld)) * 0.8, loin);
@@ -542,7 +548,7 @@ function decider(v, dt) {
   const portee = k.portee * R.agressivite, mienne = Math.max(0, moi.allure), face = nom === 'kamikaze';
   const meute = borne(1 - devant(v) / 250 * R.meute, 0.7, 1.45); // celles de derrière forcent, celles de devant lèvent le pied
   plan.voie = nom === 'zinzin' ? 6.5 * Math.sin(monde.time * 1.2 + v.corps.id) : v.voie;
-  plan.vite = R.allureCible / 3.6 * v.type.allure * meute * (0.6 + 0.4 * v.vie);
+  plan.vite = R.allureCible * carte.allure / 3.6 * v.type.allure * meute * (0.6 + 0.4 * v.vie);
   plan.droit = false;
   v.rancune -= dt; v.humeur -= dt;
   if (v.attaque) {
@@ -609,7 +615,7 @@ function encaisser(h, force, x, z) { // c'est elle qui m'a foncé dessus : je pa
   choc(force * 0.7, 0, true);
   for (let i = 0; i < force; i++) jeter(h.point, [u.x * 0.5 + hasard(6), hasard(3) + 4, u.z * 0.5 + hasard(6)], '#ffb02e', 0.1, 0.6);
   v.humeur = Math.min(v.humeur, 0.6); // le coup est porté, elle se dégage avant de revenir
-  blesser(v, force * 0.4);
+  blesser(v, force * 0.4); abimer(force * 0.007 * R.fragilite / Math.sqrt(moi.profil.masse));
 }
 function frotter(dt) { // pousser une voiture gaz ouverts l'use petit à petit
   if (!cmd.gaz || corps.velocity.length() < 4) return;
@@ -831,7 +837,7 @@ function faucher(z, u, mien) {
 }
 function finir(z, mien) { // la dernière action de ceux qui portent quelque chose
   const ici = new C.Vec3(z.x, z.y + 1.2, z.z), d = ici.distanceTo(corps.position);
-  if (z.genre === 'porteur') { if (mien) ouvrir({ rang: Math.floor(Math.random() * 7) }); }
+  if (z.genre === 'porteur') { if (mien) ouvrir({ rang: Math.random() < 0.4 ? 6 : Math.floor(Math.random() * 6) }); }
   else if (z.genre === 'kamikaze') petards.push({ p: ici, t: 0, taille: 1.1, mien: true, blesse: true });
   else if (z.genre === 'gonfle') {
     for (let i = 0; i < 34; i++) jeter(ici, [hasard(6), 1 + hasard(3), hasard(6)], ['#b5d83a', '#8fbf2a', '#d8ee6a'][i % 3], 0.9, 2.2, 0.05, 1.6);
@@ -963,6 +969,17 @@ function crier(z, d, dt) { // la horde alentour devient enragée tant qu'il tien
   const o = ondes.reduce((a, b) => a.t > b.t ? a : b); o.t = 0; o.position.set(z.x, z.y + 2.2, z.z);
   const v = 0.22 / (1 + d / 25); note(620, 0.5, v, 'sawtooth'); note(655, 0.5, v, 'sawtooth'); note(930, 0.35, v * 0.6, 'sawtooth', 0.1);
 }
+function renaitreAilleurs() { // en Survie, au calme, loin des adversaires mais toujours avant la porte à passer ; contre la montre, juste un peu en arrière
+  let ou = moi.etape - 20;
+  if (partie.survie) for (let k = 0, mieux = -1; k < 24; k++) {
+    const e = indicePorte(partie.prochaine) - 12 - Math.floor(Math.random() * route.length / 2), q = surRoute(e);
+    const calme = Math.min(150, Math.hypot(q.x - corps.position.x, q.z - corps.position.z), ...rivaux.filter(v => !v.morte).map(v => Math.hypot(v.corps.position.x - q.x, v.corps.position.z - q.z)));
+    if (calme > mieux) { mieux = calme; ou = e; }
+  }
+  reparer(); surLaRoute(moi, ou); moi.etape = (ou + route.length) % route.length;
+  regard.set(Math.cos(capRoute(ou)), 0, -Math.sin(capRoute(ou)));
+  lireCommandes(); note(440, 0.15, 0.2); note(660, 0.3, 0.2, 'triangle', 0.12);
+}
 let chocVu = 0;
 function mordre(z, dt) { // accroché à ma voiture : il l'alourdit et l'abîme ; une glissade, un vol, une figure ou un gros choc le décroche
   const u = corps.velocity;
@@ -978,10 +995,10 @@ function mordre(z, dt) { // accroché à ma voiture : il l'alourdit et l'abîme 
   abimer(R.morsure / 100 * dt);
 }
 
-// ---------- Ma voiture : seuls les zombies dangereux l'abîment ; vide, elle explose et repart avec du temps en moins ----------
+// ---------- Ma voiture : chocs, coups et zombies dangereux l'abîment ; à zéro, elle explose et renaît plus loin ----------
 function abimer(k) {
   if (moi.morte || partie.finie || partie.edition || partie.garage) return;
-  moi.vie -= k;
+  moi.vie -= k * (partie.survie ? 1 + partie.duree / 300 * R.durcissement : 1); // en Survie, ça se corse
   if (moi.vie > 0) return;
   const p = corps.position;
   moi.vie = 0; moi.morte = PAS; moi.figure = null; moi.figures.length = 0;
@@ -989,8 +1006,10 @@ function abimer(k) {
   corps.velocity.y += 8; corps.angularVelocity.set(hasard(6), hasard(3), hasard(6)); moi.avantDV.copy(corps.velocity);
   for (const t of moi.toles) t.material.color.set('#1b1817');
   for (const r of moi.roues) r.pivot.visible = false;
-  partie.chrono = Math.max(0.1, partie.chrono - (R.depart ? R.prixEpave : 0)); partie.detruite++; partie.combo = 0;
-  lenteur = 0.7; annoncer(`Détruite${R.depart ? `  −${R.prixEpave} s` : ''}`, 1.5);
+  partie.detruite++; partie.combo = 0; lenteur = 0.7;
+  if (!partie.survie) { partie.chrono = Math.max(0.1, partie.chrono - (R.depart ? R.prixEpave : 0)); annoncer('Détruite', 1.5); }
+  else if (--partie.vies > 0) annoncer(`Détruite, encore ${partie.vies} vie${partie.vies > 1 ? 's' : ''}`, 1.5);
+  else terminer('Plus de vies');
 }
 function reparer() { // comme neuve, sans bouger
   moi.vie = 1; moi.morte = 0;
@@ -1134,29 +1153,42 @@ modeles.sablier.castShadow = modeles.caisson.castShadow = false;
 
 const cle = l => JSON.stringify(l.slice(0, 5));
 let ajouts = [], retraits = []; // ce que le joueur a changé dans l'éditeur, gardé sur son téléphone
-try { ({ ajouts, retraits } = JSON.parse(localStorage.getItem('carnage-monde')) ?? { ajouts, retraits }); } catch {}
-const remplissage = (() => { // arbres, caisses et barils semés par la graine, jamais sur la route ni sur un objet posé
-  const a = hasardFixe(GRAINE * 31), l = [], arrondi = x => Math.round(x * 10) / 10;
+const cleMonde = () => 'carnage-monde' + (CIRCUITS.indexOf(carte) || '');
+let remplissage = [], surPasserelles = [];
+function semer() { // arbres, caisses et barils semés par la graine, jamais sur la route ni sur un objet posé
+  const a = hasardFixe(carte.graine * 31), l = [], arrondi = x => Math.round(x * 10) / 10;
   const degage = (x, z) => passerelles.every(l => l.points.every(p => Math.hypot(p.x - x, p.z - z) > 9) && Math.hypot(l.rampe.x + Math.cos(l.rampe.cap) * 9 - x, l.rampe.z - Math.sin(l.rampe.cap) * 9 - z) > 14);
-  const libre = (x, z, d) => degage(x, z) && pointRoute(x, z)[1] > d && Math.abs(x) < BORD - 5 && Math.abs(z) < BORD - 5 && OBJETS.every(o => Math.hypot(o[1] - x, o[2] - z) > (TYPES[o[0]].masse === 0 ? 20 : 7));
-  const semer = (type, x, z, d, cap = 0, haut) => libre(x, z, d) && l.push([type, arrondi(x), arrondi(z), arrondi(cap), ...haut ? [haut] : []]);
+  const libre = (x, z, d) => degage(x, z) && pointRoute(x, z)[1] > d && Math.abs(x) < BORD - 5 && Math.abs(z) < BORD - 5 && carte.objets.every(o => Math.hypot(o[1] - x, o[2] - z) > (TYPES[o[0]].masse === 0 ? 20 : 7));
+  const poser = (type, x, z, d, cap = 0, haut) => libre(x, z, d) && l.push([type, arrondi(x), arrondi(z), arrondi(cap), ...haut ? [haut] : []]);
   for (let i = 0; i < route.length; i += 9) for (const cote of [-1, 1]) {
     const p = route[i], c = capRoute(i), e = cote * (12 + a() * 14), x = p.x + Math.sin(c) * e, z = p.z + Math.cos(c) * e, t = a();
-    if (t < 0.5) semer('arbre', x, z, 11);
+    if (t < 0.5) poser('arbre', x, z, 11);
     else if (t < 0.6) { // une pile de caisses au bord de la route, parfois piégée
       const u = p.x + Math.sin(c) * cote * 9.5, w = p.z + Math.cos(c) * cote * 9.5, dx = Math.cos(c) * 1.5, dz = -Math.sin(c) * 1.5;
-      semer('caisse', u, w, 9, c); semer('caisse', u + dx, w + dz, 9, c); semer('caisse', u + dx / 2, w + dz / 2, 9, c, 1.41);
-      if (a() < 0.15) semer('baril', u - dx, w - dz, 9);
+      poser('caisse', u, w, 9, c); poser('caisse', u + dx, w + dz, 9, c); poser('caisse', u + dx / 2, w + dz / 2, 9, c, 1.41);
+      if (a() < 0.15) poser('baril', u - dx, w - dz, 9);
     }
   }
-  for (let i = 0; i < 45; i++) semer('arbre', (a() * 2 - 1) * BORD, (a() * 2 - 1) * BORD, 25);
-  return l;
-})();
-const surPasserelles = passerelles.flatMap(l => [l.depart, ...l.bonus.map(([nom, e, voie, haut = 0]) => {
+  for (let i = 0; i < 45; i++) poser('arbre', (a() * 2 - 1) * BORD, (a() * 2 - 1) * BORD, 25);
+  remplissage = l;
+
+  surPasserelles = passerelles.flatMap(l => [l.depart, ...l.bonus.map(([nom, e, voie, haut = 0]) => {
   const p = l.lieu(e, voie);
   return [nom, p.x, p.z, p.cap, p.y + haut - hauteur(p.x, p.z), l];
 })]);
-const liste = () => [...remplissage, ...OBJETS, ...surPasserelles, ...ajouts.filter(o => !OBJETS.some(b => cle(b) === cle(o)))].filter(o => !retraits.includes(cle(o)));
+}
+function charger(k) { // tout le monde change : route, relief, passerelles, objets
+  for (const x of decor.splice(0)) {
+    if (x instanceof C.Body) monde.removeBody(x);
+    else { scene.remove(x); x.geometry.dispose(); x.material.map?.dispose(); x.material.dispose(); }
+  }
+  carte = CIRCUITS[k];
+  tracer(); relever(); dresser(); terrasser(); daller();
+  ajouts = []; retraits = [];
+  try { ({ ajouts, retraits } = JSON.parse(localStorage.getItem(cleMonde())) ?? { ajouts, retraits }); } catch {}
+  semer();
+}
+const liste = () => [...remplissage, ...carte.objets, ...surPasserelles, ...ajouts.filter(o => !carte.objets.some(b => cle(b) === cle(o)))].filter(o => !retraits.includes(cle(o)));
 
 function asseoir(nom, x, z, cap, haut = 0) { // où et comment l'objet repose sur le relief
   const t = TYPES[nom], y = hauteur(x, z) + haut;
@@ -1242,7 +1274,8 @@ const petards = []; // zombies explosifs : chaque corps saute un instant après 
 let tinte = 0;
 function ouvrir(o) {
   const noms = Object.keys(POUVOIRS), k = noms[o.rang % noms.length], p = POUVOIRS[k], ici = corps.position;
-  gagner('caisson', k === 'temps' ? R.tempsCaisson : 0, 100, p.nom);
+  gagner('caisson', k === 'temps' && !partie.survie ? R.tempsCaisson : 0, 100, partie.survie && p.survie || p.nom);
+  if (k === 'temps' && partie.survie) reparer();
   [523, 659, 784, 1047].forEach((hz, i) => note(hz, 0.25, 0.2, 'square', i * 0.08));
   if (p.duree) {
     if (k === 'lourd' && !pouvoirs.lourd) { moi.leger = moi.profil; moi.profil = { ...moi.profil, masse: moi.profil.masse * 4, coup: moi.profil.coup * 2.5, terrain: 0 }; peser(); }
@@ -1312,10 +1345,28 @@ function animerCourse() {
 }
 
 // ---------- Partie : le chrono, que le chaos recharge ----------
-const PRIMES = { zombie: ['gainZombie', 10], coup: ['gainCoup', 25], toit: ['gainToit', 50], explosion: ['gainExplosion', 200], porte: ['gainPorte', 50], tour: ['gainTour', 500], passerelle: ['gainPasserelle', 150], colosse: ['gainExplosion', 300], sablier: ['gainSablier', 100] };
+const PRIMES = { zombie: ['gainZombie', 10], coup: ['gainCoup', 25], toit: ['gainToit', 50], explosion: ['gainExplosion', 200], porte: ['gainPorte', 50], tour: ['gainTour', 500], passerelle: ['gainPasserelle', 150], colosse: ['gainSablier', 300], sablier: ['gainSablier', 100] };
 const partie = {};
+// Ce que le joueur a gagné, gardé sur son téléphone : crédits, voitures achetées, dernier circuit ouvert
+const progres = { credits: 0, voitures: [VEHICULES[0].nom], ouvert: 0, circuit: 0, survie: false };
+try { Object.assign(progres, JSON.parse(localStorage.getItem('carnage-progres'))); } catch {}
+progres.ouvert = borne(progres.ouvert | 0, 0, CIRCUITS.length - 1); progres.circuit = borne(progres.circuit | 0, 0, progres.ouvert);
+function garderProgres() { try { localStorage.setItem('carnage-progres', JSON.stringify(progres)); } catch {} }
+// Trois façons de gagner un circuit, une seule suffit
+const BUTS = { tour: ['Tours', 2], explosion: ['Épaves', 1.5], zombie: ['Zombies', 1.5] }; // nom affiché, et combien de fois plus en Survie
+const viser3 = type => Math.ceil(carte.but[type] * (progres.survie ? BUTS[type][1] : 1));
+function encaisserCredits() { // le score de la partie devient des crédits, une seule fois
+  const gain = Math.round(partie.score * R.creditScore / 100) + (partie.gagnee ? R.creditVictoire : 0) - (partie.verse ?? 0);
+  if (gain > 0) { partie.verse = (partie.verse ?? 0) + gain; progres.credits += gain; garderProgres(); }
+  return partie.verse ?? 0;
+}
+function terminer(titre) {
+  if (partie.finie) return;
+  partie.finie = PAS; partie.titre = titre; lenteur = 0.8;
+}
 function commencer() {
-  Object.assign(partie, { chrono: R.depart, duree: 0, score: 0, combo: 0, meilleur: 0, dernier: -99, lancee: false, finie: 0, edition: false, garage: false, prochaine: 1, porte: 0, zombie: 0, coup: 0, toit: 0, explosion: 0, casse: 0, tour: 0, sablier: 0, derapage: 0, vol: 0, volMax: 0, figure: 0, caisson: 0, colosse: 0, detruite: 0, passerelle: 0, passage: null });
+  if (partie.duree) encaisserCredits(); // partie quittée en route
+  Object.assign(partie, { survie: progres.survie, vies: R.vies, gagnee: false, verse: 0, titre: '', chrono: R.depart, duree: 0, score: 0, combo: 0, meilleur: 0, dernier: -99, lancee: false, finie: 0, edition: false, garage: false, prochaine: 1, porte: 0, zombie: 0, coup: 0, toit: 0, explosion: 0, casse: 0, tour: 0, sablier: 0, derapage: 0, vol: 0, volMax: 0, figure: 0, caisson: 0, colosse: 0, detruite: 0, passerelle: 0, passage: null });
   petards.length = 0; brume = 0; Object.assign(attente, { hurleur: monde.time + 15, kamikaze: monde.time + 12, porteur: monde.time + 20 }); for (const k in pouvoirs) eteindre(k);
   batir();
   reparer(); moi.mordue = 0; colosses.forEach((c, i) => renvoyer(c, 8 + i * 14));
@@ -1337,21 +1388,26 @@ function gagner(type, secondes = R[PRIMES[type]?.[0]], points = PRIMES[type]?.[1
   if (partie.finie || partie.edition || partie.garage) return;
   const p = partie;
   p.lancee = true; p[type]++;
+  if (BUTS[type] && p[type] === viser3(type)) { // gagné
+    p.gagnee = true; p.nouveau = progres.circuit === progres.ouvert && progres.ouvert < CIRCUITS.length - 1;
+    if (p.nouveau) { progres.ouvert++; garderProgres(); }
+    [523, 659, 784, 1047, 1319].forEach((hz, i) => note(hz, 0.4, 0.25, 'square', i * 0.12)); terminer('Circuit gagné');
+  }
   const suite = p.duree - p.dernier < R.tempsCombo;
   if (type === 'derapage' || type === 'figure') p.combo = suite ? p.combo : 1; // profite de l'enchaînement sans le nourrir : tourner en rond ne paie pas
   else { p.combo = suite ? p.combo + 1 : 1; p.dernier = p.duree; }
   p.meilleur = Math.max(p.meilleur, p.combo);
   p.score += points * p.combo;
   const s = secondes / (1 + p.duree / 100 * R.durcissement); // la partie se corse peu à peu
-  p.chrono += s;
-  const texte = (type === 'tour' ? `Tour ${p.tour} !  ` : titre && titre + '  ') + (R.depart && s > 0.04 ? `+${s.toFixed(1).replace('.', ',')} s` : `+${points * p.combo}`) + (p.combo > 1 ? `  ×${p.combo}` : '');
+  if (!p.survie) p.chrono += s;
+  const texte = (type === 'tour' ? `Tour ${p.tour} !  ` : titre && titre + '  ') + (R.depart && s > 0.04 && !p.survie ? `+${s.toFixed(1).replace('.', ',')} s` : `+${points * p.combo}`) + (p.combo > 1 ? `  ×${p.combo}` : '');
   annoncer(texte, 1.2 + Math.min(p.combo, 20) * 0.04);
   note(440 * 2 ** ([0, 2, 4, 7, 9][p.combo % 5] / 12 + Math.min(2, Math.floor(p.combo / 5))), 0.12, 0.12);
 }
 function compter(dt) {
   const p = partie;
   if (p.garage) { Object.assign(cmd, { volant: 0, gaz: 0, frein: 0, main: 0, saut: 0, haut: 0 }); return; }
-  if (moi.morte && (moi.morte += dt) > 2 && !p.finie) { reparer(); surLaRoute(moi, moi.etape); regard.set(Math.cos(capRoute(moi.etape)), 0, -Math.sin(capRoute(moi.etape))); lireCommandes(); }
+  if (moi.morte && (moi.morte += dt) > R.renaissance && !p.finie) renaitreAilleurs();
   if (moi.morte && !p.finie) Object.assign(cmd, { volant: 0, gaz: 0, frein: 0, main: 0, saut: 0, haut: 0 });
   const jauge = Math.round(borne(moi.vie, 0, 1) * 100); // la jauge n'apparaît qu'entamée
   if (ecrits.vie !== jauge) { ecrits.vie = jauge; $('etat').hidden = jauge > 99; $('vie').style.width = jauge + '%'; $('vie').style.background = jauge < 35 ? '#ff3b1f' : jauge < 65 ? '#ffb02e' : '#8fd14a'; }
@@ -1364,38 +1420,51 @@ function compter(dt) {
   if (p.lancee && $('panneau').hidden && !p.edition) { // régler ou construire met le chrono en pause
     const avant = Math.ceil(p.chrono);
     p.duree += dt;
-    if (R.depart) {
+    if (R.depart && !p.survie) {
       p.chrono -= dt;
       if (p.chrono < 6 && Math.ceil(p.chrono) < avant) note(880, 0.08, 0.15, 'square');
-      if (p.chrono <= 0) { p.chrono = 0; p.finie = dt; lenteur = 0.8; note(220, 0.5, 0.25, 'square'); note(147, 1, 0.25, 'square', 0.35); }
+      if (p.chrono <= 0) { p.chrono = 0; terminer('Temps écoulé'); note(220, 0.5, 0.25, 'square'); note(147, 1, 0.25, 'square', 0.35); }
     }
   }
-  ecrire('chrono', R.depart ? Math.ceil(p.chrono) : '∞');
-  $('chrono').classList.toggle('urgent', !!R.depart && p.chrono < 10);
+  ecrire('chrono', p.survie ? '♥'.repeat(Math.min(p.vies, 6)) || '0' : R.depart ? Math.ceil(p.chrono) : '∞');
+  $('chrono').classList.toggle('urgent', p.survie ? p.vies < 2 : !!R.depart && p.chrono < 10);
+  ecrire('buts', Object.keys(BUTS).map(k => `${BUTS[k][0]} ${p[k]}/${viser3(k)}`).join('\n'));
+  const prix = Math.ceil((1 - moi.vie) * 100 * R.prixReparation), peut = moi.vie < 0.7 && !moi.morte && progres.credits >= prix; // comme au stand, mais en roulant
+  if ($('reparer').hidden === peut) $('reparer').hidden = !peut;
+  if (peut) ecrire('reparer', `Réparer ${prix} cr`);
   ecrire('score', p.score);
 }
 function bilan() {
+  const p = partie, nom = `carnage-record-${progres.survie ? 'survie' : 'chrono'}-${progres.circuit}`, credits = encaisserCredits();
   let record = 0;
-  try { record = +localStorage.getItem('carnage-record') || 0; if (partie.score > record) localStorage.setItem('carnage-record', partie.score); } catch {}
-  const p = partie, bat = p.score > record && p.score > 0, min = Math.floor(p.duree / 60), sec = String(Math.floor(p.duree % 60)).padStart(2, '0');
-  $('bilan-titre').textContent = bat ? 'Nouveau record !' : 'Temps écoulé';
+  try { record = +localStorage.getItem(nom) || 0; if (p.score > record) localStorage.setItem(nom, p.score); } catch {}
+  const min = Math.floor(p.duree / 60), sec = String(Math.floor(p.duree % 60)).padStart(2, '0');
+  $('bilan-titre').textContent = p.titre;
   $('bilan-score').textContent = p.score;
-  $('bilan-record').textContent = bat ? `Ancien record : ${record}` : `Record : ${record}`;
+  $('bilan-record').textContent = `${p.nouveau ? `${CIRCUITS[progres.ouvert].nom} débloqué. ` : ''}${p.score > record ? 'Nouveau record. ' : `Record : ${record}. `}+${credits} crédits`;
+  $('changer').textContent = p.nouveau ? 'Circuit suivant' : 'Garage';
   const n = (k, mot) => `${k} ${mot}${k > 1 ? 's' : ''}`, total = objets.filter(o => o.nom === 'sablier').length;
   $('bilan-detail').textContent = `${n(p.zombie, 'zombie')}, ${n(p.explosion, 'voiture')}, ${n(p.colosse, 'colosse')}, ${n(p.tour, 'tour')}, ${p.sablier} sablier${p.sablier > 1 ? 's' : ''} sur ${total}, ${n(p.caisson, 'caisson')}, ${n(p.passerelle, 'passerelle')}, ${n(p.derapage, 'turbo')}, ${n(p.figure, 'acrobatie')}, vol le plus long ${p.volMax.toFixed(1).replace('.', ',')} s, enchaînement ×${p.meilleur}, tenu ${min}:${sec}`;
   $('fin').hidden = false;
 }
+$('reparer').onclick = e => {
+  const prix = Math.ceil((1 - moi.vie) * 100 * R.prixReparation); e.currentTarget.blur();
+  if (moi.morte || partie.finie || progres.credits < prix) return;
+  progres.credits -= prix; garderProgres(); reparer(); annoncer('Réparée'); note(784, 0.12, 0.2); note(1047, 0.2, 0.2, 'triangle', 0.1);
+};
 $('rejouer').onclick = e => { pleinEcran(); commencer(); lireCommandes(); e.currentTarget.blur(); };
 
 // ---------- Garage : la voiture tourne à l'écran, on choisit, on part ----------
 const NOTES = { Vitesse: p => p.vitesse, Reprise: p => p.acceleration, Chocs: p => p.coup, Dérapage: p => p.controle * p.courbe / p.charge, 'Hors route': p => -p.terrain };
+const aMoi = v => !v.prix || progres.voitures.includes(v.nom);
 let voiture = 0;
 try { voiture = Math.max(0, VEHICULES.findIndex(v => v.nom === localStorage.getItem('carnage-voiture'))); } catch {}
+if (!aMoi(VEHICULES[voiture])) voiture = 0;
 function prendre(k) {
   voiture = (k + VEHICULES.length) % VEHICULES.length;
   const v = VEHICULES[voiture];
   habiller(moi, v); surLaRoute(moi, -12); // un peu en retrait de la grille
-  try { localStorage.setItem('carnage-voiture', v.nom); } catch {}
+  if (aMoi(v)) try { localStorage.setItem('carnage-voiture', v.nom); } catch {}
   $('nom-voiture').textContent = v.nom; $('mot').textContent = v.mot;
   $('notes').replaceChildren(...Object.entries(NOTES).map(([nom, lire]) => { // chaque barre compare aux autres véhicules
     const tous = VEHICULES.map(l => lire({ ...NEUTRE, ...l })), min = Math.min(...tous), max = Math.max(...tous);
@@ -1404,15 +1473,41 @@ function prendre(k) {
     barre.append(plein); ligne.append(nom, barre);
     return ligne;
   }));
+  afficherChoix();
 }
+let vu = progres.circuit; // le circuit montré ; un circuit fermé se regarde mais ne se joue pas
+function afficherChoix() {
+  const v = VEHICULES[voiture], c = CIRCUITS[vu], ferme = vu > progres.ouvert;
+  $('credits').textContent = `${progres.credits} crédits`;
+  $('mode').textContent = progres.survie ? `Survie : ${R.vies} vies` : 'Contre la montre';
+  $('circuit').textContent = `${vu + 1}. ${c.nom}`;
+  $('but').textContent = ferme ? `Fermé : gagne d'abord ${CIRCUITS[vu - 1].nom}.` : `Pour gagner : ${viser3('tour')} tours, ou ${viser3('explosion')} épaves, ou ${viser3('zombie')} zombies.`;
+  $('partir').textContent = ferme ? 'Circuit fermé' : aMoi(v) ? 'Partir' : progres.credits >= v.prix ? `Acheter, ${v.prix} crédits` : `Il faut ${v.prix} crédits`;
+  $('partir').classList.toggle('non', ferme || (!aMoi(v) && progres.credits < v.prix));
+}
+$('mode').onclick = e => { progres.survie = !progres.survie; garderProgres(); afficherChoix(); note(587, 0.08, 0.12); e.currentTarget.blur(); };
+$('circuit').onclick = e => {
+  vu = (vu + 1) % CIRCUITS.length; note(523, 0.08, 0.12); e.currentTarget.blur();
+  if (vu <= progres.ouvert && vu !== progres.circuit) { progres.circuit = vu; garderProgres(); charger(vu); garer(); } else afficherChoix();
+};
 function garer() {
+  if (partie.nouveau) { partie.nouveau = false; progres.circuit = vu = progres.ouvert; garderProgres(); charger(vu); }
   commencer(); partie.garage = true; prendre(voiture);
   $('panneau').hidden = true; $('ouvrir').textContent = '☰';
   $('garage').hidden = false; document.body.classList.add('au-garage');
 }
 $('precedente').onclick = () => { prendre(voiture - 1); note(440, 0.08, 0.12); };
 $('suivante').onclick = () => { prendre(voiture + 1); note(494, 0.08, 0.12); };
-$('partir').onclick = e => { pleinEcran(); commencer(); regard.set(Math.cos(capRoute(0)), 0, -Math.sin(capRoute(0))); lireCommandes(); e.currentTarget.blur(); note(660, 0.15, 0.15); };
+$('partir').onclick = e => {
+  const v = VEHICULES[voiture];
+  e.currentTarget.blur();
+  if (vu > progres.ouvert) { note(160, 0.2, 0.2, 'square'); return; }
+  if (!aMoi(v)) { // acheter d'abord, partir ensuite
+    if (progres.credits < v.prix) { note(160, 0.2, 0.2, 'square'); return; }
+    progres.credits -= v.prix; progres.voitures.push(v.nom); garderProgres(); prendre(voiture);
+    [523, 784, 1047].forEach((hz, i) => note(hz, 0.2, 0.2, 'square', i * 0.08)); return;
+  }
+  pleinEcran(); commencer(); regard.set(Math.cos(capRoute(0)), 0, -Math.sin(capRoute(0))); lireCommandes(); note(660, 0.15, 0.15); };
 $('changer').onclick = $('garer').onclick = garer;
 
 // ---------- Chocs : secousse et bruit ----------
@@ -1658,7 +1753,7 @@ function editer() {
   fantome.position.set(a.x, a.y, a.z); fantome.quaternion.copy(a.q);
 }
 function changerMonde() {
-  try { localStorage.setItem('carnage-monde', JSON.stringify({ ajouts, retraits })); } catch {}
+  try { localStorage.setItem(cleMonde(), JSON.stringify({ ajouts, retraits })); } catch {}
   batir(); note(660, 0.1, 0.12);
 }
 $('editer').onclick = () => {
@@ -1749,7 +1844,7 @@ function image(t) {
   rendu.render(scene, camera);
   requestAnimationFrame(image);
 }
-garer();
+charger(progres.circuit); garer();
 $('message').hidden = true;
 requestAnimationFrame(t => { avantT = t; image(t + 1); });
-window.carnage = { avancer, placer, moi, rivaux, R, eclats, objets, route, murs, nature, rendu, hauteur, sol, pointRoute, capRoute, batir, pouvoirs, gagner, passerelles, tablier, colosses, abimer, indicePorte, surLaRoute, renaitre, zombies, morceaux, toucher, partie, commencer, prendre, garer, etat: () => ({ chocs, secousse, lenteur }) }; // pour le contrôle
+window.carnage = { avancer, placer, moi, rivaux, R, eclats, objets, route, murs, nature, rendu, hauteur, sol, pointRoute, capRoute, batir, pouvoirs, gagner, passerelles, progres, charger, tablier, colosses, abimer, indicePorte, surLaRoute, renaitre, zombies, morceaux, toucher, partie, commencer, prendre, garer, etat: () => ({ chocs, secousse, lenteur }) }; // pour le contrôle

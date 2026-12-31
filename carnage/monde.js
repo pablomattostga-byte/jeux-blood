@@ -1,9 +1,4 @@
-// Le monde en données. La route est une boucle de points ; le relief et le remplissage viennent de la graine.
-export const GRAINE = 7;
-export const ROUTE = [
-  [-250, -40], [-235, -215], [-70, -275], [50, -170], [205, -265], [310, -120],
-  [215, 15], [300, 175], [150, 290], [5, 185], [-130, 285], [-295, 180],
-];
+// Le monde en données. Chaque circuit (en bas) : une boucle de points, une graine pour le relief et le remplissage, des objets posés.
 export const PORTES = 10;
 
 // L'attirail du désert, en blocs [longueur, hauteur, largeur, x, y, z, couleur, angle] ; sans couleur, celle de la carrosserie.
@@ -32,11 +27,11 @@ const FORMES = { // caisse [longueur, hauteur, largeur], cabine [longueur, haute
 // charge (plus petit = turbo plus vite prêt), turbo.
 export const VEHICULES = [
   { nom: 'Teigne', mot: 'Bonne partout, facile à prendre en main.', couleur: '#e0451f', ...FORMES.berline },
-  { nom: 'Puce', mot: 'Vive et agile, elle se faufile. Mais elle rebondit sur les grosses.', couleur: '#17b5a5', ...FORMES.buggy,
+  { nom: 'Puce', prix: 1000, mot: 'Vive et agile, elle se faufile. Mais elle rebondit sur les grosses.', couleur: '#17b5a5', ...FORMES.buggy,
     masse: 0.6, vitesse: 0.92, acceleration: 1.25, adherence: 1.4, coup: 0.7, terrain: 0.8, controle: 1.15, courbe: 1.15 },
-  { nom: 'Enclume', mot: 'Lente à lancer, pénible à dévier. Rien ne l’arrête, pas même le sable.', couleur: '#d99a1c', ...FORMES.camion,
+  { nom: 'Enclume', prix: 4000, mot: 'Lente à lancer, pénible à dévier. Rien ne l’arrête, pas même le sable.', couleur: '#d99a1c', ...FORMES.camion,
     masse: 2.4, vitesse: 0.9, acceleration: 0.8, direction: 0.8, adherence: 0.85, coup: 1.6, terrain: 0.4, controle: 0.7, courbe: 0.85, angle: 0.8, charge: 1.2 },
-  { nom: 'Anguille', mot: 'Faite pour glisser : le turbo monte vite. Mais elle cogne peu.', couleur: '#e2437f', ...FORMES.coupe,
+  { nom: 'Anguille', prix: 2500, mot: 'Faite pour glisser : le turbo monte vite. Mais elle cogne peu.', couleur: '#e2437f', ...FORMES.coupe,
     masse: 0.85, vitesse: 1.1, coup: 0.8, terrain: 1.3, controle: 1.2, courbe: 1.1, angle: 1.3, charge: 0.75 },
 ];
 
@@ -107,13 +102,13 @@ export const POUVOIRS = {
   lourd: { nom: 'Poids lourd', duree: 15 }, // quatre fois plus lourde, le sol ne la freine plus
   explosif: { nom: 'Zombies explosifs', duree: 20 },
   panne: { nom: 'Panne générale', duree: 10 }, // les adversaires n'ont plus de moteur
-  temps: { nom: 'Rallonge' }, // du chrono
+  temps: { nom: 'Rallonge', survie: 'Réparation' }, // du chrono ; en mode Survie, une voiture neuve
 };
 
 // Les passerelles : une grande rampe au bord de la route, un saut, puis une route en l'air qui coupe le virage et retombe plus loin.
 // de et a : points de route (un tous les 2,5 m) ; cote : -1 à gauche, 1 à droite ; trou : où sauter, entre 0 et 1 (0 = pas de trou), elan : hauteur du petit tremplin juste avant ;
 // bonus : [type, position entre 0 et 1, décalage vers la droite, hauteur au-dessus du tablier].
-export const PASSERELLES = [
+const PASSERELLES_DUNES = [
   { de: 34, a: 108, cote: 1, trou: 0, bonus: [['caisse', 0.4, -3], ['caisse', 0.4, -1.4], ['baril', 0.42, 3], ['horde', 0.62, 0], ['caisson', 0.8, 3.5]] },
   { de: 160, a: 252, cote: -1, trou: 0.55, bonus: [['horde', 0.36, 0], ['sablier', 0.575, 0, 1.2], ['baril', 0.75, 3], ['baril', 0.77, -3]] },
   { de: 382, a: 468, cote: -1, trou: 0.6, elan: 1.2, bonus: [['caisse', 0.35, 2], ['caisse', 0.35, 3.6], ['baril', 0.38, -3], ['sablier', 0.625, 0, 1.2], ['horde', 0.8, 0]] },
@@ -149,7 +144,7 @@ export const ZOMBIES = {
 const depot = (x, z, haut = 0) => [['baril', x, z - 0.95, 0, haut], ['baril', x, z + 0.95, 0, haut], ['baril', x, z, 0, haut + 2.23]];
 
 // Posés à la main : [type, x, z, cap, hauteur au-dessus du sol]
-export const OBJETS = [
+const OBJETS_DUNES = [
   // sur la route, à droite : on peut les éviter par la gauche
   ['tremplin', 108, -195.7, 0.71], ['tremplin', 99.1, 256.9, 2.36], ['tremplin', -291.1, 106.7, 1.32],
   // la ruelle : des immeubles, un bus en travers, un cul-de-sac
@@ -171,4 +166,53 @@ export const OBJETS = [
   ...[[-320, -80], [-144, -120], [40, -112], [160, 32], [24, 88], [80, 152], [352, 152], [-88, -344], [192, -336], [104, -352], [88, -16], [144, 344], [-112, 328], [-344, 312], [-336, -264]].map(([x, z]) => ['caisson', x, z]),
   ...[[50, -125], [-210, -155], [320, 100], [260, 170], [180, -310], [175, 350], [-135, 350], [-350, 65], [350, -85], [-350, -70], [-55, 350]].flatMap(([x, z]) => depot(x, z)),
   ...depot(10, -62, 3.5), // sur le toit du hangar
+];
+
+// Un village en ruine : deux rangées d'immeubles, un bus en travers, un cul-de-sac. (x, z) : le milieu.
+const village = (x, z) => [
+  ...[-24, 0, 24].flatMap(d => [['immeuble', x + d, z - 18.5, 0], ['immeuble', x + d, z + 18.5, 0]]), ['immeuble', x + 53, z, 0],
+  ['bus', x - 6, z - 2.5, 0.6], ['baril', x + 13, z + 5.5, 0], ['baril', x + 15, z - 7.5, 0], ['caisse', x + 31, z + 3, 0], ['caisse', x + 31, z - 2, 0.4], ['horde', x + 21, z, 0], ['sablier', x + 40, z, 0]];
+// Un hangar dont le toit s'atteint par la rampe, en roulant vers le nord.
+const toitCache = (x, z) => [['envol', x, z + 37, 1.57], ['hangar', x, z, 1.57], ['sablier', x, z, 0, 3.4], ['horde', x + 22, z + 14, 0], ...depot(x, z - 8, 3.5)];
+const poser = (nom, ...lieux) => lieux.map(([x, z]) => [nom, x, z, 0]);
+
+const PASSERELLES_SALINE = [
+  { de: 272, a: 380, cote: -1, trou: 0.55, bonus: [['horde', 0.36, 0], ['sablier', 0.575, 0, 1.2], ['baril', 0.75, 3]] },
+  { de: 712, a: 808, cote: 1, trou: 0, bonus: [['caisse', 0.4, -3], ['baril', 0.42, 3], ['horde', 0.62, 0], ['caisson', 0.8, 3.5]] },
+];
+const OBJETS_SALINE = [
+  ['tremplin', 27.4, -177.6, -0.82], ['tremplin', -298.6, 208.1, 1.83], ['tremplin', 122.8, 172, 2.19],
+  ...village(-170, -110), ...toitCache(230, -60),
+  ...poser('sablier', [-315, -350], [345, 270], [350, -55], [-175, 350]),
+  ...poser('horde', [-200, -40], [-60, -90], [60, 20], [170, -90], [230, 100], [-220, 200], [-20, 200], [-240, -220]), ['bus', 60, -40, 2], ['bus', -210, 30, 1],
+  ...poser('caisson', [350, -350], [350, 350], [-350, 350], [-350, -275], [75, -350], [-30, 350], [-350, -50], [285, -215], [-30, -180], [350, 140], [-205, -350], [-115, -275], [-90, 0]),
+  ...[[20, 130], [250, -135], [-270, 120], [-110, 275], [105, 230], [135, -5], [190, -350], [350, -225], [-350, 190], [200, 350]].flatMap(([x, z]) => depot(x, z)),
+];
+const PASSERELLES_CANYON = [
+  { de: 200, a: 302, cote: -1, trou: 0, bonus: [['horde', 0.36, 0], ['sablier', 0.575, 0], ['baril', 0.75, 3]] },
+  { de: 464, a: 572, cote: -1, trou: 0.5, bonus: [['caisse', 0.35, 2], ['sablier', 0.525, 0, 1.2], ['horde', 0.8, 0]] },
+  { de: 748, a: 850, cote: -1, trou: 0, bonus: [['caisse', 0.4, -3], ['baril', 0.42, 3], ['caisson', 0.7, 3.5]] },
+  { de: 948, a: 1044, cote: -1, trou: 0.5, bonus: [['sablier', 0.525, 0, 1.2], ['baril', 0.72, 0], ['horde', 0.8, 0]] },
+];
+const OBJETS_CANYON = [
+  ['tremplin', 237.9, 116.8, -0.64],
+  ...village(-90, 40), ...toitCache(150, -10),
+  ...poser('sablier', [350, -70], [-185, 350], [-350, 95], [95, -350]),
+  ...poser('horde', [-120, -60], [20, -100], [100, 60], [120, 170], [-170, -170], [240, -10], [-30, 180], [-230, 200]), ['bus', 40, 0, 2], ['bus', 120, 130, 1],
+  ...poser('caisson', [350, 350], [-295, 350], [-350, -350], [350, -335], [85, 350], [-350, -160], [350, 15], [-70, -350], [350, 135], [-350, 230], [215, -350], [-160, -130], [215, -30], [160, 215]),
+  ...[[-250, -240], [-115, 190], [140, -125], [255, -245], [275, 80], [280, 315], [50, -230], [-5, 65], [205, 350], [-350, -20]].flatMap(([x, z]) => depot(x, z)),
+];
+
+// Les circuits, dans l'ordre où ils se débloquent. relief multiplie les bosses ; sol : [terre, terre, sable, sable] ; allure : celle des adversaires.
+// but : en gagner un seul suffit. Tours et épaves sont pour le mode Chrono, le mode Survie en demande davantage.
+export const CIRCUITS = [
+  { nom: 'Les Dunes', graine: 7, relief: 1, allure: 1, ciel: '#dca36c', sol: ['#a88763', '#9c7b58', '#e3b765', '#d9ab59'], but: { tour: 2, explosion: 25, zombie: 80 },
+    route: [
+  [-250, -40], [-235, -215], [-70, -275], [50, -170], [205, -265], [310, -120],
+  [215, 15], [300, 175], [150, 290], [5, 185], [-130, 285], [-295, 180],
+], passerelles: PASSERELLES_DUNES, objets: OBJETS_DUNES },
+  { nom: 'La Saline', graine: 23, relief: 0.8, allure: 1.08, ciel: '#b4c4cc', sol: ['#b9b0a4', '#ada498', '#efeae0', '#e2dccf'], but: { tour: 2, explosion: 32, zombie: 110 },
+    route: [[-300, -100], [-270, -280], [-100, -310], [10, -200], [130, -100], [260, -180], [325, -20], [295, 180], [165, 215], [60, 100], [-60, 60], [-130, 170], [-70, 290], [-250, 305], [-320, 110]], passerelles: PASSERELLES_SALINE, objets: OBJETS_SALINE },
+  { nom: 'Le Canyon', graine: 41, relief: 1.35, allure: 1.15, ciel: '#d9825a', sol: ['#8e4f38', '#824732', '#c97c49', '#bd7141'], but: { tour: 2, explosion: 40, zombie: 140 },
+    route: [[-310, 0], [-215, -120], [-310, -250], [-160, -315], [-60, -180], [60, -300], [215, -300], [180, -150], [315, -60], [195, 60], [315, 190], [200, 310], [60, 200], [-60, 305], [-210, 285], [-150, 130], [-240, 110]], passerelles: PASSERELLES_CANYON, objets: OBJETS_CANYON },
 ];
