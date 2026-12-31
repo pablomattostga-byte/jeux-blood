@@ -17,6 +17,11 @@ export const REGLAGES = {
     gainDerapage: [1, 0, 5, 0.1, 'Temps gagné par turbo (×)'],
     gainVol: [1.5, 0, 6, 0.1, 'Temps gagné par seconde de vol'],
   },
+  Caissons: {
+    dureePouvoir: [1, 0.2, 4, 0.1, 'Durée des pouvoirs (×)'],
+    tempsCaisson: [20, 0, 60, 1, 'Temps donné par la Rallonge'],
+    entendre: [40, 0, 120, 5, 'Distance où on les entend (m)'],
+  },
   Chrono: {
     depart: [45, 0, 180, 5, 'Temps de départ (s, 0 = sans fin)'],
     gainPorte: [6, 0, 30, 0.5, 'Temps gagné par porte'],

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Carnage</title>
-<meta name="claude:search" content="Prototype de jeu de course et de destruction en 3D pour téléphone. On suit une route en boucle de porte en porte, on percute une meute de onze voitures, on fauche des zombies, on cherche des sabliers à l’écart, et tout recharge le chrono. Un éditeur intégré permet de poser tremplins, bâtiments et hordes.">
+<meta name="claude:search" content="Prototype de jeu de course et de destruction en 3D pour téléphone. On suit une route en boucle de porte en porte, on percute une meute de onze voitures, on fauche des zombies, on cherche des sabliers et des caissons de pouvoir cachés à l’écart, et tout recharge le chrono. Un éditeur intégré permet de poser tremplins, bâtiments et hordes.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <style>
 *{box-sizing:border-box}
@@ -12,42 +12,47 @@ canvas{position:absolute;inset:0;display:block}
 button,.pad{border:0;color:#fff;background:#1c1a19b8;font:inherit;border-radius:12px}
 button{min-height:44px;padding:0 14px}
 button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
-#haut{position:absolute;top:10px;left:10px;right:10px;display:flex;gap:8px;align-items:center}
-#vitesse{min-width:42px;text-align:right;font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;text-shadow:0 1px 4px #0009}
-#vitesse{line-height:1}
-#vitesse::after{content:'km/h';display:block;font-size:13px;font-weight:600}
+/* Tout ce qui s'écrit longe les bords ; les pédales ne sont que des contours tant qu'on n'y touche pas. */
+#haut{position:absolute;top:4px;left:6px;right:8px;display:flex;align-items:start;pointer-events:none;text-shadow:0 1px 4px #000b}
+#haut button{pointer-events:auto;width:40px;padding:0;background:none;font-size:20px;text-shadow:inherit;opacity:.85}
+#vitesse{min-width:80px;padding-top:8px;text-align:right;font-size:20px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums}
+#vitesse::after{content:' km/h';font-size:13px;font-weight:600}
 #direction{position:absolute;left:0;bottom:0;width:50%;height:65%}
-#rail{position:absolute;left:50%;bottom:52px;width:150px;height:56px;margin-left:-75px;border-radius:28px;background:#1c1a1980;pointer-events:none}
-#pouce{position:absolute;left:50%;top:4px;width:48px;height:48px;margin-left:-24px;border-radius:50%;background:#fff}
+#rail{position:absolute;left:10px;bottom:16px;width:134px;height:50px;border-radius:25px;border:2px solid #fff5;pointer-events:none}
+#pouce{position:absolute;left:50%;top:3px;width:40px;height:40px;margin-left:-20px;border-radius:50%;background:#fff9}
 #droite{position:absolute;right:0;bottom:0;width:50%;height:65%}
-.pad{position:absolute;display:grid;place-items:center;text-align:center}
-.pad.actif{background:#ff5a2b}
-#gaz{right:14px;bottom:28px;width:104px;height:104px;border-radius:50%}
-#derapage{right:14px;bottom:142px;width:104px;height:60px}
-#frein{right:126px;bottom:28px;width:64px;height:80px}
-#saut{right:14px;bottom:210px;width:104px;height:56px}
-#editeur{position:absolute;top:64px;left:10px;right:10px;max-width:420px;display:grid;grid-template-columns:repeat(6,1fr);gap:6px;text-align:center}
+.pad{position:absolute;display:grid;place-items:center;text-align:center;font-size:14px;background:#1c1a1926;border:2px solid #fff5;text-shadow:0 1px 4px #000b}
+.pad::after{content:'';position:absolute;inset:-6px}
+.pad.actif{background:#ff5a2bb8;border-color:#ff5a2b}
+#gaz{right:8px;bottom:12px;width:88px;height:88px;border-radius:50%}
+#frein{right:108px;bottom:12px;width:58px;height:58px;border-radius:50%}
+#derapage{right:8px;bottom:112px;width:80px;height:46px}
+#saut{right:8px;bottom:170px;width:80px;height:46px}
+#editeur{position:absolute;top:50px;left:10px;right:10px;max-width:420px;display:grid;grid-template-columns:repeat(6,1fr);gap:6px;text-align:center}
 #editeur button{padding:0 6px;grid-column:span 2}
 #editeur #avant,#editeur #apres{grid-column:span 1}
 #editeur #copier-monde,#editeur #fini{grid-column:span 3}
 #objet{grid-column:span 4;align-self:center;text-shadow:0 1px 4px #0009}
 #editeur #poser{background:#ff5a2b;color:#1c0d06}
 #panneau button{margin:0 4px 6px 0}
-#panneau{position:absolute;top:64px;left:10px;right:10px;max-width:480px;max-height:42%;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:12px;border-radius:12px;background:#1c1a19e0;font-weight:500}
+#panneau{position:absolute;top:50px;left:10px;right:10px;max-width:480px;max-height:42%;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:12px;border-radius:12px;background:#1c1a19e0;font-weight:500}
 #panneau h2{margin:14px 0 2px;font-size:16px}
 #panneau label{display:grid;grid-template-columns:1fr auto;font-size:14px;padding-top:6px}
 #panneau input{grid-column:1/-1;width:100%;height:30px;margin:0;accent-color:#ff5a2b;touch-action:pan-y}
 #panneau textarea{width:100%;height:90px;margin-top:8px;font-size:16px;user-select:text;-webkit-user-select:text}
 #message{position:absolute;left:16px;right:16px;top:45%;text-align:center;pointer-events:none}
-#info{position:absolute;top:62px;left:10px;right:10px;display:flex;justify-content:space-between;text-align:center;font-size:14px;pointer-events:none;text-shadow:0 1px 4px #0009}
-#info>div{width:64px;display:grid;justify-items:center;align-content:start;gap:4px}
-#info i{width:100%;height:8px;border-radius:4px;background:#1c1a19b8;overflow:hidden}
+#info{position:absolute;top:48px;left:8px;right:8px;display:flex;justify-content:space-between;font-size:13px;pointer-events:none;text-shadow:0 1px 4px #000b}
+#info>div{display:grid;justify-items:start;gap:2px}
+#info #porte{justify-items:end}
+#info svg{width:26px;height:26px}
+#info i{width:48px;height:4px;border-radius:2px;background:#1c1a19b8;overflow:hidden}
 #jauge{display:block;height:100%;background:#4a9cf0}
-#temps{margin-inline:auto;display:grid;justify-items:center;pointer-events:none;text-shadow:0 1px 4px #0009}
-#chrono{font-size:34px;line-height:.9;font-weight:800;font-variant-numeric:tabular-nums}
+#pouvoirs{position:absolute;left:8px;top:122px;white-space:pre;font-size:15px;font-weight:800;color:#d9c8ff;pointer-events:none;text-shadow:0 1px 4px #000}
+#temps{margin-inline:auto;padding-top:6px;display:flex;align-items:baseline;gap:8px}
+#chrono{font-size:26px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums}
 #chrono.urgent{color:#ff3b1f}
-#score{font-size:14px;line-height:1.1}
-#gain{position:absolute;top:64px;left:0;right:0;text-align:center;font-size:22px;font-weight:800;opacity:0;white-space:pre;pointer-events:none;text-shadow:0 2px 6px #000a}
+#score{font-size:14px;line-height:1}
+#gain{position:absolute;top:40px;left:80px;right:80px;text-align:center;font-size:17px;line-height:1.15;font-weight:800;opacity:0;white-space:pre-wrap;pointer-events:none;text-shadow:0 1px 5px #000c}
 #fin{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:10px;padding:20px;text-align:center;background:#1c1a19c9}
 #fin h1{margin:0;font-size:36px;line-height:1.05}
 #fin p{margin:0;max-width:30ch;font-weight:500}
@@ -63,8 +68,8 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
 #notes i{height:10px;border-radius:5px;background:#ffffff24;overflow:hidden}
 #notes b{display:block;height:100%;background:#ff7a4d;transition:width .2s}
 #partir{min-height:60px;font-size:22px;background:#ff5a2b;color:#1c0d06}
-.au-garage :is(#haut,#info,#droite,#direction,#gain){display:none}
-@media (max-height:480px){#saut{right:126px;bottom:116px;width:76px;height:86px}#frein{width:76px}#garage{max-width:360px;margin-right:0;gap:6px;padding:10px 16px}#garage p{min-height:0}}
+.au-garage :is(#haut,#info,#pouvoirs,#droite,#direction,#gain){display:none}
+@media (max-height:480px){#saut{right:100px;bottom:112px}#garage{max-width:360px;margin-right:0;gap:6px;padding:10px 16px}#garage p{min-height:0}}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -77,8 +82,8 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
   <div class="pad" id="gaz">Gaz</div>
 </div>
 <div id="haut">
-  <button id="ouvrir">Réglages</button>
-  <button id="remettre">Remettre</button>
+  <button id="ouvrir" aria-label="Réglages">☰</button>
+  <button id="remettre" aria-label="Remettre la voiture sur ses roues">↺</button>
   <div id="temps"><span id="chrono"></span><span id="score">0</span></div>
   <span id="vitesse">0</span>
 </div>
@@ -87,6 +92,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
   <div id="porte"><svg width="34" height="34" viewBox="-17 -17 34 34" aria-hidden="true"><path d="M0-15 11 12 0 6-11 12Z" fill="#ff5a2b" stroke="#1c1a19" stroke-width="2"/></svg><span></span></div>
 </div>
 <div id="gain"></div>
+<div id="pouvoirs"></div>
 <div id="editeur" hidden>
   <button id="avant" aria-label="Objet précédent">◀</button><b id="objet"></b><button id="apres" aria-label="Objet suivant">▶</button>
   <button id="tourner">Tourner</button><button id="poser">Poser</button><button id="effacer">Effacer</button>

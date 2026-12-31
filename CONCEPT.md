@@ -19,7 +19,9 @@ Des cubes gris, une seule question par étape. On ne passe à la suivante que si
 
 Moche, mais pas mou : caméra, secousses et son des chocs existent en version simple dès l'étape 1.
 
-Étapes 1, 2 et 3 : validées par le joueur. Étape 4 : construite, conduite et dérapage réglés avec lui. Ajoutés à sa demande, à juger : le choix entre quatre véhicules, une grille de départ de douze voitures, un style désert et ferraille (attirail en blocs, formes originales), des sols qui ralentissent hors de la route, sept caractères d'adversaires (`CARACTERES` dans `monde.js`, leur conduite dans `decider`), un bouton Saut qui devient Figure en l'air (`voltiger`).
+Étapes 1, 2 et 3 : validées par le joueur. Étape 4 : construite, conduite et dérapage réglés avec lui. Ajoutés à sa demande, à juger : le choix entre quatre véhicules, une grille de départ de douze voitures, un style désert et ferraille (attirail en blocs, formes originales), des sols qui ralentissent hors de la route, sept caractères d'adversaires (`CARACTERES` dans `monde.js`, leur conduite dans `decider`), un bouton Saut qui devient Figure en l'air (`voltiger`), quinze caissons cachés qui donnent sept pouvoirs (`POUVOIRS`, `ouvrir`).
+
+**Affichage :** tout ce qui s'écrit longe les bords, les pédales sont des contours transparents ; rien au milieu.
 
 **Plus tard, à sa demande :** sa voiture est très solide pour l'instant, c'est voulu pour les essais ; il faudra la rendre plus fragile.
 

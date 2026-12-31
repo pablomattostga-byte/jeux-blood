@@ -94,6 +94,19 @@ export const TYPES = {
   sablier: { libelle: 'Sablier', blocs: [], prime: [0, 100], eclats: [
     [1.7, 0.25, 1.7, 0, 0.9, 0, '#ffd23f'], [1, 0.6, 1, 0, 1.3, 0, '#fff3c0'], [0.4, 0.4, 0.4, 0, 1.75, 0, '#ffd23f'], [1, 0.6, 1, 0, 2.2, 0, '#fff3c0'], [1.7, 0.25, 1.7, 0, 2.65, 0, '#ffd23f'],
     [0.35, 70, 0.35, 0, 38, 0, '#ffe88a']] },
+  caisson: { libelle: 'Caisson de pouvoir', blocs: [], prime: [0, 100], eclats: [
+    [1.5, 0.3, 1.5, 0, 0.6, 0, '#2b2540'], [1.3, 0.9, 1.3, 0, 1.2, 0, '#8a5cff'], [1.5, 0.3, 1.5, 0, 1.8, 0, '#2b2540'], [1.4, 0.35, 0.35, 0, 1.2, 0, '#f4f0ff'], [0.35, 0.35, 1.4, 0, 1.2, 0, '#f4f0ff']] },
+};
+
+// Ce que donnent les caissons, à tour de rôle dans l'ordre de la carte. duree en secondes, sans durée l'effet est immédiat.
+export const POUVOIRS = {
+  nitro: { nom: 'Nitro', duree: 8 }, // turbo sans fin
+  lune: { nom: 'Lune', duree: 15 }, // la gravité tombe : sauts immenses
+  seisme: { nom: 'Séisme', couleur: '#ff7a1f' }, // tout s'envole autour
+  lourd: { nom: 'Poids lourd', duree: 15 }, // quatre fois plus lourde, le sol ne la freine plus
+  explosif: { nom: 'Zombies explosifs', duree: 20 },
+  panne: { nom: 'Panne générale', duree: 10 }, // les adversaires n'ont plus de moteur
+  temps: { nom: 'Rallonge' }, // du chrono
 };
 
 // Posés à la main : [type, x, z, cap, hauteur au-dessus du sol]
@@ -115,4 +128,6 @@ export const OBJETS = [
   // les sommets et les coins perdus
   ['sablier', 150, -30, 0], ['sablier', -200, 180, 0], ['sablier', -340, -310, 0], ['sablier', 368, -330, 0],
   ['horde', -65, -5, 0], ['horde', 165, -45, 0], ['horde', -190, 60, 0], ['horde', 40, 105, 0], ['bus', 190, -120, 2],
+  // les caissons : derrière les collines, au fond de la ruelle, dans les coins ; aucun n'est annoncé
+  ...[[-320, -80], [-144, -120], [40, -112], [160, 32], [24, 88], [80, 152], [352, 152], [-88, -344], [192, -336], [104, -352], [88, -16], [144, 344], [-112, 328], [-344, 312], [-336, -264]].map(([x, z]) => ['caisson', x, z]),
 ];
