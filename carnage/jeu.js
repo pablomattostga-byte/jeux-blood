@@ -172,7 +172,7 @@ function creerVoiture(couleur, type) {
   const v = {
     corps, vehicule, auto, toles, roues, avant: new C.Vec3(), haut: new C.Vec3(), droite: new C.Vec3(), avantDV: new C.Vec3(),
     cmd: { volant: 0, gaz: 0, frein: 0, main: 0 }, volant: 0, auSol: 0, tempsAir: 0, tempsDos: 0, glisse: 0, allure: 0, vie: 1, morte: 0,
-    type, heurte: -9, etape: 0, bloquee: 0, recule: 0,
+    type, heurte: -9, charge: 0, palier: 0, turbo: 0, sortie: 0, lance: 0, etape: 0, bloquee: 0, recule: 0,
   };
   corps.addEventListener('collide', e => { // premier contact, avant que la physique ne réponde
     const k = e.contact, force = Math.abs(k.getImpactVelocityAlongNormal());
@@ -190,7 +190,7 @@ function placer(v, x, z, cap, y = -Infinity) {
   v.corps.position.set(x, Math.max(y, hauteur(x, z)) + 1.3, z);
   v.corps.quaternion.setFromEuler(0, cap, 0);
   v.corps.velocity.setZero(); v.corps.angularVelocity.setZero();
-  v.avantDV.setZero(); v.tempsAir = v.tempsDos = 0;
+  v.avantDV.setZero(); v.tempsAir = v.tempsDos = v.charge = v.palier = v.turbo = v.sortie = 0;
 }
 function remettre(v = moi) {
   const p = v.corps.position;
@@ -235,6 +235,9 @@ function piloter(v, dt) { // avant chaque pas de physique
     const u = corps.velocity, k = R.elan * dt * (1 - part) / (Math.hypot(u.x, u.z) + 1);
     u.x += u.x * k; u.z += u.z * k;
   }
+  if (v === moi) { // ce que le dérapage change à la vitesse n'est pas un choc
+    v.avantDV.vsub(corps.velocity, v.avantDV); deraper(dt); v.avantDV.vadd(corps.velocity, v.avantDV);
+  }
   if (v === moi && !v.auSol && haut.y > 0.2) { // en l'air ; les autres culbutent librement
     const w = corps.angularVelocity, k = R.stabiliteAir * dt;
     w.x += -haut.z * k - w.x * k * 0.5; // axe = haut × verticale
@@ -243,13 +246,61 @@ function piloter(v, dt) { // avant chaque pas de physique
   }
 }
 
+// Le dérapage charge un turbo : un palier de plus toutes les « charge » secondes, lâché en même temps que le bouton.
+const PALIERS = [null, { couleur: '#4ab8ff', duree: 0.6, prime: [0.5, 20] }, { couleur: '#ff9a1f', duree: 1.1, prime: [1, 50] }, { couleur: '#ff4fd8', duree: 1.7, prime: [2, 120] }];
+function deraper(dt) {
+  const v = moi, u = v.corps.velocity, vite = Math.hypot(u.x, u.z), { avant, droite } = v;
+  const arriere = cote => v.corps.position.vsub(avant.scale(1.5)).vadd(droite.scale(cote * 0.9)).vsub(v.haut.scale(0.45));
+  if (cmd.main && vite > 7) {
+    const angle = Math.atan2(v.glisse, v.allure);
+    if (v.auSol > 1 && angle < 0.3) v.corps.angularVelocity.y -= v.volant * R.amorce * dt; // l'arrière décroche tout de suite
+    if (v.auSol > 1 && angle > 0.14) v.charge += dt;
+    const palier = Math.min(3, Math.floor(v.charge / R.charge));
+    if (palier > v.palier) { v.palier = palier; note(330 * 1.5 ** palier, 0.18, 0.2, 'square'); }
+    if (v.auSol && Math.random() < dt * (v.palier ? 70 : 25)) // étincelles à la couleur du palier
+      jeter(arriere(Math.sign(Math.random() - 0.5)), [u.x * 0.6 + hasard(3), 2 + Math.random() * 3, u.z * 0.6 + hasard(3)], PALIERS[v.palier]?.couleur ?? '#cfc8bc', v.palier ? 0.17 : 0.12, 0.35);
+  } else if (v.charge) {
+    if (vite > 7 && v.allure > 3) { v.sortie = 0.7; v.lance = vite; }
+    const p = PALIERS[v.palier];
+    if (p) {
+      v.turbo = p.duree * R.dureeTurbo;
+      gagner('derapage', p.prime[0] * R.gainDerapage, p.prime[1], ['', 'Turbo', 'Super turbo', 'Méga turbo'][v.palier]);
+      if (son && R.sonChocs) bouffee(0.5 + v.palier * 0.15, 700, 0.3 + v.palier * 0.15);
+    }
+    v.charge = v.palier = 0;
+  }
+  if (!v.auSol) return;
+  if (v.sortie > 0) { // la voiture repart là où pointe le capot, sans que les pneus mangent la vitesse
+    v.sortie -= dt;
+    const cote = (u.x * droite.x + u.z * droite.z) * vers(9, dt);
+    u.x -= droite.x * cote; u.z -= droite.z * cote;
+    const w = v.corps.angularVelocity, permis = 1.2 * Math.abs(v.volant); // elle finit de pivoter, sinon elle repart en travers
+    w.y += (borne(w.y, -permis, permis) - w.y) * vers(12, dt);
+    const l = Math.hypot(u.x, u.z), vise = v.lance * R.sortie;
+    if (cmd.frein || v.allure < 2) v.sortie = 0;
+    else if (l < vise) { u.x *= vise / l; u.z *= vise / l; }
+  }
+  if (v.turbo > 0) {
+    v.turbo -= dt;
+    const k = R.turbo * dt * borne(1.5 - v.allure / (R.vitesseMax / 3.6), 0, 1);
+    u.x += avant.x * k; u.y += avant.y * k; u.z += avant.z * k;
+    if (Math.random() < dt * 90) jeter(arriere(hasard(0.5)), [u.x * 0.5 + hasard(1), 0.5 + hasard(1), u.z * 0.5 + hasard(1)], Math.random() < 0.5 ? '#ff7a1f' : '#ffe08a', 0.35, 0.25, 0, 2);
+  }
+}
+
 function constater(v) { // après chaque pas : chocs et réceptions
   const u = v.corps.velocity, p = v.corps.position, contacts = v.vehicule.wheelInfos.filter(r => r.raycastResult.body);
   const loin = v === moi ? 0 : p.distanceTo(corps.position);
   // un choc de carrosserie change la vitesse d'un seul coup ; les suspensions, non
   const dv = Math.hypot(u.x - v.avantDV.x, u.y - v.avantDV.y + R.gravite * PAS, u.z - v.avantDV.z);
+  if (v === moi && (dv > 1.3 || heurt)) v.sortie = 0; // un vrai choc doit arrêter la voiture
   if (dv > 1.3 && monde.time - dernierHeurt > 0.15 && !heurt) { choc(dv * 1.6, loin); if (v !== moi) blesser(v, parMoi(v) ? dv : dv * 0.25); }
   if (contacts.length && v.tempsAir > 0.25 && !v.morte) choc(Math.abs(v.avantDV.dot(contacts[0].raycastResult.hitNormalWorld)) * 0.8, loin);
+  if (v === moi && contacts.length && v.tempsAir > 0.7 && v.haut.y > 0.5) {
+    const t = v.tempsAir;
+    partie.volMax = Math.max(partie.volMax, t);
+    gagner('vol', t * R.gainVol, Math.round(t * t * 5) * 10, `${t > 1.8 ? 'Vol énorme' : t > 1.2 ? 'Grand vol' : 'Vol'} ${t.toFixed(1).replace('.', ',')} s`);
+  }
   v.auSol = contacts.length;
   v.tempsAir = v.auSol ? 0 : v.tempsAir + PAS;
   if (v !== moi && v.haut.y < 0.3 && !v.surToit) { v.surToit = true; if (parMoi(v) && !v.morte) gagner('toit'); }
@@ -725,23 +776,25 @@ function animerCourse() {
 const PRIMES = { zombie: ['gainZombie', 10], coup: ['gainCoup', 25], toit: ['gainToit', 50], explosion: ['gainExplosion', 200], porte: ['gainPorte', 50], tour: ['gainTour', 500], sablier: ['gainSablier', 100] };
 const partie = {};
 function commencer() {
-  Object.assign(partie, { chrono: R.depart, duree: 0, score: 0, combo: 0, meilleur: 0, dernier: -99, lancee: false, finie: 0, edition: false, prochaine: 1, porte: 0, zombie: 0, coup: 0, toit: 0, explosion: 0, casse: 0, tour: 0, sablier: 0 });
+  Object.assign(partie, { chrono: R.depart, duree: 0, score: 0, combo: 0, meilleur: 0, dernier: -99, lancee: false, finie: 0, edition: false, prochaine: 1, porte: 0, zombie: 0, coup: 0, toit: 0, explosion: 0, casse: 0, tour: 0, sablier: 0, derapage: 0, vol: 0, volMax: 0 });
   batir();
   surLaRoute(moi, 0); debosseler(moi);
   rivaux.forEach((v, i) => renaitre(v, 55 + i * 13));
   zombies.length = morceaux.length = 0; Object.assign(horde, { ...surRoute(30), reste: 10 }); // la première horde attend sur la route
   $('fin').hidden = true;
 }
-function gagner(type, secondes = R[PRIMES[type]?.[0]], points = PRIMES[type]?.[1]) {
+function gagner(type, secondes = R[PRIMES[type]?.[0]], points = PRIMES[type]?.[1], titre = '') {
   if (partie.finie || partie.edition) return;
   const p = partie;
   p.lancee = true; p[type]++;
-  p.combo = p.duree - p.dernier < R.tempsCombo ? p.combo + 1 : 1;
-  p.dernier = p.duree; p.meilleur = Math.max(p.meilleur, p.combo);
+  const suite = p.duree - p.dernier < R.tempsCombo;
+  if (type === 'derapage') p.combo = suite ? p.combo : 1; // profite de l'enchaînement sans le nourrir : tourner en rond ne paie pas
+  else { p.combo = suite ? p.combo + 1 : 1; p.dernier = p.duree; }
+  p.meilleur = Math.max(p.meilleur, p.combo);
   p.score += points * p.combo;
   const s = secondes / (1 + p.duree / 100 * R.durcissement); // la partie se corse peu à peu
   p.chrono += s;
-  $('gain').textContent = (type === 'tour' ? `Tour ${p.tour} !  ` : '') + (R.depart && s > 0.04 ? `+${s.toFixed(1).replace('.', ',')} s` : `+${points * p.combo}`) + (p.combo > 1 ? `  ×${p.combo}` : '');
+  $('gain').textContent = (type === 'tour' ? `Tour ${p.tour} !  ` : titre && titre + '  ') + (R.depart && s > 0.04 ? `+${s.toFixed(1).replace('.', ',')} s` : `+${points * p.combo}`) + (p.combo > 1 ? `  ×${p.combo}` : '');
   $('gain').animate([{ opacity: 1, transform: `scale(${1.2 + Math.min(p.combo, 20) * 0.04})` }, { opacity: 1, transform: 'scale(1)', offset: 0.3 }, { opacity: 0, transform: 'translateY(-8px)' }], 1100);
   note(440 * 2 ** ([0, 2, 4, 7, 9][p.combo % 5] / 12 + Math.min(2, Math.floor(p.combo / 5))), 0.12, 0.12);
 }
@@ -774,7 +827,7 @@ function bilan() {
   $('bilan-score').textContent = p.score;
   $('bilan-record').textContent = bat ? `Ancien record : ${record}` : `Record : ${record}`;
   const n = (k, mot) => `${k} ${mot}${k > 1 ? 's' : ''}`, total = objets.filter(o => o.nom === 'sablier').length;
-  $('bilan-detail').textContent = `${n(p.zombie, 'zombie')}, ${n(p.explosion, 'voiture')}, ${n(p.tour, 'tour')}, ${p.sablier} sablier${p.sablier > 1 ? 's' : ''} sur ${total}, enchaînement ×${p.meilleur}, tenu ${min}:${sec}`;
+  $('bilan-detail').textContent = `${n(p.zombie, 'zombie')}, ${n(p.explosion, 'voiture')}, ${n(p.tour, 'tour')}, ${p.sablier} sablier${p.sablier > 1 ? 's' : ''} sur ${total}, ${n(p.derapage, 'turbo')}, vol le plus long ${p.volMax.toFixed(1).replace('.', ',')} s, enchaînement ×${p.meilleur}, tenu ${min}:${sec}`;
   $('fin').hidden = false;
 }
 $('rejouer').onclick = e => { commencer(); lireCommandes(); e.currentTarget.blur(); };
@@ -897,7 +950,7 @@ function cadrer(dt) {
   camera.position.y += onde(71, 47) * 0.22 * s;
   camera.rotateX(onde(67, 43) * 0.025 * s); camera.rotateY(onde(59, 83) * 0.02 * s); camera.rotateZ(onde(53, 37) * 0.04 * s);
 
-  champ += (R.champ + R.champVitesse * part * part - champ) * vers(6, dt);
+  champ += (R.champ + R.champVitesse * part * part + (moi.turbo > 0 ? 14 : 0) - champ) * vers(6, dt);
   const portrait = Math.sqrt(Math.min(1, camera.aspect)); // écran debout : on élargit
   camera.fov = 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(champ / 2)) / portrait));
   camera.updateProjectionMatrix();
