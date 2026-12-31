@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import * as C from 'cannon-es';
 import { REGLAGES } from './reglages.js';
-import { GRAINE, ROUTE, PORTES, RIVAUX, TYPES, OBJETS } from './monde.js';
+import { GRAINE, ROUTE, PORTES, JOUEUR, RIVAUX, TYPES, OBJETS } from './monde.js';
 
 const $ = id => document.getElementById(id);
 const borne = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -172,7 +172,7 @@ function creerVoiture(couleur, type) {
   const v = {
     corps, vehicule, auto, toles, roues, avant: new C.Vec3(), haut: new C.Vec3(), droite: new C.Vec3(), avantDV: new C.Vec3(),
     cmd: { volant: 0, gaz: 0, frein: 0, main: 0 }, volant: 0, auSol: 0, tempsAir: 0, tempsDos: 0, glisse: 0, allure: 0, vie: 1, morte: 0,
-    type, heurte: -9, charge: 0, palier: 0, turbo: 0, sortie: 0, lance: 0, etape: 0, bloquee: 0, recule: 0,
+    type, heurte: -9, charge: 0, palier: 0, turbo: 0, sortie: 0, sens: 0, cap: 0, lance: 0, etape: 0, bloquee: 0, recule: 0,
   };
   corps.addEventListener('collide', e => { // premier contact, avant que la physique ne réponde
     const k = e.contact, force = Math.abs(k.getImpactVelocityAlongNormal());
@@ -183,14 +183,14 @@ function creerVoiture(couleur, type) {
 }
 const bosses = []; // tôles à enfoncer à la fin du pas
 let heurt = null;
-const moi = creerVoiture('#e0451f'), rivaux = RIVAUX.map(t => creerVoiture(t.couleur, t)), voitures = [moi, ...rivaux];
+const moi = creerVoiture(JOUEUR.couleur), rivaux = RIVAUX.map(t => creerVoiture(t.couleur, t)), voitures = [moi, ...rivaux];
 const { corps, auto, cmd, avant } = moi;
 
 function placer(v, x, z, cap, y = -Infinity) {
   v.corps.position.set(x, Math.max(y, hauteur(x, z)) + 1.3, z);
   v.corps.quaternion.setFromEuler(0, cap, 0);
   v.corps.velocity.setZero(); v.corps.angularVelocity.setZero();
-  v.avantDV.setZero(); v.tempsAir = v.tempsDos = v.charge = v.palier = v.turbo = v.sortie = 0;
+  v.avantDV.setZero(); v.tempsAir = v.tempsDos = v.charge = v.palier = v.turbo = v.sortie = v.sens = 0;
 }
 function remettre(v = moi) {
   const p = v.corps.position;
@@ -216,7 +216,7 @@ function piloter(v, dt) { // avant chaque pas de physique
 
   v.vehicule.wheelInfos.forEach((r, i) => {
     const arriere = i > 1;
-    r.steering = arriere ? 0 : angle;
+    r.steering = arriere ? 0 : v.sens ? v.sens * Math.min(0.6, Math.atan2(v.glisse, Math.max(1, allure)) * 0.8) : angle; // en dérapage, les roues contre-braquent
     r.engineForce = pousse * masse / 4;
     r.brake = frein * masse * dt / 4;
     r.frictionSlip = R.adherence * (arriere ? R.arriere * (cmd.main ? R.derapage : 1) : 1);
@@ -227,7 +227,7 @@ function piloter(v, dt) { // avant chaque pas de physique
   });
   if (cmd.main && !cmd.gaz) for (const i of [2, 3]) v.vehicule.wheelInfos[i].brake = R.freinage * masse * dt / 4;
 
-  if (v.auSol > 2 && allure > 5) { // le dérapage s'ouvre jusqu'à l'angle voulu, sans tête-à-queue
+  if (v.auSol > 2 && allure > 5 && !v.sens) { // le dérapage s'ouvre jusqu'à l'angle voulu, sans tête-à-queue
     const a = Math.atan2(corps.velocity.dot(droite), allure), trop = Math.abs(a) - THREE.MathUtils.degToRad(R.angleDerapage);
     if (trop > 0) corps.angularVelocity.y -= (Math.sign(a) * trop * 40 + corps.angularVelocity.y * 6) * dt;
   }
@@ -253,13 +253,14 @@ function deraper(dt) {
   const arriere = cote => v.corps.position.vsub(avant.scale(1.5)).vadd(droite.scale(cote * 0.9)).vsub(v.haut.scale(0.45));
   if (cmd.main && vite > 7) {
     const angle = Math.atan2(v.glisse, v.allure);
-    if (v.auSol > 1 && angle < 0.3) v.corps.angularVelocity.y -= v.volant * R.amorce * dt; // l'arrière décroche tout de suite
+    if (!v.sens && v.auSol > 1 && v.volant * cmd.volant > 0 && Math.abs(v.volant) > 0.2) { v.sens = Math.sign(v.volant); v.cap = Math.atan2(-u.z, u.x); } // le côté est choisi, jusqu'à la relâche
+    if (v.sens) guider(vite, dt);
     if (v.auSol > 1 && angle > 0.14) v.charge += dt;
     const palier = Math.min(3, Math.floor(v.charge / R.charge));
     if (palier > v.palier) { v.palier = palier; note(330 * 1.5 ** palier, 0.18, 0.2, 'square'); }
     if (v.auSol && Math.random() < dt * (v.palier ? 70 : 25)) // étincelles à la couleur du palier
       jeter(arriere(Math.sign(Math.random() - 0.5)), [u.x * 0.6 + hasard(3), 2 + Math.random() * 3, u.z * 0.6 + hasard(3)], PALIERS[v.palier]?.couleur ?? '#cfc8bc', v.palier ? 0.17 : 0.12, 0.35);
-  } else if (v.charge) {
+  } else if (v.charge || v.sens) {
     if (vite > 7 && v.allure > 3) { v.sortie = 0.7; v.lance = vite; }
     const p = PALIERS[v.palier];
     if (p) {
@@ -267,7 +268,7 @@ function deraper(dt) {
       gagner('derapage', p.prime[0] * R.gainDerapage, p.prime[1], ['', 'Turbo', 'Super turbo', 'Méga turbo'][v.palier]);
       if (son && R.sonChocs) bouffee(0.5 + v.palier * 0.15, 700, 0.3 + v.palier * 0.15);
     }
-    v.charge = v.palier = 0;
+    v.charge = v.palier = v.sens = 0;
   }
   if (!v.auSol) return;
   if (v.sortie > 0) { // la voiture repart là où pointe le capot, sans que les pneus mangent la vitesse
@@ -286,6 +287,20 @@ function deraper(dt) {
     u.x += avant.x * k; u.y += avant.y * k; u.z += avant.z * k;
     if (Math.random() < dt * 90) jeter(arriere(hasard(0.5)), [u.x * 0.5 + hasard(1), 0.5 + hasard(1), u.z * 0.5 + hasard(1)], Math.random() < 0.5 ? '#ff7a1f' : '#ffe08a', 0.35, 0.25, 0, 2);
   }
+}
+
+// En dérapage, le volant règle la courbe et l'angle : vers l'intérieur on serre, vers l'extérieur on élargit.
+function guider(vite, dt) {
+  const v = moi, u = v.corps.velocity, w = v.corps.angularVelocity, tour = a => Math.atan2(Math.sin(a), Math.cos(a));
+  const cap = Math.atan2(-u.z, u.x), tourne = tour(cap - v.cap) / dt; // ce que les pneus viennent de faire
+  v.cap = cap;
+  if (v.auSol < 2) return;
+  const dose = 1 + borne(R.controle * JOUEUR.controle, 0, 0.9) * v.volant * v.sens;
+  const courbe = -v.sens * Math.min(1.2, R.courbe / vite) * dose, corrige = borne(courbe - tourne, -2, 2) * dt;
+  v.cap = cap + corrige;
+  u.x = Math.cos(v.cap) * vite; u.z = -Math.sin(v.cap) * vite;
+  const angle = -v.sens * Math.atan2(u.x * v.droite.x + u.z * v.droite.z, v.allure), vise = THREE.MathUtils.degToRad(R.angleDerapage) * dose;
+  w.y += (courbe - v.sens * borne((vise - angle) * R.amorce, -3, 3) - w.y) * vers(14, dt);
 }
 
 function constater(v) { // après chaque pas : chocs et réceptions

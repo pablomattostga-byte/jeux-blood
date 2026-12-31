@@ -6,6 +6,9 @@ export const ROUTE = [
 ];
 export const PORTES = 10;
 
+// La voiture du joueur. Ses valeurs multiplient les réglages : c'est là que les véhicules à choisir se distingueront.
+export const JOUEUR = { couleur: '#e0451f', controle: 1 }; // controle : combien le volant serre ou élargit le dérapage
+
 // Les adversaires : la même voiture, multipliée par ses réglages
 export const RIVAUX = [
   { couleur: '#2f7fd1', masse: 1, solidite: 1, allure: 1 },
