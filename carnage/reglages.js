@@ -25,7 +25,7 @@ export const REGLAGES = {
     tempsCombo: [3, 0.5, 10, 0.5, 'Délai pour enchaîner (s)'],
   },
   Zombies: {
-    nombre: [90, 0, 150, 5, 'Nombre'],
+    nombre: [45, 0, 150, 5, 'Nombre'],
     reaction: [-0.4, -1, 1, 0.1, 'Face à toi : fuir (−1), t’ignorer (0), attaquer (1)'],
     vitesseZombies: [1.4, 0, 10, 0.2, 'Vitesse (m/s)'],
     vitesseRenverse: [15, 0, 100, 5, 'Vitesse pour les renverser (km/h)'],
@@ -42,9 +42,10 @@ export const REGLAGES = {
     ralenti: [1, 0, 3, 0.1, 'Ralenti sur les gros chocs'],
   },
   Adversaires: {
-    allureCible: [70, 0, 200, 5, 'Leur vitesse (km/h, 0 = immobiles)'],
+    allureCible: [95, 0, 200, 5, 'Leur vitesse (km/h, 0 = immobiles)'],
+    meute: [1, 0, 2, 0.1, 'Rester groupés autour de toi'],
     masseCible: [700, 200, 3000, 50, 'Leur poids (toi : 1000)'],
-    solidite: [80, 20, 500, 10, 'Leur solidité'],
+    solidite: [60, 20, 500, 10, 'Leur solidité'],
     acharnement: [2, 1, 5, 0.5, 'Dégâts multipliés sur le toit'],
     tempsToit: [8, 1, 30, 1, 'Temps passé sur le toit (s)'],
   },
@@ -52,6 +53,10 @@ export const REGLAGES = {
     acceleration: [11, 4, 40, 1, 'Accélération'],
     vitesseMax: [160, 60, 300, 5, 'Vitesse maximale (km/h)'],
     freinage: [24, 5, 60, 1, 'Freinage'],
+  },
+  Terrain: {
+    terre: [12, 0, 60, 1, 'Vitesse perdue sur la terre (%)'],
+    sable: [27, 0, 60, 1, 'Vitesse perdue dans le sable (%)'],
   },
   Direction: {
     braquage: [32, 10, 50, 1, 'Braquage à l’arrêt (degrés)'],

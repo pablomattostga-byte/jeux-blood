@@ -6,28 +6,53 @@ export const ROUTE = [
 ];
 export const PORTES = 10;
 
+// L'attirail du désert, en blocs [longueur, hauteur, largeur, x, y, z, couleur, angle] ; sans couleur, celle de la carrosserie.
+const FER = '#3a3532', ROUILLE = '#8a4a26', OS = '#e3d6b8', deux = f => [f(1), f(-1)];
+const belier = (x, l, y = 0.05) => [[0.22, 0.5, l, x, y, 0, FER], ...[-2, -1, 0, 1, 2].map(k => [0.7, 0.1, 0.1, x + 0.35, y, k * l * 0.21, OS])]; // pare-chocs à piques
+const moteur = (x, y) => [[0.85, 0.35, 0.7, x, y + 0.12, 0, FER], [0.4, 0.3, 0.45, x, y + 0.42, 0, ROUILLE]]; // qui sort du capot
+const pots = (x, y, z) => deux(s => [0.14, 1, 0.14, x, y + 0.4, s * z, '#6b625a', 0.35]); // échappements dressés
+const plaques = (x, y, z, l) => deux(s => [l, 0.42, 0.09, x, y, s * z, ROUILLE]);
+const futs = (x, y, z) => deux(s => [0.6, 0.75, 0.6, x, y + 0.37, s * z, '#b5341f']);
+const cage = (x, y, l, z) => [...deux(s => [l, 0.1, 0.1, x, y, s * z, FER]), ...deux(s => [0.1, 0.1, z * 2, x + s * l / 2, y, 0, FER])];
+const fanion = (x, y, couleur) => [[0.06, 1.7, 0.06, x, y + 0.8, 0.5, FER], [0.7, 0.4, 0.04, x - 0.36, y + 1.4, 0.5, couleur]];
+const roueSecours = x => [[0.3, 0.75, 0.75, x, 0.3, 0, '#1d1b1a']];
+
+const FORMES = { // caisse [longueur, hauteur, largeur], cabine [longueur, hauteur, largeur, position]
+  berline: { caisse: [4, 0.64, 1.8], cabine: [1.9, 0.56, 1.44, -0.25], plus: [...belier(2.1, 1.9), ...moteur(1.25, 0.44), ...pots(-1.7, 0.4, 0.75), ...plaques(-0.2, 0.2, 0.94, 1.5)] },
+  buggy: { caisse: [3.1, 0.6, 1.6], cabine: [1.3, 0.62, 1.25, -0.2], plus: [...roueSecours(-1.68), ...cage(-0.2, 1.1, 1.5, 0.68), ...moteur(-1.15, 0.4), ...belier(1.62, 1.3, 0)] },
+  camion: { caisse: [4.5, 0.9, 2.1], cabine: [1.3, 0.75, 1.8, 0.8], plus: [...belier(2.4, 2.3), ...deux(s => [2, 0.35, 0.15, -1.1, 0.85, s * 0.95]), ...futs(-1.6, 0.7, 0.45), ...pots(0, 0.7, 1), ...plaques(0, 0.25, 1.09, 2)] },
+  coupe: { caisse: [4.3, 0.5, 1.75], cabine: [1.5, 0.42, 1.3, -0.45], plus: [[0.4, 0.08, 1.9, -1.95, 0.72, 0], ...deux(s => [0.12, 0.4, 0.1, -1.95, 0.5, s * 0.6, FER]), ...moteur(1.1, 0.3), ...belier(2.2, 1.6, 0), ...pots(-0.9, 0.2, 0.9)] },
+  fourgon: { caisse: [4.2, 0.75, 1.95], cabine: [3, 0.95, 1.75, -0.4], plus: [...belier(2.2, 2.1), ...cage(-0.5, 1.6, 2.4, 0.75), ...plaques(-0.4, 1, 0.92, 1.6), ...fanion(-1.6, 1.4, '#b5341f')] },
+  epave: { caisse: [3.8, 0.55, 1.7], cabine: [1, 0.45, 1.3, -0.7], plus: [...moteur(1.1, 0.33), ...cage(-0.7, 0.95, 1.2, 0.7), ...pots(-1.6, 0.3, 0.6), ...fanion(-1.6, 0.4, '#e3d6b8'), ...roueSecours(-2)] },
+};
+
 // Les véhicules à choisir. Chaque chiffre multiplie le réglage général ; ce qui n'est pas écrit vaut 1.
-// masse, vitesse, acceleration, direction, adherence, coup (dégâts et projection) ; en dérapage : controle (serrer ou
-// élargir au volant), courbe, angle, charge (plus petit = turbo plus vite prêt), turbo.
-// Forme : caisse [longueur, hauteur, largeur], cabine [longueur, hauteur, largeur, position], plus = blocs [l, h, e, x, y, z, couleur].
+// masse, vitesse, acceleration, direction, adherence, coup (dégâts et projection),
+// terrain (vitesse perdue hors de la route) ; en dérapage : controle (serrer ou élargir au volant), courbe, angle,
+// charge (plus petit = turbo plus vite prêt), turbo.
 export const VEHICULES = [
-  { nom: 'Teigne', mot: 'Bonne partout, facile à prendre en main.', couleur: '#e0451f' },
-  { nom: 'Puce', mot: 'Vive et agile, elle se faufile. Mais elle rebondit sur les grosses.', couleur: '#17b5a5',
-    masse: 0.6, vitesse: 0.92, acceleration: 1.25, adherence: 1.4, coup: 0.7, controle: 1.15, courbe: 1.15,
-    caisse: [3.1, 0.6, 1.6], cabine: [1.3, 0.62, 1.25, -0.2], plus: [[0.3, 0.7, 0.7, -1.65, 0.25, 0, '#1d1b1a'], [0.12, 0.12, 1.3, 0.45, 1.05, 0, '#f2e6d0']] },
-  { nom: 'Enclume', mot: 'Lente à lancer, pénible à dévier. Rien ne l’arrête.', couleur: '#d99a1c',
-    masse: 2.4, vitesse: 0.9, acceleration: 0.8, direction: 0.8, adherence: 0.85, coup: 1.6, controle: 0.7, courbe: 0.85, angle: 0.8, charge: 1.2,
-    caisse: [4.5, 0.9, 2.1], cabine: [1.3, 0.75, 1.8, 0.8], plus: [[0.25, 0.6, 2.3, 2.4, 0.1, 0, '#3a3634'], [2, 0.35, 0.15, -1.1, 0.85, 0.95], [2, 0.35, 0.15, -1.1, 0.85, -0.95]] },
-  { nom: 'Anguille', mot: 'Faite pour glisser : le turbo monte vite. Mais elle cogne peu.', couleur: '#e2437f',
-    masse: 0.85, vitesse: 1.1, coup: 0.8, controle: 1.2, courbe: 1.1, angle: 1.3, charge: 0.75,
-    caisse: [4.3, 0.5, 1.75], cabine: [1.5, 0.42, 1.3, -0.45], plus: [[0.4, 0.08, 1.9, -1.95, 0.72, 0], [0.12, 0.4, 0.1, -1.95, 0.5, 0.6, '#1d1b1a'], [0.12, 0.4, 0.1, -1.95, 0.5, -0.6, '#1d1b1a']] },
+  { nom: 'Teigne', mot: 'Bonne partout, facile à prendre en main.', couleur: '#e0451f', ...FORMES.berline },
+  { nom: 'Puce', mot: 'Vive et agile, elle se faufile. Mais elle rebondit sur les grosses.', couleur: '#17b5a5', ...FORMES.buggy,
+    masse: 0.6, vitesse: 0.92, acceleration: 1.25, adherence: 1.4, coup: 0.7, terrain: 0.8, controle: 1.15, courbe: 1.15 },
+  { nom: 'Enclume', mot: 'Lente à lancer, pénible à dévier. Rien ne l’arrête, pas même le sable.', couleur: '#d99a1c', ...FORMES.camion,
+    masse: 2.4, vitesse: 0.9, acceleration: 0.8, direction: 0.8, adherence: 0.85, coup: 1.6, terrain: 0.4, controle: 0.7, courbe: 0.85, angle: 0.8, charge: 1.2 },
+  { nom: 'Anguille', mot: 'Faite pour glisser : le turbo monte vite. Mais elle cogne peu.', couleur: '#e2437f', ...FORMES.coupe,
+    masse: 0.85, vitesse: 1.1, coup: 0.8, terrain: 1.3, controle: 1.2, courbe: 1.1, angle: 1.3, charge: 0.75 },
 ];
 
-// Les adversaires : la même voiture, multipliée par ses réglages
+// La meute : les mêmes formes, en plus rouillé. masse, solidite et allure multiplient les réglages « Adversaires ».
 export const RIVAUX = [
-  { couleur: '#2f7fd1', masse: 1, solidite: 1, allure: 1 },
-  { couleur: '#f2c230', masse: 0.65, solidite: 0.6, allure: 1.35 }, // légère, rapide, fragile
-  { couleur: '#7b4fb5', masse: 2.6, solidite: 2.2, allure: 0.8 }, // lourde, lente, coriace
+  { couleur: '#2f6f9e', masse: 1, solidite: 1, allure: 1.05, ...FORMES.berline },
+  { couleur: '#c9b28a', masse: 0.65, solidite: 0.6, allure: 1.2, ...FORMES.buggy },
+  { couleur: '#6b4a8f', masse: 2.6, solidite: 2.2, allure: 0.9, ...FORMES.camion },
+  { couleur: '#7a3b22', masse: 0.9, solidite: 0.8, allure: 1.15, ...FORMES.epave },
+  { couleur: '#4f6b3a', masse: 1.8, solidite: 1.5, allure: 0.95, ...FORMES.fourgon },
+  { couleur: '#2b2a2d', masse: 0.9, solidite: 0.8, allure: 1.2, ...FORMES.coupe },
+  { couleur: '#a8a096', masse: 1, solidite: 1, allure: 1, ...FORMES.berline },
+  { couleur: '#8c2f2a', masse: 1.9, solidite: 1.6, allure: 0.92, ...FORMES.fourgon },
+  { couleur: '#5f7f86', masse: 0.7, solidite: 0.7, allure: 1.1, ...FORMES.epave },
+  { couleur: '#b07a3c', masse: 0.65, solidite: 0.6, allure: 1.15, ...FORMES.buggy },
+  { couleur: '#55504a', masse: 2.4, solidite: 2, allure: 0.88, ...FORMES.camion },
 ];
 
 // Une seule sorte d'objet. Un bloc : longueur, hauteur, épaisseur, x, y, z, couleur, angle.
@@ -52,7 +77,7 @@ export const TYPES = {
   baril: { libelle: 'Baril explosif', masse: 60, casse: 4, prime: [0.5, 20], explose: true, blocs: [[0.9, 1.3, 0.9, 0, 0.65, 0]], eclats: [
     [0.9, 0.4, 0.9, 0, 0.2, 0, '#d42a1e'], [0.92, 0.4, 0.92, 0, 0.6, 0, '#f2e6d0'], [0.9, 0.5, 0.9, 0, 1.05, 0, '#d42a1e']] },
   arbre: { libelle: 'Arbre', masse: 70, casse: 6, prime: [0, 2], blocs: [[0.6, 5, 0.6, 0, 2.5, 0]], eclats: [
-    [0.45, 1.6, 0.45, 0, 0.8, 0, '#6b4a33'], [0.45, 1.4, 0.45, 0, 2.3, 0, '#6b4a33'], [2.4, 1.6, 2.4, 0, 3.7, 0, '#5d7d3a'], [1.5, 1.2, 1.5, 0, 5, 0, '#6f9145']] },
+    [0.45, 1.6, 0.45, 0, 0.8, 0, '#6b4a33'], [0.45, 1.4, 0.45, 0, 2.3, 0, '#6b4a33'], [2.4, 1.6, 2.4, 0, 3.7, 0, '#8f7c45'], [1.5, 1.2, 1.5, 0, 5, 0, '#a08a50']] },
   horde: { libelle: 'Horde de zombies', blocs: [], eclats: [], fantome: [[1, 2, 1, 0, 1, 0, '#8fd14a'], [1, 2, 1, 3, 1, 2, '#8fd14a'], [1, 2, 1, 2, 1, -3, '#8fd14a']] },
   sablier: { libelle: 'Sablier', blocs: [], prime: [0, 100], eclats: [
     [1.7, 0.25, 1.7, 0, 0.9, 0, '#ffd23f'], [1, 0.6, 1, 0, 1.3, 0, '#fff3c0'], [0.4, 0.4, 0.4, 0, 1.75, 0, '#ffd23f'], [1, 0.6, 1, 0, 2.2, 0, '#fff3c0'], [1.7, 0.25, 1.7, 0, 2.65, 0, '#ffd23f'],
