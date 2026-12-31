@@ -12,13 +12,35 @@ const cage = (x, y, l, z) => [...deux(s => [l, 0.1, 0.1, x, y, s * z, FER]), ...
 const fanion = (x, y, couleur) => [[0.06, 1.7, 0.06, x, y + 0.8, 0.5, FER], [0.7, 0.4, 0.04, x - 0.36, y + 1.4, 0.5, couleur]];
 const roueSecours = x => [[0.3, 0.75, 0.75, x, 0.3, 0, '#1d1b1a']];
 
-const FORMES = { // caisse [longueur, hauteur, largeur], cabine [longueur, hauteur, largeur, position]
-  berline: { caisse: [4, 0.64, 1.8], cabine: [1.9, 0.56, 1.44, -0.25], plus: [...belier(2.1, 1.9), ...moteur(1.25, 0.44), ...pots(-1.7, 0.4, 0.75), ...plaques(-0.2, 0.2, 0.94, 1.5)] },
-  buggy: { caisse: [3.1, 0.6, 1.6], cabine: [1.3, 0.62, 1.25, -0.2], plus: [...roueSecours(-1.68), ...cage(-0.2, 1.1, 1.5, 0.68), ...moteur(-1.15, 0.4), ...belier(1.62, 1.3, 0)] },
-  camion: { caisse: [4.5, 0.9, 2.1], cabine: [1.3, 0.75, 1.8, 0.8], plus: [...belier(2.4, 2.3), ...deux(s => [2, 0.35, 0.15, -1.1, 0.85, s * 0.95]), ...futs(-1.6, 0.7, 0.45), ...pots(0, 0.7, 1), ...plaques(0, 0.25, 1.09, 2)] },
-  coupe: { caisse: [4.3, 0.5, 1.75], cabine: [1.5, 0.42, 1.3, -0.45], plus: [[0.4, 0.08, 1.9, -1.95, 0.72, 0], ...deux(s => [0.12, 0.4, 0.1, -1.95, 0.5, s * 0.6, FER]), ...moteur(1.1, 0.3), ...belier(2.2, 1.6, 0), ...pots(-0.9, 0.2, 0.9)] },
-  fourgon: { caisse: [4.2, 0.75, 1.95], cabine: [3, 0.95, 1.75, -0.4], plus: [...belier(2.2, 2.1), ...cage(-0.5, 1.6, 2.4, 0.75), ...plaques(-0.4, 1, 0.92, 1.6), ...fanion(-1.6, 1.4, '#b5341f')] },
-  epave: { caisse: [3.8, 0.55, 1.7], cabine: [1, 0.45, 1.3, -0.7], plus: [...moteur(1.1, 0.33), ...cage(-0.7, 0.95, 1.2, 0.7), ...pots(-1.6, 0.3, 0.6), ...fanion(-1.6, 0.4, '#e3d6b8'), ...roueSecours(-2)] },
+// caisse [longueur, hauteur, largeur], cabine [longueur, hauteur, largeur, position] : ce qui cogne ; modele : ce qu'on voit (modeles.js) ; capot : où le moteur dépasse
+const FORMES = {
+  berline: { modele: 'berline', caisse: [4, 0.64, 1.8], cabine: [1.9, 0.56, 1.44, -0.25], capot: [1.3, 0.42] },
+  buggy: { modele: 'compacte', caisse: [3.1, 0.6, 1.6], cabine: [1.3, 0.62, 1.25, -0.2], capot: [1, 0.36], plus: roueSecours(-1.62) },
+  camion: { modele: 'camion', caisse: [4.5, 0.9, 2.1], cabine: [1.3, 0.75, 1.8, 0.8], capot: [1.75, 0.7], plus: futs(-1.5, 0.5, 0.45) },
+  coupe: { modele: 'coupe', caisse: [4.3, 0.5, 1.75], cabine: [1.5, 0.42, 1.3, -0.45], capot: [1.4, 0.3] },
+  fourgon: { modele: 'fourgon', caisse: [4.2, 0.75, 1.95], cabine: [3, 0.95, 1.75, -0.4], capot: [1.65, 0.6], plus: fanion(-1.6, 1.4, '#b5341f') },
+  epave: { modele: 'toutterrain', caisse: [3.8, 0.55, 1.7], cabine: [1, 0.45, 1.3, -0.7], capot: [1.3, 0.4], plus: [...fanion(-1.6, 0.6, '#e3d6b8'), ...roueSecours(-1.95)] },
+  benne: { modele: 'benne', caisse: [5.6, 1.3, 2.5], cabine: [3.6, 1.1, 2.3, -0.8], capot: [2.2, 1.1] },
+  pompier: { modele: 'pompier', caisse: [5.6, 1.2, 2.4], cabine: [5.2, 1, 2.2, 0], capot: [2.2, 1.9] },
+  corbillard: { modele: 'ambulance', blanche: true, caisse: [5.4, 1.1, 2.3], cabine: [3.8, 1.2, 2.1, -0.7], capot: [2.1, 0.8] },
+};
+// Ce que chaque niveau d'atelier (0 à 3) boulonne sur la voiture. Les adversaires en ont d'office.
+export const attirail = ({ caisse: [l, ch, e], cabine: [cl, h, ce, cx], capot: [x, y] }, { parechocs = 0, moteur: m = 0, blindage = 0 }) => [
+  ...parechocs ? belier(l / 2 + 0.12, e * (0.9 + 0.08 * parechocs)) : [],
+  ...parechocs > 1 ? deux(s => [0.1, 0.1, 0.7, l / 2 - 0.68, 0.1, s * (e / 2 + 0.3), OS]) : [],
+  ...parechocs > 2 ? [[0.16, 0.75, e * 1.2, l / 2 + 0.5, 0.05, 0, ROUILLE, -0.35], ...deux(s => [0.1, 0.1, 0.7, -l / 2 + 0.68, 0.1, s * (e / 2 + 0.3), OS])] : [],
+  ...m ? pots(cx - cl / 2 - 0.15, y - 0.1, e / 2 - 0.12) : [],
+  ...m > 1 ? moteur(x, y) : [],
+  ...m > 2 ? deux(s => [0.75, 0.24, 0.22, x + 0.05, y + 0.62, s * 0.2, '#6b625a']).concat(deux(s => [0.06, 0.16, 0.14, x + 0.42, y + 0.62, s * 0.2, '#ff5a2b'])) : [],
+  ...blindage ? plaques(cx, ch * 0.45 - 0.2, e / 2 + 0.05, l * 0.36) : [],
+  ...blindage > 1 ? [[0.1, 0.5, e * 0.8, -l / 2 - 0.08, 0.15, 0, ROUILLE], ...plaques(cx, ch - 0.02 + h * 0.4, ce / 2 + 0.1, cl * 0.5)] : [],
+  ...blindage > 2 ? cage(cx, ch + h - 0.08, cl * 0.8, ce / 2 - 0.05) : [],
+];
+// L'atelier : trois niveaux par pièce, prix en crédits ; par : ce que chaque niveau multiplie
+export const ATELIER = {
+  moteur: { nom: 'Moteur', prix: [600, 1500, 3500], par: { vitesse: 1.04, acceleration: 1.08 } },
+  parechocs: { nom: 'Pare-chocs', prix: [500, 1200, 3000], par: { coup: 1.15 } },
+  blindage: { nom: 'Blindage', prix: [700, 1800, 4000], par: { degats: 0.8 } },
 };
 
 // Les véhicules à choisir. Chaque chiffre multiplie le réglage général ; ce qui n'est pas écrit vaut 1.
@@ -33,11 +55,19 @@ export const VEHICULES = [
     masse: 2.4, vitesse: 0.9, acceleration: 0.8, direction: 0.8, adherence: 0.85, coup: 1.6, terrain: 0.4, controle: 0.7, courbe: 0.85, angle: 0.8, charge: 1.2 },
   { nom: 'Anguille', prix: 2500, mot: 'Faite pour glisser : le turbo monte vite. Mais elle cogne peu.', couleur: '#e2437f', ...FORMES.coupe,
     masse: 0.85, vitesse: 1.1, coup: 0.8, terrain: 1.3, controle: 1.2, courbe: 1.1, angle: 1.3, charge: 0.75 },
+  // Les voitures des chefs : pas à vendre, on les gagne en détruisant le chef du circuit (chef : ce qu'il vaut comme adversaire)
+  { nom: 'Broyeuse', trophee: 0, mot: 'Treize tonnes de mauvaise humeur. Elle pousse tout ce qui dépasse.', couleur: '#7d8a2e', ...FORMES.benne,
+    masse: 3.2, vitesse: 0.88, acceleration: 0.75, direction: 0.75, adherence: 0.85, coup: 2, terrain: 0.3, controle: 0.6, courbe: 0.8, angle: 0.8, charge: 1.3, degats: 0.7, chef: { masse: 3.4, solidite: 6, allure: 1 } },
+  { nom: 'Brasier', trophee: 1, mot: 'Longue et rapide en ligne droite. Prévois large dans les virages.', couleur: '#c4271a', ...FORMES.pompier,
+    masse: 2.6, vitesse: 1.12, acceleration: 0.95, direction: 0.75, adherence: 0.9, coup: 1.6, terrain: 0.6, controle: 0.7, courbe: 0.85, angle: 0.9, charge: 1.1, degats: 0.75, chef: { masse: 2.8, solidite: 7, allure: 1.12 } },
+  { nom: 'Corbillard', trophee: 2, mot: 'Lourd, vif et solide : le dernier véhicule que tes rivaux verront.', couleur: '#3a3342', ...FORMES.corbillard,
+    masse: 2, vitesse: 1.12, acceleration: 1.2, adherence: 1.1, coup: 1.7, terrain: 0.6, controle: 1, courbe: 1, degats: 0.7, chef: { masse: 2.4, solidite: 6, allure: 1.2 } },
 ];
 
 // Les caractères : portee = distance où elle s'occupe de toi (m), hargne et calme = durée d'une attaque puis du répit (s),
 // prime = ce que rapporte sa destruction (×). Leur façon de conduire est dans « decider ».
 export const CARACTERES = {
+  chef: { nom: 'Chef', portee: 110, hargne: 14, calme: 3, prime: 5 }, // le bélier du circuit, en pire ; il ne revient pas une fois détruit
   pilote: { nom: 'Pilote', portee: 0, hargne: 0, calme: 9 }, // ne pense qu'à la course
   belier: { nom: 'Bélier', portee: 70, hargne: 9, calme: 5 }, // charge par-derrière
   crampon: { nom: 'Crampon', portee: 55, hargne: 10, calme: 4 }, // colle et pousse de côté
@@ -77,15 +107,16 @@ export const TYPES = {
   tremplin: { libelle: 'Tremplin', masse: 0, blocs: arc(7, '#d6d1ca', '#bdb8b1'), rampe: 13.8 }, // rampe : sa longueur au sol
   envol: { libelle: 'Grande rampe', masse: 0, blocs: arc(9, '#f2e6d0', '#ff5a2b'), rampe: 17.5 },
   hangar: { libelle: 'Hangar', masse: 0, blocs: [[24, 7, 18, 0, 0, 0, '#a39a90']] },
-  immeuble: { libelle: 'Immeuble', masse: 0, blocs: [[14, 20, 14, 0, 7, 0, '#8d8a94']], deco: [[14.2, 1.2, 12, 0, 5, 0, '#4c4a55'], [14.2, 1.2, 12, 0, 9, 0, '#4c4a55'], [14.2, 1.2, 12, 0, 13, 0, '#4c4a55']] },
-  bus: { libelle: 'Bus', masse: 2500, blocs: [[10, 2.9, 2.6, 0, 1.55, 0, '#c98f2b']], deco: [[8.6, 0.8, 2.64, 0, 2.1, 0, '#2b2827']] },
+  immeuble: { libelle: 'Immeuble', masse: 0, blocs: [[14, 20, 14, 0, 7, 0, '#8d8a94']], deco: [[14.2, 1.2, 12, 0, 5, 0, '#4c4a55'], [14.2, 1.2, 12, 0, 9, 0, '#4c4a55'], [14.2, 1.2, 12, 0, 13, 0, '#4c4a55']], image: [{ m: 'usine', dim: [14.6, 17.2, 14.6] }, [14, 6, 14, 0, -2.9, 0, '#6f6b74']] },
+  bus: { libelle: 'Camion en travers', masse: 2500, blocs: [[10, 2.9, 2.6, 0, 1.55, 0, '#c98f2b']], image: [{ m: 'livreur', dim: [10, 3.1, 2.7], y: 0.35, peint: '#b5762a' }, ...[[3.1, -1], [3.1, 1], [-2, -1], [-2, 1]].map(([x, s]) => ({ m: 'grosseRoue', dim: [1.1, 1.1, 0.5], x, z: s * 1.15 }))] },
   caisse: { libelle: 'Caisse', masse: 50, casse: 4, prime: [0.3, 5], blocs: [[1.4, 1.4, 1.4, 0, 0.7, 0]], eclats: [
     [1.4, 0.7, 0.2, 0, 0.35, -0.6, '#b98a55'], [1.4, 0.7, 0.2, 0, 1.05, -0.6, '#a67844'], [1.4, 0.7, 0.2, 0, 0.35, 0.6, '#a67844'], [1.4, 0.7, 0.2, 0, 1.05, 0.6, '#b98a55'],
-    [0.2, 1.4, 1, -0.6, 0.7, 0, '#96693a'], [0.2, 1.4, 1, 0.6, 0.7, 0, '#96693a'], [1, 0.2, 1, 0, 1.3, 0, '#c79a63']] },
+    [0.2, 1.4, 1, -0.6, 0.7, 0, '#96693a'], [0.2, 1.4, 1, 0.6, 0.7, 0, '#96693a'], [1, 0.2, 1, 0, 1.3, 0, '#c79a63']], image: [{ m: 'caisse', dim: [1.4, 1.4, 1.4] }] },
   baril: { libelle: 'Gros baril explosif', masse: 140, casse: 4, prime: [1.5, 50], explose: 1.6, blocs: [[1.6, 2.2, 1.6, 0, 1.1, 0]], eclats: [ // explose : taille du souffle, 1 = une voiture
-    [1.6, 0.7, 1.6, 0, 0.35, 0, '#d42a1e'], [1.64, 0.6, 1.64, 0, 1, 0, '#f2e6d0'], [1.6, 0.7, 1.6, 0, 1.65, 0, '#d42a1e'], [1.2, 0.2, 1.2, 0, 2.1, 0, '#2b2827'], [0.5, 0.34, 1.7, 0, 1, 0, '#1d1b1a']] },
+    [1.6, 0.7, 1.6, 0, 0.35, 0, '#d42a1e'], [1.64, 0.6, 1.64, 0, 1, 0, '#f2e6d0'], [1.6, 0.7, 1.6, 0, 1.65, 0, '#d42a1e'], [1.2, 0.2, 1.2, 0, 2.1, 0, '#2b2827'], [0.5, 0.34, 1.7, 0, 1, 0, '#1d1b1a']],
+    image: [{ m: 'baril', dim: [1.7, 2.2, 1.7], peint: '#d42a1e' }] },
   arbre: { libelle: 'Arbre', masse: 70, casse: 6, prime: [0, 2], blocs: [[0.6, 5, 0.6, 0, 2.5, 0]], eclats: [
-    [0.45, 1.6, 0.45, 0, 0.8, 0, '#6b4a33'], [0.45, 1.4, 0.45, 0, 2.3, 0, '#6b4a33'], [2.4, 1.6, 2.4, 0, 3.7, 0, '#8f7c45'], [1.5, 1.2, 1.5, 0, 5, 0, '#a08a50']] },
+    [0.45, 1.6, 0.45, 0, 0.8, 0, '#6b4a33'], [0.45, 1.4, 0.45, 0, 2.3, 0, '#6b4a33'], [2.4, 1.6, 2.4, 0, 3.7, 0, '#8f7c45'], [1.5, 1.2, 1.5, 0, 5, 0, '#a08a50']], image: [{ m: 'cactus', dim: [2.3, 5, 2.3], peint: '#6f8f4a' }] }, // chaque circuit a le sien : « plante »
   horde: { libelle: 'Horde de zombies', blocs: [], eclats: [], fantome: [[1, 2, 1, 0, 1, 0, '#8fd14a'], [1, 2, 1, 3, 1, 2, '#8fd14a'], [1, 2, 1, 2, 1, -3, '#8fd14a']] },
   sablier: { libelle: 'Sablier', blocs: [], prime: [0, 100], eclats: [
     [1.7, 0.25, 1.7, 0, 0.9, 0, '#ffd23f'], [1, 0.6, 1, 0, 1.3, 0, '#fff3c0'], [0.4, 0.4, 0.4, 0, 1.75, 0, '#ffd23f'], [1, 0.6, 1, 0, 2.2, 0, '#fff3c0'], [1.7, 0.25, 1.7, 0, 2.65, 0, '#ffd23f'],
@@ -123,8 +154,8 @@ const PASSERELLES_DUNES = [
 // blocs : longueur, hauteur, épaisseur, x, y, z, couleur ; teinte multiplie les couleurs.
 export const ZOMBIES = {
   errant: { teinte: [1, 1, 1], blocs: [
-    [0.3, 0.8, 0.26, 0, 0.4, -0.17, '#3b3a4a'], [0.3, 0.8, 0.26, 0, 0.4, 0.17, '#3b3a4a'], [0.38, 0.75, 0.7, 0, 1.15, 0, '#8a5a78'],
-    [0.42, 0.42, 0.42, 0.05, 1.75, 0, '#8fd14a'], [0.75, 0.17, 0.17, 0.45, 1.4, -0.28, '#8fd14a'], [0.75, 0.17, 0.17, 0.45, 1.3, 0.28, '#8fd14a']] },
+    [0.3, 0.8, 0.26, 0, 0.4, -0.17, '#b06a48'], [0.3, 0.8, 0.26, 0, 0.4, 0.17, '#b06a48'], [0.38, 0.75, 0.7, 0, 1.15, 0, '#2f3a52'],
+    [0.42, 0.42, 0.42, 0.05, 1.75, 0, '#4fb06c'], [0.75, 0.17, 0.17, 0.45, 1.4, -0.28, '#4fb06c'], [0.75, 0.17, 0.17, 0.45, 1.3, 0.28, '#4fb06c']] },
   enrage: { nombre: 'enrages', attente: 3, teinte: [2.6, 0.32, 0.3] },
   gonfle: { nombre: 'gonfles', attente: 6, enHorde: true, teinte: [1.15, 1.2, 0.35], large: 0.7, plus: [
     [1.15, 1.05, 1.25, 0.1, 1.15, 0, '#b5d83a'], [0.35, 0.35, 0.35, 0.6, 1.4, 0.3, '#e6f07a'], [0.3, 0.3, 0.3, 0.62, 1, -0.32, '#e6f07a'], [0.35, 0.35, 0.35, -0.2, 1.7, 0.45, '#e6f07a'], [0.3, 0.3, 0.3, -0.4, 1.3, -0.5, '#e6f07a']] },
@@ -206,13 +237,13 @@ const OBJETS_CANYON = [
 // Les circuits, dans l'ordre où ils se débloquent. relief multiplie les bosses ; sol : [terre, terre, sable, sable] ; allure : celle des adversaires.
 // but : en gagner un seul suffit. Tours et épaves sont pour le mode Chrono, le mode Survie en demande davantage.
 export const CIRCUITS = [
-  { nom: 'Les Dunes', graine: 7, relief: 1, allure: 1, ciel: '#dca36c', sol: ['#a88763', '#9c7b58', '#e3b765', '#d9ab59'], but: { tour: 2, explosion: 25, zombie: 80 },
+  { nom: 'Les Dunes', plante: { m: 'cactus', dim: [2.3, 5, 2.3], peint: '#6f8f4a' }, graine: 7, relief: 1, allure: 1, ciel: '#dca36c', sol: ['#a88763', '#9c7b58', '#e3b765', '#d9ab59'], but: { tour: 2, explosion: 25, zombie: 80 },
     route: [
   [-250, -40], [-235, -215], [-70, -275], [50, -170], [205, -265], [310, -120],
   [215, 15], [300, 175], [150, 290], [5, 185], [-130, 285], [-295, 180],
 ], passerelles: PASSERELLES_DUNES, objets: OBJETS_DUNES },
-  { nom: 'La Saline', graine: 23, relief: 0.8, allure: 1.08, ciel: '#b4c4cc', sol: ['#b9b0a4', '#ada498', '#efeae0', '#e2dccf'], but: { tour: 2, explosion: 32, zombie: 110 },
+  { nom: 'La Saline', plante: { m: 'arbreMort', dim: [3, 5.4, 3], peint: '#8d8478' }, graine: 23, relief: 0.8, allure: 1.08, ciel: '#b4c4cc', sol: ['#b9b0a4', '#ada498', '#efeae0', '#e2dccf'], but: { tour: 2, explosion: 32, zombie: 110 },
     route: [[-300, -100], [-270, -280], [-100, -310], [10, -200], [130, -100], [260, -180], [325, -20], [295, 180], [165, 215], [60, 100], [-60, 60], [-130, 170], [-70, 290], [-250, 305], [-320, 110]], passerelles: PASSERELLES_SALINE, objets: OBJETS_SALINE },
-  { nom: 'Le Canyon', graine: 41, relief: 1.35, allure: 1.15, ciel: '#d9825a', sol: ['#8e4f38', '#824732', '#c97c49', '#bd7141'], but: { tour: 2, explosion: 40, zombie: 140 },
+  { nom: 'Le Canyon', plante: { m: 'arbreMort', dim: [3, 5.6, 3] }, graine: 41, relief: 1.35, allure: 1.15, ciel: '#d9825a', sol: ['#8e4f38', '#824732', '#c97c49', '#bd7141'], but: { tour: 2, explosion: 40, zombie: 140 },
     route: [[-310, 0], [-215, -120], [-310, -250], [-160, -315], [-60, -180], [60, -300], [215, -300], [180, -150], [315, -60], [195, 60], [315, 190], [200, 310], [60, 200], [-60, 305], [-210, 285], [-150, 130], [-240, 110]], passerelles: PASSERELLES_CANYON, objets: OBJETS_CANYON },
 ];

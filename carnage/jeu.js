@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import * as C from 'cannon-es';
 import { REGLAGES } from './reglages.js';
-import { PORTES, VEHICULES, CARACTERES, RIVAUX, TYPES, POUVOIRS, ZOMBIES, CIRCUITS } from './monde.js';
+import { PORTES, VEHICULES, CARACTERES, RIVAUX, TYPES, POUVOIRS, ZOMBIES, CIRCUITS, ATELIER, attirail } from './monde.js';
+import MODELES from './modeles.js';
 
 const $ = id => document.getElementById(id);
 const borne = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -193,25 +194,59 @@ function terrasser() { // le sol
   mesh.receiveShadow = true; scene.add(mesh); decor.push(mesh);
 }
 
-function cube(parent, [l, h, p], couleur, x = 0, y = 0, z = 0, decoupe = []) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(l, h, p, ...decoupe), new THREE.MeshLambertMaterial({ color: couleur, flatShading: true }));
-  m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m);
-  return m;
+// Un modèle 3D de modeles.js, déplié en triangles : dim = taille voulue (les côtés absents suivent), peint = couleur de carrosserie, roues = où tomber sur les essieux
+const octets = t => Uint8Array.from(atob(t), c => c.charCodeAt(0)).buffer, tsl = { h: 0, s: 0, l: 0 };
+function deplier({ m, dim, x = 0, y = 0, z = 0, peint, blanche, roues }) { // blanche : c'est la carrosserie blanche qu'on repeint
+  const d = MODELES[m], p = d.pts ??= new Int16Array(octets(d.p)), t = d.tri ??= new Uint16Array(octets(d.t)), k = d.kul ??= new Uint8Array(octets(d.k)), pos = [], col = [];
+  const base = dim.findIndex(v => v), [sx, sy, sz] = [0, 1, 2].map(i => (dim[i] ?? dim[base] / d.dim[base] * d.dim[i]) / d.dim[i]), bout = d.dim[0] / 2;
+  const long = v => { // les passages de roue tombent en face des roues
+    if (!roues || !d.essieux) return v * sx;
+    const [av, ar] = d.essieux, L = bout * sx;
+    return v > av ? roues + (v - av) / (bout - av) * (L - roues) : v < ar ? -roues + (v - ar) / (bout + ar) * (L - roues) : -roues + (v - ar) / (av - ar) * 2 * roues;
+  };
+  const teintes = d.c.map(c => new THREE.Color(c));
+  if (peint) { // toutes les nuances de la couleur vive dominante passent à la nouvelle, plus ou moins claires
+    const vif = teintes.find(c => { c.getHSL(tsl, THREE.SRGBColorSpace); return blanche ? tsl.l > 0.8 : tsl.s > 0.3 && tsl.l > 0.2; }) ?? teintes[0], { h, s, l } = vif.getHSL({}, THREE.SRGBColorSpace), neuve = new THREE.Color(peint);
+    for (const c of teintes) {
+      c.getHSL(tsl, THREE.SRGBColorSpace); const ecart = Math.abs(tsl.h - h);
+      if (!blanche ? Math.min(ecart, 1 - ecart) < 0.06 && tsl.s > 0.25 : tsl.l > 0.7) c.copy(neuve).multiplyScalar(borne((tsl.l / l) ** 2, 0.4, 1.8));
+    }
+  }
+  for (let i = 0; i < t.length; i++) {
+    const j = t[i] * 3, c = teintes[k[i / 3 | 0]];
+    pos.push(long(p[j] * d.e) + x, p[j + 1] * d.e * sy + y, p[j + 2] * d.e * sz + z); col.push(c.r, c.g, c.b);
+  }
+  return [pos, col];
 }
+function pantin({ membres }, [sx, sy, sz], bras, garde = () => true) { // un personnage : bras = angle des bras vers l'avant
+  const pos = [], uv = [];
+  for (const [nom, b] of Object.entries(membres)) if (garde(nom)) {
+    let haut = -1e9; for (let i = 1; i < b.p.length; i += 3) haut = Math.max(haut, b.p[i]);
+    const a = nom.startsWith('arm') ? bras : 0, c = Math.cos(a), n = Math.sin(a), pivot = haut - 0.2;
+    for (let i = 0; i < b.p.length; i += 3) { const x = b.p[i], y = b.p[i + 1] - pivot; pos.push((x * c - y * n) * sx, (x * n + y * c + pivot) * sy, b.p[i + 2] * sz); }
+    uv.push(...b.uv);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
+  return g;
+}
+function peauDe({ image }) { const t = new THREE.TextureLoader().load(image); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshLambertMaterial({ map: t }); }
 
-function modele(blocs) { // des cubes colorés fondus en une seule forme
-  const pos = [], nor = [], col = [];
-  for (const [l, h, p, x, y, z, c, a = 0] of blocs) {
-    const g = new THREE.BoxGeometry(l, h, p).rotateZ(a).translate(x, y, z).toNonIndexed(), k = new THREE.Color(c);
-    pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array);
+function modele(blocs) { // des cubes colorés et des modèles 3D fondus en une seule forme
+  const pos = [], col = [];
+  for (const b of blocs) {
+    if (b.m) { const [p, c] = deplier(b); for (const v of p) pos.push(v); for (const v of c) col.push(v); continue; }
+    const [l, h, p, x, y, z, c, a = 0, cap = 0] = b, g = new THREE.BoxGeometry(l, h, p).rotateY(cap).rotateZ(a).translate(x, y, z).toNonIndexed(), k = new THREE.Color(c);
+    pos.push(...g.attributes.position.array);
     for (let i = 0; i < 36; i++) col.push(k.r, k.g, k.b);
   }
   const geo = new THREE.BufferGeometry();
-  for (const [nom, t] of [['position', pos], ['normal', nor], ['color', col]]) geo.setAttribute(nom, new THREE.Float32BufferAttribute(t, 3));
+  for (const [nom, t] of [['position', pos], ['color', col]]) geo.setAttribute(nom, new THREE.Float32BufferAttribute(t, 3));
+  geo.computeVertexNormals(); // une par face : les arêtes restent nettes
   return geo;
 }
-function troupeau(blocs, max) { // beaucoup d'exemplaires d'un modèle, dessinés d'un coup
-  const m = new THREE.InstancedMesh(modele(blocs), new THREE.MeshLambertMaterial({ vertexColors: true }), max);
+function troupeau(blocs, max, matiere = new THREE.MeshLambertMaterial({ vertexColors: true })) { // beaucoup d'exemplaires d'un modèle, dessinés d'un coup
+  const m = new THREE.InstancedMesh(blocs.isBufferGeometry ? blocs : modele(blocs), matiere, max);
   m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.count = 0; scene.add(m);
   return m;
 }
@@ -251,7 +286,7 @@ const RAYON = 0.42, REPOS = 0.47;
 const AVANT = new C.Vec3(1, 0, 0), HAUT = new C.Vec3(0, 1, 0), DROITE = new C.Vec3(0, 0, 1);
 
 // Ce qu'un véhicule multiplie quand sa ligne n'en dit rien, et la forme de base : [longueur, hauteur, largeur], puis le recul de la cabine
-const NEUTRE = { masse: 1, vitesse: 1, acceleration: 1, direction: 1, adherence: 1, coup: 1, controle: 1, courbe: 1, angle: 1, charge: 1, turbo: 1, terrain: 1, caisse: [4, 0.64, 1.8], cabine: [1.9, 0.56, 1.44, -0.25], plus: [] };
+const NEUTRE = { masse: 1, vitesse: 1, acceleration: 1, direction: 1, adherence: 1, coup: 1, controle: 1, courbe: 1, angle: 1, charge: 1, turbo: 1, terrain: 1, degats: 1, plus: [] };
 function habiller(v, ligne) { // donne à la voiture la forme, le poids et le caractère d'un véhicule
   const p = v.profil = { ...NEUTRE, ...ligne }, [l, h, e] = p.caisse, [cl, ch, ce, cx] = p.cabine, y = h / 2 - 0.2, cy = h - 0.2 + ch / 2 - 0.02;
   for (const f of [...v.corps.shapes]) v.corps.removeShape(f);
@@ -261,23 +296,15 @@ function habiller(v, ligne) { // donne à la voiture la forme, le poids et le ca
   v.corps.aabbNeedsUpdate = true;
   v.caisses = [[0, (h - 0.75) / 2, 0, l / 2, (h + 0.35) / 2, e / 2 + 0.1], [cx, cy, 0, cl / 2, ch / 2, ce / 2]]; // centre puis demi-tailles : avant, haut, droite
   for (const t of v.toles.splice(0)) { v.auto.remove(t); t.geometry.dispose(); t.material.dispose(); }
-  v.toles.push(cube(v.auto, [l, h, e], p.couleur, 0, y, 0, [10, 2, 5]), cube(v.auto, [cl, ch, ce], '#2b2827', cx, cy, 0, [5, 2, 4]));
-  if (p.plus.length) { // tout l'attirail en un seul modèle
-    const m = new THREE.Mesh(modele(p.plus.map(b => b[6] ? b : Object.assign([...b], { 6: p.couleur }))), new THREE.MeshLambertMaterial({ vertexColors: true }));
-    m.castShadow = m.receiveShadow = true; v.auto.add(m); v.toles.push(m);
-  }
+  const tole = new THREE.Mesh(modele([{ m: p.modele, dim: [l, h + ch + 0.25, e + 0.1], y: -0.38, peint: p.couleur, blanche: p.blanche, roues: l / 2 - 0.68 }, ...p.plus, ...attirail(p, p.niveaux ?? { parechocs: 2, moteur: 2, blindage: 1 })]), new THREE.MeshLambertMaterial({ vertexColors: true }));
+  tole.castShadow = tole.receiveShadow = true; v.auto.add(tole); v.toles.push(tole);
   for (const t of v.toles) { t.userData.neuf = t.geometry.attributes.position.array.slice(); t.userData.couleur = t.material.color.clone(); }
   v.roues.forEach((r, i) => {
     const x = (i < 2 ? 1 : -1) * (l / 2 - 0.68), z = (i % 2 ? 1 : -1) * (e / 2 - 0.02);
     r.pivot.position.set(x, 0, z); v.vehicule.wheelInfos[i].chassisConnectionPointLocal.set(x, 0.07, z);
   });
 }
-const formeRoue = (() => { // le pneu et sa jante visible, une fois pour toutes
-  const geo = modele([[0.5, 0.14, 0.38, 0, 0, 0, '#b9875a'], [0.14, 0.5, 0.38, 0, 0, 0, '#b9875a']]), pneu = new THREE.CylinderGeometry(RAYON, RAYON, 0.34, 12).rotateX(Math.PI / 2).toNonIndexed(), noir = new THREE.Color('#1d1b1a');
-  for (const nom of ['position', 'normal']) geo.setAttribute(nom, new THREE.Float32BufferAttribute([...geo.attributes[nom].array, ...pneu.attributes[nom].array], 3));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute([...geo.attributes.color.array, ...Array.from({ length: pneu.attributes.position.count }, () => [noir.r, noir.g, noir.b]).flat()], 3));
-  return new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
-})();
+const formeRoue = new THREE.Mesh(modele([{ m: 'roue', dim: [RAYON * 2, RAYON * 2, 0.4] }]), new THREE.MeshLambertMaterial({ vertexColors: true }));
 function creerVoiture(ligne, type) {
   const corps = new C.Body({ allowSleep: false, mass: 1000, angularDamping: 0.25, linearDamping: 0.01 });
   const vehicule = new C.RaycastVehicle({ chassisBody: corps });
@@ -290,7 +317,7 @@ function creerVoiture(ligne, type) {
       directionLocal: new C.Vec3(0, -1, 0), axleLocal: new C.Vec3(0, 0, 1),
       useCustomSlidingRotationalSpeed: true, customSlidingRotationalSpeed: -35, // les roues tournent dans le vide
     });
-    const pivot = new THREE.Group(), axe = formeRoue.clone(); axe.castShadow = true;
+    const pivot = new THREE.Group(), axe = formeRoue.clone();
     pivot.position.set(x, 0, z); pivot.add(axe); auto.add(pivot);
     return { pivot, axe };
   });
@@ -311,7 +338,9 @@ function creerVoiture(ligne, type) {
 }
 const bosses = []; // tôles à enfoncer à la fin du pas
 let heurt = null;
-const moi = creerVoiture(VEHICULES[0]), rivaux = RIVAUX.map(t => creerVoiture(t, t)), voitures = [moi, ...rivaux];
+// Le chef du circuit : sa voiture est à gagner
+const typeChef = () => { const v = VEHICULES.find(v => v.trophee === CIRCUITS.indexOf(carte)); return { ...v, ...v.chef, caractere: 'chef', niveaux: { parechocs: 3, moteur: 3, blindage: 3 } }; };
+const moi = creerVoiture(VEHICULES[0]), chef = creerVoiture(typeChef(), typeChef()), rivaux = [chef, ...RIVAUX.map(t => creerVoiture(t, t))], voitures = [moi, ...rivaux];
 const { corps, auto, cmd, avant } = moi;
 
 function placer(v, x, z, cap, y = -Infinity) {
@@ -542,7 +571,7 @@ const devant = v => ((v.etape - moi.etape + route.length * 1.5) % route.length) 
 // Ce que son caractère lui fait faire : une place sur la largeur de la route, une vitesse, et parfois droit sur moi.
 const plan = { voie: 0, vite: 0, droit: false };
 function decider(v, dt) {
-  const nom = v.rancune > 0 && v.type.caractere !== 'froussard' ? 'belier' : v.type.caractere, k = CARACTERES[nom]; // une voiture que j'ai cognée m'en veut
+  const nom = v.rancune > 0 && !['froussard', 'chef'].includes(v.type.caractere) ? 'belier' : v.type.caractere, k = CARACTERES[nom]; // une voiture que j'ai cognée m'en veut
   const p = v.corps.position, q = corps.position, dx = p.x - q.x, dz = p.z - q.z, dist = Math.hypot(dx, dz), c = capRoute(moi.etape);
   const avance = dx * Math.cos(c) - dz * Math.sin(c), cote = Math.sign(dx * Math.sin(c) + dz * Math.cos(c)) || 1; // devant ou derrière moi, à ma droite ou à ma gauche
   const portee = k.portee * R.agressivite, mienne = Math.max(0, moi.allure), face = nom === 'kamikaze';
@@ -565,7 +594,7 @@ function decider(v, dt) {
   if (nom === 'froussard') { plan.voie = moi.voie > 0 ? -6 : 6; plan.vite *= 1.4; }
   else if (face) { plan.voie = moi.voie; plan.vite = 25; plan.droit = dist < 40; }
   else if (nom === 'zinzin' || moi.loin > 10) { plan.vite = mienne + 9; plan.droit = nom !== 'bouchon'; }
-  else if (nom === 'belier') { // il se laisse rattraper, puis il charge par-derrière
+  else if (nom === 'belier' || nom === 'chef') { // il se laisse rattraper, puis il charge par-derrière
     if (avance > 3) { plan.voie = moi.voie + cote * 4.5; plan.vite = Math.max(5, mienne - 9); }
     else { plan.voie = moi.voie; plan.vite = mienne + 13; plan.droit = dist < 22; }
   } else if (nom === 'crampon') { // il se met à ma hauteur et me pousse de côté
@@ -665,8 +694,13 @@ function exploser(v) {
   for (const r of v.roues) r.pivot.visible = false;
   for (let i = 0; i < 6; i++) bosseler(v, p.vadd(new C.Vec3(hasard(2), hasard(1), hasard(2))), 20);
   for (let i = 0; i < 24; i++) jeter(p, [hasard(13), 9 + hasard(7), hasard(13)], i % 2 ? '#1d1b1a' : v.type.couleur, i < 4 ? 0.7 : 0.3, 3);
-  if (parMoi(v)) { const k = CARACTERES[v.type.caractere].prime ?? 1; gagner('explosion', R.gainExplosion * k, 200 * k, k > 1 ? CARACTERES[v.type.caractere].nom : ''); lenteur = Math.max(lenteur, 0.6 * R.ralenti); }
-  souffler(p, parMoi(v), 1);
+  if (parMoi(v)) { const k = CARACTERES[v.type.caractere].prime ?? 1; gagner('explosion', R.gainExplosion * k, 200 * k, v === chef ? chef.type.nom : k > 1 ? CARACTERES[v.type.caractere].nom : ''); lenteur = Math.max(lenteur, 0.6 * R.ralenti); }
+  souffler(p, parMoi(v), v === chef ? 1.8 : 1);
+  if (v !== chef || !parMoi(v)) return;
+  v.vaincu = true;
+  if (progres.voitures.includes(v.type.nom)) return;
+  progres.voitures.push(v.type.nom); garderProgres();
+  annoncer(`${v.type.nom} est à toi !`, 1.6); [392, 523, 659, 784, 1047].forEach((hz, i) => note(hz, 0.35, 0.25, 'square', i * 0.1));
 }
 function souffler(p, mien, taille) { // voiture ou baril : le feu, le bruit, et tout ce qui est autour
   const loin = p.distanceTo(corps.position), large = Math.max(1, taille); // un gros souffle porte plus loin
@@ -695,7 +729,7 @@ function renaitre(v, i, voie = hasard(4)) { // une neuve, sur la route, devant l
     if (k === 11 || rivaux.every(a => a === v || Math.hypot(a.corps.position.x - q.x, a.corps.position.z - q.z) > 14)) i = e;
   }
   surLaRoute(v, i, voie);
-  v.vie = 1; v.morte = 0; v.heurte = -9; v.attaque = false; v.sensRoute = 1; v.rancune = 0; v.humeur = Math.random() * 4;
+  v.vie = 1; v.morte = 0; v.vaincu = false; v.heurte = -9; v.attaque = false; v.sensRoute = 1; v.rancune = 0; v.humeur = Math.random() * 4;
   for (const r of v.roues) r.pivot.visible = true;
   for (const t of v.toles) t.material.color.copy(t.userData.couleur);
   debosseler(v);
@@ -756,9 +790,8 @@ function animerEclats(dt) {
 
 // ---------- Zombies : des hordes de corps solides, faits de six membres ; quelques isolés sont enragés ----------
 const MEMBRES = ZOMBIES.errant.blocs;
-const YEUX = [[0.04, 0.09, 0.09, 0.27, 1.8, -0.1, '#c8102e'], [0.04, 0.09, 0.09, 0.27, 1.8, 0.1, '#c8102e']];
 const TAILLE = 1.15, MILIEU = 1.05, TROUPE = 150, zombies = [], horde = { x: 0, z: 0, reste: 0 };
-const foule = troupeau([...MEMBRES, ...YEUX], TROUPE), peau = {};
+const foule = troupeau(pantin(MODELES.zombie, [0.62, 0.72, 0.62], 1.4), TROUPE, peauDe(MODELES.zombie)), peau = {};
 const corpsDe = {}, attributs = {}, attente = {}; // par genre : ses morceaux, ce qu'il porte en plus, et quand il peut revenir
 for (const [g, k] of Object.entries(ZOMBIES)) if (g !== 'colosse') {
   const teinter = new THREE.Color(...k.teinte);
@@ -998,7 +1031,7 @@ function mordre(z, dt) { // accroché à ma voiture : il l'alourdit et l'abîme 
 // ---------- Ma voiture : chocs, coups et zombies dangereux l'abîment ; à zéro, elle explose et renaît plus loin ----------
 function abimer(k) {
   if (moi.morte || partie.finie || partie.edition || partie.garage) return;
-  moi.vie -= k * (partie.survie ? 1 + partie.duree / 300 * R.durcissement : 1); // en Survie, ça se corse
+  moi.vie -= k * moi.profil.degats * (partie.survie ? 1 + partie.duree / 300 * R.durcissement : 1); // en Survie, ça se corse
   if (moi.vie > 0) return;
   const p = corps.position;
   moi.vie = 0; moi.morte = PAS; moi.figure = null; moi.figures.length = 0;
@@ -1019,7 +1052,8 @@ function reparer() { // comme neuve, sans bouger
 }
 
 // ---------- Colosses : ils marchent vers moi, lèvent les bras, et écrasent ce qui est devant eux ----------
-const GEANT = ZOMBIES.colosse, geants = troupeau(GEANT.blocs, 4), brasGeants = troupeau(GEANT.bras, 4), zones = [], colosses = [];
+const GEANT = ZOMBIES.colosse, cuir = peauDe(MODELES.ogre), geants = troupeau(pantin(MODELES.ogre, [1.7, 1.38, 1.75], 0, n => !n.startsWith('arm')), 4, cuir), zones = [], colosses = [];
+const brasGeants = troupeau(pantin(MODELES.ogre, [1.7, 1.38, 1.85], 0, n => n.startsWith('arm')).translate(-GEANT.epaule[0], -GEANT.epaule[1], 0), 4, cuir);
 const PORTEE = 2.6, ECRASE = 4.2; // le coup tombe à cette distance devant lui, sur ce rayon
 for (let i = 0; i < 4; i++) {
   const c = { x: 0, y: -100, z: 0, cap: 0, vie: 1, bras: 0, etat: 'absent', t: 0, coup: -9, corps: new C.Body({ mass: 0, type: C.Body.KINEMATIC, shape: new C.Box(new C.Vec3(0.85, 1.7, 1.25)) }) };
@@ -1147,7 +1181,12 @@ const objets = [], murs = [], rampes = [], modeles = {};
 for (const [nom, t] of Object.entries(TYPES)) {
   t.eclats ??= t.blocs;
   t.milieu = t.masse ? t.blocs[0][1] / 2 + (t.blocs[0][4] - t.blocs[0][1] / 2) : 0; // un corps mobile tourne autour de son centre
-  modeles[nom] = troupeau([...t.eclats, ...t.deco || []].length ? [...t.eclats, ...t.deco || []] : [[0, 0, 0, 0, 0, 0, '#000']], 200);
+  const image = t.image ?? [...t.eclats, ...t.deco || []];
+  modeles[nom] = troupeau(image.length ? image : [[0, 0, 0, 0, 0, 0, '#000']], 200);
+  if (!t.image) continue; // un modèle détaillé projette l'ombre de ses cubes : deux fois moins à dessiner
+  const m = modeles[nom], ombre = troupeau(t.eclats, 1, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+  m.castShadow = ombre.receiveShadow = false; ombre.instanceMatrix = m.instanceMatrix;
+  Object.defineProperty(ombre, 'count', { get: () => m.count });
 }
 modeles.sablier.castShadow = modeles.caisson.castShadow = false;
 
@@ -1184,6 +1223,8 @@ function charger(k) { // tout le monde change : route, relief, passerelles, obje
   }
   carte = CIRCUITS[k];
   tracer(); relever(); dresser(); terrasser(); daller();
+  chef.type = typeChef(); habiller(chef, chef.type);
+  modeles.arbre.geometry.dispose(); modeles.arbre.geometry = modele([carte.plante]);
   ajouts = []; retraits = [];
   try { ({ ajouts, retraits } = JSON.parse(localStorage.getItem(cleMonde())) ?? { ajouts, retraits }); } catch {}
   semer();
@@ -1339,7 +1380,7 @@ function animerCourse() {
   }
   viser('porte', porte.position);
   const v = rivaux.filter(v => !v.morte).sort((a, b) => a.auto.position.distanceTo(auto.position) - b.auto.position.distanceTo(auto.position))[0];
-  viser('rival', v?.auto.position, v ? CARACTERES[v.type.caractere].nom + (v.attaque ? '\u00a0! ' : ' ') : '');
+  viser('rival', v?.auto.position, v ? (v === chef ? v.type.nom : CARACTERES[v.type.caractere].nom) + (v.attaque ? '\u00a0! ' : ' ') : '');
   if (v) { $('jauge').style.width = v.vie * 100 + '%'; $('jauge').style.background = $('rival').firstElementChild.firstElementChild.style.fill = v.type.couleur; }
   for (const v of rivaux) if (!v.morte && v.corps.position.distanceTo(corps.position) > 330) renaitre(v); // trop loin : il revient dans la course
 }
@@ -1348,7 +1389,7 @@ function animerCourse() {
 const PRIMES = { zombie: ['gainZombie', 10], coup: ['gainCoup', 25], toit: ['gainToit', 50], explosion: ['gainExplosion', 200], porte: ['gainPorte', 50], tour: ['gainTour', 500], passerelle: ['gainPasserelle', 150], colosse: ['gainSablier', 300], sablier: ['gainSablier', 100] };
 const partie = {};
 // Ce que le joueur a gagné, gardé sur son téléphone : crédits, voitures achetées, dernier circuit ouvert
-const progres = { credits: 0, voitures: [VEHICULES[0].nom], ouvert: 0, circuit: 0, survie: false };
+const progres = { credits: 0, atelier: {}, voitures: [VEHICULES[0].nom], ouvert: 0, circuit: 0, survie: false };
 try { Object.assign(progres, JSON.parse(localStorage.getItem('carnage-progres'))); } catch {}
 progres.ouvert = borne(progres.ouvert | 0, 0, CIRCUITS.length - 1); progres.circuit = borne(progres.circuit | 0, 0, progres.ouvert);
 function garderProgres() { try { localStorage.setItem('carnage-progres', JSON.stringify(progres)); } catch {} }
@@ -1428,7 +1469,7 @@ function compter(dt) {
   }
   ecrire('chrono', p.survie ? '♥'.repeat(Math.min(p.vies, 6)) || '0' : R.depart ? Math.ceil(p.chrono) : '∞');
   $('chrono').classList.toggle('urgent', p.survie ? p.vies < 2 : !!R.depart && p.chrono < 10);
-  ecrire('buts', Object.keys(BUTS).map(k => `${BUTS[k][0]} ${p[k]}/${viser3(k)}`).join('\n'));
+  ecrire('buts', Object.keys(BUTS).map(k => `${BUTS[k][0]} ${p[k]}/${viser3(k)}`).join('\n') + `\n${chef.type.nom} ${chef.vaincu ? 'hors jeu' : Math.ceil(chef.vie * 100) + ' %'}`);
   const prix = Math.ceil((1 - moi.vie) * 100 * R.prixReparation), peut = moi.vie < 0.7 && !moi.morte && progres.credits >= prix; // comme au stand, mais en roulant
   if ($('reparer').hidden === peut) $('reparer').hidden = !peut;
   if (peut) ecrire('reparer', `Réparer ${prix} cr`);
@@ -1456,20 +1497,26 @@ $('rejouer').onclick = e => { pleinEcran(); commencer(); lireCommandes(); e.curr
 
 // ---------- Garage : la voiture tourne à l'écran, on choisit, on part ----------
 const NOTES = { Vitesse: p => p.vitesse, Reprise: p => p.acceleration, Chocs: p => p.coup, Dérapage: p => p.controle * p.courbe / p.charge, 'Hors route': p => -p.terrain };
-const aMoi = v => !v.prix || progres.voitures.includes(v.nom);
+const aMoi = v => (!v.prix && v.trophee === undefined) || progres.voitures.includes(v.nom);
+const niveau = (v, piece) => progres.atelier[v.nom]?.[piece] ?? 0;
+function amelioree(v) { // la voiture telle que l'atelier l'a faite
+  const p = { ...NEUTRE, ...v, niveaux: {} };
+  for (const [piece, a] of Object.entries(ATELIER)) { const n = p.niveaux[piece] = niveau(v, piece); for (const k in a.par) p[k] *= a.par[k] ** n; }
+  return p;
+}
 let voiture = 0;
 try { voiture = Math.max(0, VEHICULES.findIndex(v => v.nom === localStorage.getItem('carnage-voiture'))); } catch {}
 if (!aMoi(VEHICULES[voiture])) voiture = 0;
 function prendre(k) {
-  voiture = (k + VEHICULES.length) % VEHICULES.length;
+  voiture = (k + VEHICULES.length) % VEHICULES.length; etabli &&= aMoi(VEHICULES[voiture]);
   const v = VEHICULES[voiture];
-  habiller(moi, v); surLaRoute(moi, -12); // un peu en retrait de la grille
+  habiller(moi, amelioree(v)); surLaRoute(moi, -12); // un peu en retrait de la grille
   if (aMoi(v)) try { localStorage.setItem('carnage-voiture', v.nom); } catch {}
   $('nom-voiture').textContent = v.nom; $('mot').textContent = v.mot;
   $('notes').replaceChildren(...Object.entries(NOTES).map(([nom, lire]) => { // chaque barre compare aux autres véhicules
     const tous = VEHICULES.map(l => lire({ ...NEUTRE, ...l })), min = Math.min(...tous), max = Math.max(...tous);
     const ligne = document.createElement('div'), barre = document.createElement('i'), plein = document.createElement('b');
-    plein.style.width = 20 + 80 * (tous[voiture] - min) / (max - min) + '%';
+    plein.style.width = borne(20 + 80 * (lire(moi.profil) - min) / (max - min), 8, 100) + '%';
     barre.append(plein); ligne.append(nom, barre);
     return ligne;
   }));
@@ -1482,9 +1529,26 @@ function afficherChoix() {
   $('mode').textContent = progres.survie ? `Survie : ${R.vies} vies` : 'Contre la montre';
   $('circuit').textContent = `${vu + 1}. ${c.nom}`;
   $('but').textContent = ferme ? `Fermé : gagne d'abord ${CIRCUITS[vu - 1].nom}.` : `Pour gagner : ${viser3('tour')} tours, ou ${viser3('explosion')} épaves, ou ${viser3('zombie')} zombies.`;
-  $('partir').textContent = ferme ? 'Circuit fermé' : aMoi(v) ? 'Partir' : progres.credits >= v.prix ? `Acheter, ${v.prix} crédits` : `Il faut ${v.prix} crédits`;
-  $('partir').classList.toggle('non', ferme || (!aMoi(v) && progres.credits < v.prix));
+  const trophee = !aMoi(v) && v.trophee !== undefined;
+  $('partir').textContent = trophee ? `Chef : ${CIRCUITS[v.trophee].nom}` : ferme ? 'Circuit fermé' : aMoi(v) ? 'Partir' : progres.credits >= v.prix ? `Acheter, ${v.prix} crédits` : `Il faut ${v.prix} crédits`;
+  $('partir').classList.toggle('non', trophee || ferme || (!aMoi(v) && progres.credits < v.prix));
+  if (trophee) $('mot').textContent = `Pas à vendre. Détruis son pilote dans ${c === CIRCUITS[v.trophee] ? 'ce circuit' : `« ${CIRCUITS[v.trophee].nom} »`} et ce véhicule est à toi.`;
+  $('atelier').textContent = etabli ? 'Retour' : 'Atelier'; $('atelier').disabled = !aMoi(v);
+  $('notes').hidden = etabli; $('pieces').hidden = !etabli;
+  $('pieces').replaceChildren(...Object.entries(ATELIER).map(([piece, a]) => {
+    const n = niveau(v, piece), prix = a.prix[n], b = document.createElement('button');
+    b.id = 'piece-' + piece; b.append(`${a.nom} ${'●'.repeat(n)}${'○'.repeat(a.prix.length - n)}`, Object.assign(document.createElement('span'), { textContent: prix ? `${prix} cr` : 'au maximum' }));
+    b.classList.toggle('non', !prix || progres.credits < prix);
+    b.onclick = () => {
+      if (!prix || progres.credits < prix) { note(160, 0.2, 0.2, 'square'); return; }
+      progres.credits -= prix; (progres.atelier[v.nom] ??= {})[piece] = n + 1; garderProgres(); prendre(voiture);
+      note(196, 0.1, 0.3, 'square'); note(294, 0.1, 0.3, 'square', 0.12); note(587, 0.25, 0.2, 'square', 0.24);
+    };
+    return b;
+  }));
 }
+let etabli = false; // l'atelier est ouvert
+$('atelier').onclick = e => { etabli = !etabli; afficherChoix(); note(392, 0.08, 0.12); e.currentTarget.blur(); };
 $('mode').onclick = e => { progres.survie = !progres.survie; garderProgres(); afficherChoix(); note(587, 0.08, 0.12); e.currentTarget.blur(); };
 $('circuit').onclick = e => {
   vu = (vu + 1) % CIRCUITS.length; note(523, 0.08, 0.12); e.currentTarget.blur();
@@ -1503,7 +1567,7 @@ $('partir').onclick = e => {
   e.currentTarget.blur();
   if (vu > progres.ouvert) { note(160, 0.2, 0.2, 'square'); return; }
   if (!aMoi(v)) { // acheter d'abord, partir ensuite
-    if (progres.credits < v.prix) { note(160, 0.2, 0.2, 'square'); return; }
+    if (!(progres.credits >= v.prix)) { note(160, 0.2, 0.2, 'square'); return; }
     progres.credits -= v.prix; progres.voitures.push(v.nom); garderProgres(); prendre(voiture);
     [523, 784, 1047].forEach((hz, i) => note(hz, 0.2, 0.2, 'square', i * 0.08)); return;
   }
@@ -1611,11 +1675,11 @@ function cadrer(dt) {
   const p = auto.position, v = corps.velocity, part = borne(v.length() / (R.vitesseMax / 3.6), 0, 1.2);
   if (partie.garage) { // on tourne autour de la voiture, au-dessus du panneau
     horloge += dt;
-    const a = horloge * 0.5 + 0.7;
-    camera.position.set(p.x + Math.cos(a) * 7.6, 0, p.z + Math.sin(a) * 7.6);
-    camera.position.y = Math.max(p.y + 1.9, hauteur(camera.position.x, camera.position.z) + 0.8);
+    const a = horloge * 0.5 + 0.7, k = Math.max(1, moi.profil.caisse[0] / 4.2), loin = 7.6 * k * k;
+    camera.position.set(p.x + Math.cos(a) * loin, 0, p.z + Math.sin(a) * loin);
+    camera.position.y = Math.max(p.y + 1.9 * k, hauteur(camera.position.x, camera.position.z) + 0.8);
     const debout = camera.aspect < 1;
-    camera.lookAt(cible3.set(p.x, p.y - (debout ? 1.8 : 0), p.z)); camera.fov = debout ? 66 : 50;
+    camera.lookAt(cible3.set(p.x, p.y - (debout ? 1.8 * k * k : 0), p.z)); camera.fov = debout ? 66 : 50;
     if (!debout) camera.rotateY(-0.42); // téléphone couché : le panneau est à droite
     camera.updateProjectionMatrix();
     camY = p.y;
@@ -1802,7 +1866,7 @@ function avancer(reel) {
   monde.step(PAS, dt, 12);
   frotter(dt);
   proches = null; // hors du pas de physique, rien n'est ignoré
-  for (const v of rivaux) if (v.morte && (v.morte += dt) > 4) renaitre(v);
+  for (const v of rivaux) if (v.morte && (v.morte += dt) > 4 && !v.vaincu) renaitre(v);
   for (const v of voitures) {
     v.auto.position.copy(v.corps.interpolatedPosition); v.auto.quaternion.copy(v.corps.interpolatedQuaternion);
     v.auto.updateMatrixWorld();
@@ -1847,4 +1911,4 @@ function image(t) {
 charger(progres.circuit); garer();
 $('message').hidden = true;
 requestAnimationFrame(t => { avantT = t; image(t + 1); });
-window.carnage = { avancer, placer, moi, rivaux, R, eclats, objets, route, murs, nature, rendu, hauteur, sol, pointRoute, capRoute, batir, pouvoirs, gagner, passerelles, progres, charger, tablier, colosses, abimer, indicePorte, surLaRoute, renaitre, zombies, morceaux, toucher, partie, commencer, prendre, garer, etat: () => ({ chocs, secousse, lenteur }) }; // pour le contrôle
+window.carnage = { avancer, placer, moi, rivaux, chef, amelioree, scene, R, eclats, objets, route, murs, nature, rendu, hauteur, sol, pointRoute, capRoute, batir, pouvoirs, gagner, passerelles, progres, charger, tablier, colosses, abimer, indicePorte, surLaRoute, renaitre, zombies, morceaux, toucher, partie, commencer, prendre, garer, etat: () => ({ chocs, secousse, lenteur }) }; // pour le contrôle

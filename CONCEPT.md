@@ -19,15 +19,21 @@ Des cubes gris, une seule question par étape. On ne passe à la suivante que si
 
 Moche, mais pas mou : caméra, secousses et son des chocs existent en version simple dès l'étape 1.
 
-Étapes 1, 2 et 3 : validées par le joueur. Étape 4 : construite, conduite et dérapage réglés avec lui. Ajoutés à sa demande, à juger : le choix entre quatre véhicules, une grille de départ de douze voitures, un style désert et ferraille (attirail en blocs, formes originales), des sols qui ralentissent hors de la route, sept caractères d'adversaires (`CARACTERES` dans `monde.js`, leur conduite dans `decider`), un bouton Saut qui devient Figure en l'air (`voltiger`), sept sortes de zombies (`ZOMBIES` : errants, enragés, gonflés, hurleurs, porteurs, kamikazes, colosses), de gros barils en dépôts loin de la route et une jauge que seuls les zombies entament, cinq passerelles qui coupent les virages (`PASSERELLES`), quinze caissons cachés qui donnent sept pouvoirs (`POUVOIRS`, `ouvrir`).
+Étapes 1, 2 et 3 : validées par le joueur. Étape 4 : construite, conduite et dérapage réglés avec lui. Ajoutés à sa demande, à juger : le choix entre quatre véhicules, une grille de départ de treize voitures, un style désert et ferraille (attirail en blocs, formes originales), des sols qui ralentissent hors de la route, sept caractères d'adversaires (`CARACTERES` dans `monde.js`, leur conduite dans `decider`), un bouton Saut qui devient Figure en l'air (`voltiger`), sept sortes de zombies (`ZOMBIES` : errants, enragés, gonflés, hurleurs, porteurs, kamikazes, colosses), de gros barils en dépôts loin de la route et une jauge que seuls les zombies entament, cinq passerelles qui coupent les virages (`PASSERELLES`), quinze caissons cachés qui donnent sept pouvoirs (`POUVOIRS`, `ouvrir`).
 
 **Progression, à sa demande :** deux modes, « Contre la montre » et « Survie » (cinq vies, pas de chrono). Un circuit se gagne de trois façons, une seule suffit : tours, épaves ou zombies (`but` dans `CIRCUITS`) ; il ouvre le suivant. Le score devient des crédits, pour acheter des voitures au garage ou réparer en roulant. Les chocs, les zombies dangereux et les kamikazes usent la voiture ; à zéro elle explose et renaît ailleurs. Sauvegarde : `carnage-progres` (`progres` dans `jeu.js`).
+
+**Atelier :** par voiture, trois niveaux de moteur, de pare-chocs et de blindage (`ATELIER` dans `monde.js` : prix et effets) ; chaque niveau se voit sur la voiture (`attirail`).
+
+**Chefs :** un par circuit (Broyeuse, Brasier, Corbillard : les lignes de `VEHICULES` avec `trophee`, `chef` donnant sa masse, sa solidité et son allure d'adversaire). Il fonce sur le joueur, sa vie s'affiche sous les buts, il ne revient pas une fois détruit, et sa voiture, qui n'est pas à vendre, est alors gagnée.
+
+**Modèles 3D :** de Kenney (www.kenney.nl), licence CC0 1.0 (domaine public), pris sur OpenGameArt : Car Kit 3.1, Nature Kit 2.1, Survival Kit 2.0, Graveyard Kit 5.0, City Kit Industrial 2.0, Blocky Characters 2.0. `outils/convertir-modeles.py` en fait `modeles.js`. Dans `monde.js`, `modele` (véhicules), `image` (objets) et `plante` (circuits) disent lequel montrer ; les chocs utilisent toujours les cubes, et les morceaux qui volent aussi.
 
 **Affichage :** tout ce qui s'écrit longe les bords, les pédales sont des contours transparents ; rien au milieu.
 
 ## Technique
 - JavaScript, sans Blood et sans étape de construction. Three.js pour l'image, cannon-es (`RaycastVehicle`) pour la physique, chargés depuis cdn.jsdelivr.net en versions fixées.
-- Tout dans `carnage/` : `reglages.js` (toutes les valeurs à régler, rien d'autre), `monde.js` (circuits, types d'objets, objets posés, véhicules à choisir, adversaires : des données, rien d'autre), `jeu.js`, `index.html`.
+- Tout dans `carnage/` : `reglages.js` (toutes les valeurs à régler, rien d'autre), `monde.js` (circuits, types d'objets, objets posés, véhicules à choisir, adversaires : des données, rien d'autre), `modeles.js` (modèles 3D convertis, fichier fabriqué), `jeu.js`, `index.html`.
 - **Monde reçu de l'éditeur** (`ajouts`, `retraits`) : ajouter les `ajouts` à la liste d'objets du circuit concerné (`OBJETS_DUNES`, …) ; un retrait vise soit une ligne de cette liste, à supprimer, soit un objet semé par la graine, à exclure du remplissage.
 - **Curseurs dans le jeu** pour chaque valeur de `reglages.js`, et un bouton qui copie les valeurs. Le joueur règle lui-même et colle le résultat.
 - Blood : à rediscuter seulement si le prototype plaît.
@@ -43,4 +49,4 @@ Moche, mais pas mou : caméra, secousses et son des chocs existent en version si
 - **Une seule voiture**, déclinée en adversaires par ses réglages.
 - **Un monde généré** : la route est une liste de points ; le relief et le remplissage viennent d'une formule et d'une graine.
 - **Un éditeur dans le jeu** à l'étape 4 : le joueur pose lui-même tremplins, zombies et bâtiments, puis copie le résultat.
-- **Modèles 3D libres (CC0)** à la place des cubes, seulement une fois les quatre étapes validées. Noter la source et la licence.
+- **Modèles 3D libres (CC0)** à la place des cubes, demandés par le joueur : en place, source et licence plus haut.
