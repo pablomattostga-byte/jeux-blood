@@ -25,6 +25,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
 #gaz{right:14px;bottom:28px;width:104px;height:104px;border-radius:50%}
 #derapage{right:14px;bottom:142px;width:104px;height:60px}
 #frein{right:126px;bottom:28px;width:64px;height:80px}
+#saut{right:14px;bottom:210px;width:104px;height:56px}
 #editeur{position:absolute;top:64px;left:10px;right:10px;max-width:420px;display:grid;grid-template-columns:repeat(6,1fr);gap:6px;text-align:center}
 #editeur button{padding:0 6px;grid-column:span 2}
 #editeur #avant,#editeur #apres{grid-column:span 1}
@@ -63,7 +64,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
 #notes b{display:block;height:100%;background:#ff7a4d;transition:width .2s}
 #partir{min-height:60px;font-size:22px;background:#ff5a2b;color:#1c0d06}
 .au-garage :is(#haut,#info,#droite,#direction,#gain){display:none}
-@media (max-height:480px){#garage{max-width:360px;margin-right:0;gap:6px;padding:10px 16px}#garage p{min-height:0}}
+@media (max-height:480px){#saut{right:126px;bottom:116px;width:76px;height:86px}#frein{width:76px}#garage{max-width:360px;margin-right:0;gap:6px;padding:10px 16px}#garage p{min-height:0}}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -71,6 +72,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
 <div id="direction"><div id="rail"><div id="pouce"></div></div></div>
 <div id="droite">
   <div class="pad" id="derapage">Dérapage</div>
+  <div class="pad" id="saut">Saut</div>
   <div class="pad" id="frein">Frein</div>
   <div class="pad" id="gaz">Gaz</div>
 </div>

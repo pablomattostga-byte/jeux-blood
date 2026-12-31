@@ -215,11 +215,12 @@ function creerVoiture(ligne, type) {
   vehicule.addToWorld(monde);
   const v = {
     corps, vehicule, auto, toles: [], roues, avant: new C.Vec3(), haut: new C.Vec3(), droite: new C.Vec3(), avantDV: new C.Vec3(),
-    cmd: { volant: 0, gaz: 0, frein: 0, main: 0 }, volant: 0, auSol: 0, tempsAir: 0, tempsDos: 0, glisse: 0, allure: 0, vie: 1, morte: 0,
+    cmd: { volant: 0, gaz: 0, frein: 0, main: 0, saut: 0, haut: 0 }, volant: 0, auSol: 0, tempsAir: 0, tempsSol: 0, figure: null, figures: [], saute: false, touche: -1, tenu: 0, demande: 0, tempsDos: 0, glisse: 0, allure: 0, vie: 1, morte: 0,
     type, heurte: -9, charge: 0, palier: 0, turbo: 0, sortie: 0, sens: 0, cap: 0, lance: 0, perte: 0, travers: 0, etape: 0, voie: 0, loin: 0, bloquee: 0, recule: 0, colle: 0, sensRoute: 1, attaque: false, humeur: 0, rancune: 0,
   };
   corps.addEventListener('collide', e => { // premier contact, avant que la physique ne réponde
     const k = e.contact, force = Math.abs(k.getImpactVelocityAlongNormal());
+    if (v.tempsAir > 0.3 && v.touche < 0 && e.body.mass === 0) v.touche = monde.time; // la caisse a touché avant les roues ; frotter le bord du tremplin en partant ne compte pas
     if (force > 4) bosses.push([v, k.bi.position.vadd(k.ri), force]);
     if (type && e.body === moi.corps) heurt = { v, point: k.bi.position.vadd(k.ri), moi: moi.corps.velocity.clone(), elle: corps.velocity.clone() };
   });
@@ -235,7 +236,8 @@ function placer(v, x, z, cap, y = -Infinity) {
   v.corps.position.set(x, Math.max(y, hauteur(x, z)) + 1.3, z);
   v.corps.quaternion.setFromEuler(0, cap, 0);
   v.corps.velocity.setZero(); v.corps.angularVelocity.setZero();
-  v.avantDV.setZero(); v.tempsAir = v.tempsDos = v.charge = v.palier = v.turbo = v.sortie = v.sens = v.travers = 0;
+  v.avantDV.setZero(); v.tempsAir = v.tempsDos = v.charge = v.palier = v.turbo = v.sortie = v.sens = v.travers = v.tempsSol = v.demande = 0;
+  v.figure = null; v.figures.length = 0; v.saute = false; v.touche = -1;
 }
 function remettre(v = moi) {
   const p = v.corps.position;
@@ -281,17 +283,61 @@ function piloter(v, dt) { // avant chaque pas de physique
     const u = corps.velocity, k = R.elan * dt * (1 - part) / (Math.hypot(u.x, u.z) + 1);
     u.x += u.x * k; u.z += u.z * k;
   }
-  if (v.perte && v.auSol > 1 && partSol > 1) { const k = 1 - Math.min(0.4, 2 * (partSol - 1)) * dt; corps.velocity.x *= k; corps.velocity.z *= k; }
+  if (v.perte && v.auSol > 1 && partSol > 1) { const k = 1 - Math.min(0.7, 3 * (partSol - 1)) * dt; corps.velocity.x *= k; corps.velocity.z *= k; }
   if (v === moi) { // ce que le dérapage change à la vitesse n'est pas un choc
     v.avantDV.vsub(corps.velocity, v.avantDV); deraper(dt); v.avantDV.vadd(corps.velocity, v.avantDV);
   }
-  if (v === moi) retomber(dt);
-  if (v === moi && !v.auSol && haut.y > 0.2) { // en l'air ; les autres culbutent librement
+  if (v === moi) { voltiger(dt); if (!v.figure) retomber(dt); }
+  if (v === moi && !v.auSol && !v.figure && haut.y > 0.2) { // en l'air ; les autres culbutent librement
     const w = corps.angularVelocity, k = R.stabiliteAir * dt;
     w.x += -haut.z * k - w.x * k * 0.5; // axe = haut × verticale
     w.z += haut.x * k - w.z * k * 0.5;
     w.y -= v.volant * R.controleAir * dt;
   }
+}
+
+// Un seul bouton : au sol il saute, en l'air il lance une figure, un tour complet choisi par le pouce gauche.
+// Tenu, il enchaîne. Rien n'est gagné avant d'être retombé sur ses roues ; toucher le sol en pleine figure la rate.
+function voltiger(dt) {
+  const v = moi, { velocity: u, angularVelocity: w, position: p } = v.corps;
+  if (cmd.saut && !v.tenu) v.demande = 0.3; // un appui un peu trop tôt compte quand même
+  v.tenu = cmd.saut; v.demande -= dt;
+  if (v.demande > 0 && v.auSol > 2 && v.tempsSol > 0.3 && v.haut.y > 0.6) {
+    v.demande = 0; v.saute = true; v.tempsSol = 0;
+    const elan = Math.max(0, R.saut - Math.max(0, u.y) * 0.3);
+    u.y += elan; v.avantDV.y += elan;
+    if (son && R.sonChocs) bouffee(0.5, 300, 0.25);
+    for (let i = 0; i < 12; i++) jeter(p.vsub(v.haut.scale(0.4)), [u.x * 0.6 + hasard(5), hasard(1), u.z * 0.6 + hasard(5)], '#e6cb8f', 0.3, 0.4, 0.1, 2);
+  }
+  if (!v.figure && v.tempsAir > 0.1 && p.y - sol(p.x, p.z) > 1.5 && (v.demande > 0 || (v.figures.length && cmd.saut))) {
+    const x = cmd.volant, y = cmd.haut, penche = Math.abs(y) > Math.abs(x);
+    v.demande = 0;
+    v.figure = { reste: 2 * Math.PI, ...Math.max(Math.abs(x), Math.abs(y)) < 0.35 ? { nom: 'Toupie', axe: 'haut', sens: 1 }
+      : penche ? { nom: y > 0 ? 'Salto avant' : 'Salto arrière', axe: 'droite', sens: -Math.sign(y) } : { nom: 'Tonneau', axe: 'avant', sens: Math.sign(x) } };
+    if (son && R.sonChocs) bouffee(0.35, 900, 0.3);
+  }
+  const f = v.figure;
+  if (f) {
+    if (v.auSol || v.touche > 0 || p.y - sol(p.x, p.z) < 0.7) return manquer();
+    const vite = Math.min(2 * Math.PI / R.dureeFigure, f.reste / dt), a = v[f.axe];
+    w.set(a.x * f.sens * vite, a.y * f.sens * vite, a.z * f.sens * vite);
+    if ((f.reste -= vite * dt) < 1e-4) { v.figures.push(f.nom); v.figure = null; w.setZero(); note(520 * 1.25 ** v.figures.length, 0.12, 0.2, 'square'); }
+  } else if (v.figures.length && !v.auSol && v.haut.y < 0.4 && p.y - sol(p.x, p.z) < 1) manquer();
+}
+function manquer() {
+  moi.corps.angularVelocity.scale(0.5, moi.corps.angularVelocity);
+  moi.figure = null; moi.figures.length = 0;
+  annoncer('Raté'); note(160, 0.25, 0.2, 'square');
+}
+const prixDuVol = t => Math.round(t * t * 5) * 10, virgule = t => t.toFixed(1).replace('.', ',');
+function recevoir(vol, haut) { // sur ses roues : plus il y a de figures, plus le turbo est fort
+  const l = moi.figures.splice(0), n = Math.min(3, l.length), points = 40 * l.length * new Set(l).size;
+  moi.turbo = PALIERS[n].duree * R.boostFigure;
+  // sauter sur place ne recharge pas le chrono : il faut un tremplin ou une bosse
+  const nom = l.length > 1 ? `${l.length} figures` : l[0];
+  if (vol) partie.figure++;
+  gagner(vol ? 'vol' : 'figure', (haut ? l.length * R.gainFigure : 0) + vol * R.gainVol, points + prixDuVol(vol), vol ? `${nom}, vol ${virgule(vol)} s` : nom);
+  if (son && R.sonChocs) bouffee(0.5 + n * 0.15, 700, 0.3 + n * 0.15);
 }
 
 // Retombée en travers, ou coup reçu : les pneus glissent le temps que le capot se remette dans le sens de la marche.
@@ -375,14 +421,18 @@ function constater(v) { // après chaque pas : chocs et réceptions
   if (v === moi && (dv > 1.3 || heurt)) v.sortie = 0; // un vrai choc doit arrêter la voiture
   if (dv > 1.3 && monde.time - dernierHeurt > 0.15 && !heurt) { choc(dv * 1.6, loin); if (v !== moi) blesser(v, parMoi(v) ? dv : dv * 0.25); }
   if (contacts.length && v.tempsAir > 0.25 && !v.morte) choc(Math.abs(v.avantDV.dot(contacts[0].raycastResult.hitNormalWorld)) * 0.8, loin);
-  if (v === moi && contacts.length && v.tempsAir > 0.2) v.travers = R.glissade;
-  if (v === moi && contacts.length && v.tempsAir > 0.7 && v.haut.y > 0.5) {
-    const t = v.tempsAir;
-    partie.volMax = Math.max(partie.volMax, t);
-    gagner('vol', t * R.gainVol, Math.round(t * t * 5) * 10, `${t > 1.8 ? 'Vol énorme' : t > 1.2 ? 'Grand vol' : 'Vol'} ${t.toFixed(1).replace('.', ',')} s`);
+  const roule = v.touche > 0 && monde.time - v.touche > 0.15; // arrivée sur le toit ou le flanc : ni vol, ni figure
+  if (v === moi && contacts.length && v.tempsAir > 0.2) {
+    const t = v.tempsAir, net = t - (v.saute ? 2 * R.saut / R.gravite : 0), vol = net > 0.7 && v.haut.y > 0.5 && !roule ? t : 0; // le saut lui-même ne compte pas
+    v.travers = R.glissade;
+    partie.volMax = Math.max(partie.volMax, vol);
+    if (v.figures.length && !v.figure) roule || v.haut.y < 0.6 ? manquer() : recevoir(vol, net > 0.3);
+    else if (vol) gagner('vol', t * R.gainVol, prixDuVol(t), `${t > 1.8 ? 'Vol énorme' : t > 1.2 ? 'Grand vol' : 'Vol'} ${virgule(t)} s`);
   }
   v.auSol = contacts.length;
+  if (v.auSol) { v.touche = -1; if (v.tempsAir > 0.2) v.saute = false; }
   v.tempsAir = v.auSol ? 0 : v.tempsAir + PAS;
+  v.tempsSol = v.auSol ? v.tempsSol + PAS : 0;
   if (v !== moi && v.haut.y < 0.3 && !v.surToit) { v.surToit = true; if (parMoi(v) && !v.morte) gagner('toit'); }
   if (v.haut.y > 0.6) v.surToit = false;
   v.tempsDos = v.haut.y < 0.3 && u.length() < 2 ? v.tempsDos + PAS : 0;
@@ -931,7 +981,7 @@ function animerCourse() {
 const PRIMES = { zombie: ['gainZombie', 10], coup: ['gainCoup', 25], toit: ['gainToit', 50], explosion: ['gainExplosion', 200], porte: ['gainPorte', 50], tour: ['gainTour', 500], sablier: ['gainSablier', 100] };
 const partie = {};
 function commencer() {
-  Object.assign(partie, { chrono: R.depart, duree: 0, score: 0, combo: 0, meilleur: 0, dernier: -99, lancee: false, finie: 0, edition: false, garage: false, prochaine: 1, porte: 0, zombie: 0, coup: 0, toit: 0, explosion: 0, casse: 0, tour: 0, sablier: 0, derapage: 0, vol: 0, volMax: 0 });
+  Object.assign(partie, { chrono: R.depart, duree: 0, score: 0, combo: 0, meilleur: 0, dernier: -99, lancee: false, finie: 0, edition: false, garage: false, prochaine: 1, porte: 0, zombie: 0, coup: 0, toit: 0, explosion: 0, casse: 0, tour: 0, sablier: 0, derapage: 0, vol: 0, volMax: 0, figure: 0 });
   batir();
   debosseler(moi);
   // la grille de départ : trois de front, moi au milieu de la dernière ligne
@@ -942,27 +992,32 @@ function commencer() {
   $('fin').hidden = $('garage').hidden = true; document.body.classList.remove('au-garage');
 }
 let annonce = null;
+function annoncer(texte, taille = 1.2) {
+  if (partie.garage) return;
+  $('gain').textContent = texte;
+  annonce?.cancel();
+  annonce = $('gain').animate([{ opacity: 1, transform: `scale(${taille})` }, { opacity: 1, transform: 'scale(1)', offset: 0.3 }, { opacity: 0, transform: 'translateY(-8px)' }], 1100);
+}
 function gagner(type, secondes = R[PRIMES[type]?.[0]], points = PRIMES[type]?.[1], titre = '') {
   if (partie.finie || partie.edition || partie.garage) return;
   const p = partie;
   p.lancee = true; p[type]++;
   const suite = p.duree - p.dernier < R.tempsCombo;
-  if (type === 'derapage') p.combo = suite ? p.combo : 1; // profite de l'enchaînement sans le nourrir : tourner en rond ne paie pas
+  if (type === 'derapage' || type === 'figure') p.combo = suite ? p.combo : 1; // profite de l'enchaînement sans le nourrir : tourner en rond ne paie pas
   else { p.combo = suite ? p.combo + 1 : 1; p.dernier = p.duree; }
   p.meilleur = Math.max(p.meilleur, p.combo);
   p.score += points * p.combo;
   const s = secondes / (1 + p.duree / 100 * R.durcissement); // la partie se corse peu à peu
   p.chrono += s;
-  $('gain').textContent = (type === 'tour' ? `Tour ${p.tour} !  ` : titre && titre + '  ') + (R.depart && s > 0.04 ? `+${s.toFixed(1).replace('.', ',')} s` : `+${points * p.combo}`) + (p.combo > 1 ? `  ×${p.combo}` : '');
-  annonce?.cancel();
-  annonce = $('gain').animate([{ opacity: 1, transform: `scale(${1.2 + Math.min(p.combo, 20) * 0.04})` }, { opacity: 1, transform: 'scale(1)', offset: 0.3 }, { opacity: 0, transform: 'translateY(-8px)' }], 1100);
+  const texte = (type === 'tour' ? `Tour ${p.tour} !  ` : titre && titre + '  ') + (R.depart && s > 0.04 ? `+${s.toFixed(1).replace('.', ',')} s` : `+${points * p.combo}`) + (p.combo > 1 ? `  ×${p.combo}` : '');
+  annoncer(texte, 1.2 + Math.min(p.combo, 20) * 0.04);
   note(440 * 2 ** ([0, 2, 4, 7, 9][p.combo % 5] / 12 + Math.min(2, Math.floor(p.combo / 5))), 0.12, 0.12);
 }
 function compter(dt) {
   const p = partie;
-  if (p.garage) { Object.assign(cmd, { volant: 0, gaz: 0, frein: 0, main: 0 }); return; }
+  if (p.garage) { Object.assign(cmd, { volant: 0, gaz: 0, frein: 0, main: 0, saut: 0, haut: 0 }); return; }
   if (p.finie) { // moteur coupé ; le bilan arrive un peu après, pour ne pas le toucher par erreur
-    Object.assign(cmd, { volant: 0, gaz: 0, frein: 0, main: 0 });
+    Object.assign(cmd, { volant: 0, gaz: 0, frein: 0, main: 0, saut: 0, haut: 0 });
     if ((p.finie += dt) > 1.2 && $('fin').hidden) bilan();
     return;
   }
@@ -988,7 +1043,7 @@ function bilan() {
   $('bilan-score').textContent = p.score;
   $('bilan-record').textContent = bat ? `Ancien record : ${record}` : `Record : ${record}`;
   const n = (k, mot) => `${k} ${mot}${k > 1 ? 's' : ''}`, total = objets.filter(o => o.nom === 'sablier').length;
-  $('bilan-detail').textContent = `${n(p.zombie, 'zombie')}, ${n(p.explosion, 'voiture')}, ${n(p.tour, 'tour')}, ${p.sablier} sablier${p.sablier > 1 ? 's' : ''} sur ${total}, ${n(p.derapage, 'turbo')}, vol le plus long ${p.volMax.toFixed(1).replace('.', ',')} s, enchaînement ×${p.meilleur}, tenu ${min}:${sec}`;
+  $('bilan-detail').textContent = `${n(p.zombie, 'zombie')}, ${n(p.explosion, 'voiture')}, ${n(p.tour, 'tour')}, ${p.sablier} sablier${p.sablier > 1 ? 's' : ''} sur ${total}, ${n(p.derapage, 'turbo')}, ${n(p.figure, 'acrobatie')}, vol le plus long ${p.volMax.toFixed(1).replace('.', ',')} s, enchaînement ×${p.meilleur}, tenu ${min}:${sec}`;
   $('fin').hidden = false;
 }
 $('rejouer').onclick = e => { commencer(); lireCommandes(); e.currentTarget.blur(); };
@@ -1134,6 +1189,8 @@ function cadrer(dt) {
   }
   // on regarde surtout là où la voiture va : le dérapage se voit de profil
   voulu.set(avant.x, 0, avant.z);
+  if (moi.figure) voulu.set(v.x, 0, v.z); // la caméra ne tourne pas avec la figure
+  else
   if (moi.allure > 3) voulu.normalize().multiplyScalar(0.45).add(cible3.set(v.x, 0, v.z).normalize());
   if (voulu.lengthSq() > 0.01) regard.lerp(voulu.normalize(), vers(R.suivi, dt));
   if (regard.lengthSq() < 0.01) regard.copy(voulu);
@@ -1166,24 +1223,26 @@ addEventListener('resize', dimensionner); dimensionner();
 
 // ---------- Commandes : pouce gauche = volant, pouce droit = pédales ----------
 const touches = new Set(), doigts = new Map();
-let doigtVolant = null, x0 = 0, volantDoigt = 0;
+let doigtVolant = null, x0 = 0, y0 = 0, volantDoigt = 0, hautDoigt = 0;
 function lireCommandes() {
   const pads = new Set(doigts.values());
-  for (const id of ['gaz', 'frein', 'derapage']) $(id).classList.toggle('actif', pads.has(id));
+  for (const id of ['gaz', 'frein', 'derapage', 'saut']) $(id).classList.toggle('actif', pads.has(id));
   const t = (...noms) => noms.some(n => touches.has(n)) ? 1 : 0;
   cmd.volant = borne(volantDoigt + t('ArrowRight', 'KeyD') - t('ArrowLeft', 'KeyA'), -1, 1);
-  cmd.gaz = +(pads.has('gaz') || pads.has('derapage') || t('ArrowUp', 'KeyW'));
+  cmd.gaz = +(pads.has('gaz') || pads.has('derapage') || pads.has('saut') || t('ArrowUp', 'KeyW'));
   cmd.frein = +(pads.has('frein') || t('ArrowDown', 'KeyS'));
   cmd.main = +(pads.has('derapage') || t('Space'));
-  $('pouce').style.transform = `translateX(${volantDoigt * 50}px)`;
+  cmd.saut = +(pads.has('saut') || t('KeyE'));
+  cmd.haut = borne(hautDoigt + t('ArrowUp', 'KeyW') - t('ArrowDown', 'KeyS'), -1, 1); // vers le haut de l'écran : piquer du nez
+  $('pouce').style.transform = `translate(${volantDoigt * 50}px,${hautDoigt * -14}px)`;
 }
 $('direction').addEventListener('pointerdown', e => {
   if (doigtVolant !== null) return;
-  doigtVolant = e.pointerId; x0 = e.clientX; e.currentTarget.setPointerCapture(e.pointerId);
+  doigtVolant = e.pointerId; x0 = e.clientX; y0 = e.clientY; e.currentTarget.setPointerCapture(e.pointerId);
 });
 $('direction').addEventListener('pointermove', e => {
   if (e.pointerId !== doigtVolant) return;
-  volantDoigt = borne((e.clientX - x0) / R.courseDoigt, -1, 1); lireCommandes();
+  volantDoigt = borne((e.clientX - x0) / R.courseDoigt, -1, 1); hautDoigt = borne((y0 - e.clientY) / R.courseDoigt, -1, 1); lireCommandes();
 });
 function pedale(e) { // le pouce peut glisser d'une pédale à l'autre
   if (e.type !== 'pointerdown' && !doigts.has(e.pointerId)) return;
@@ -1193,7 +1252,7 @@ function pedale(e) { // le pouce peut glisser d'une pédale à l'autre
 $('droite').addEventListener('pointerdown', e => { e.currentTarget.setPointerCapture(e.pointerId); pedale(e); });
 $('droite').addEventListener('pointermove', pedale);
 for (const type of ['pointerup', 'pointercancel']) addEventListener(type, e => {
-  if (e.pointerId === doigtVolant) { doigtVolant = null; volantDoigt = 0; }
+  if (e.pointerId === doigtVolant) { doigtVolant = null; volantDoigt = hautDoigt = 0; }
   doigts.delete(e.pointerId); lireCommandes();
 });
 addEventListener('keydown', e => {
@@ -1203,7 +1262,7 @@ addEventListener('keydown', e => {
   touches.add(e.code); lireCommandes();
 });
 addEventListener('keyup', e => { touches.delete(e.code); lireCommandes(); });
-addEventListener('blur', () => { touches.clear(); doigts.clear(); doigtVolant = null; volantDoigt = 0; lireCommandes(); });
+addEventListener('blur', () => { touches.clear(); doigts.clear(); doigtVolant = null; volantDoigt = hautDoigt = 0; lireCommandes(); });
 addEventListener('contextmenu', e => e.preventDefault());
 $('remettre').onclick = e => { remettre(); debosseler(moi); e.currentTarget.blur(); };
 
@@ -1310,6 +1369,7 @@ function avancer(reel) {
   soleil.target.position.copy(auto.position);
   soleil.position.copy(auto.position).add(cible3.set(-14, 40, 12));
   compter(dt); animerObjets(dt); animerZombies(dt); animerMorceaux(dt); animerEclats(dt); cadrer(reel); sonContinu();
+  ecrire('saut', moi.tempsAir > 0.1 ? 'Figure' : 'Saut');
   ecrire('vitesse', Math.round(corps.velocity.length() * 3.6));
   animerCourse(); editer();
 }

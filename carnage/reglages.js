@@ -1,5 +1,11 @@
 // Toutes les valeurs à régler : nom: [valeur, minimum, maximum, pas, 'libellé du curseur']
 export const REGLAGES = {
+  Acrobaties: {
+    saut: [7.5, 0, 15, 0.5, 'Force du saut'],
+    dureeFigure: [0.6, 0.3, 1.5, 0.05, 'Durée d’une figure (s)'],
+    boostFigure: [1, 0, 3, 0.1, 'Turbo à la réception (×)'],
+    gainFigure: [1, 0, 6, 0.1, 'Temps gagné par figure (tremplins et bosses)'],
+  },
   'Dérapage et vols': {
     turbo: [10, 0, 60, 1, 'Force du turbo'],
     dureeTurbo: [1, 0, 3, 0.1, 'Durée du turbo (×)'],
@@ -58,8 +64,8 @@ export const REGLAGES = {
     freinage: [24, 5, 60, 1, 'Freinage'],
   },
   Terrain: {
-    terre: [12, 0, 60, 1, 'Vitesse perdue sur la terre (%)'],
-    sable: [27, 0, 60, 1, 'Vitesse perdue dans le sable (%)'],
+    terre: [18, 0, 60, 1, 'Vitesse perdue sur la terre (%)'],
+    sable: [36, 0, 60, 1, 'Vitesse perdue dans le sable (%)'],
   },
   Direction: {
     braquage: [32, 10, 50, 1, 'Braquage à l’arrêt (degrés)'],
