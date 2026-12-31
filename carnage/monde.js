@@ -69,17 +69,18 @@ export const RIVAUX = [
 
 // Une seule sorte d'objet. Un bloc : longueur, hauteur, épaisseur, x, y, z, couleur, angle.
 // masse 0 = fixe ; casse = vitesse du choc qui le brise (m/s) ; prime = [secondes, points]
-const arc = () => { // des blocs de plus en plus penchés, pour monter sans buter
+const arc = (n, clair, sombre) => { // des blocs de plus en plus penchés, pour monter sans buter
   const blocs = [];
-  for (let k = 0, x = 0, y = 0; k < 7; k++) {
+  for (let k = 0, x = 0, y = 0; k < n; k++) {
     const a = (k + 0.5) * 0.043, c = Math.cos(a), s = Math.sin(a);
-    blocs.push([2, 6, 10, x + c + s * 3, y + s - c * 3, 0, k % 2 ? '#d6d1ca' : '#bdb8b1', a]);
+    blocs.push([2, 6, 10, x + c + s * 3, y + s - c * 3, 0, k % 2 ? clair : sombre, a]);
     x += c * 2; y += s * 2;
   }
   return blocs;
 };
 export const TYPES = {
-  tremplin: { libelle: 'Tremplin', masse: 0, blocs: arc(), rampe: true },
+  tremplin: { libelle: 'Tremplin', masse: 0, blocs: arc(7, '#d6d1ca', '#bdb8b1'), rampe: 13.8 }, // rampe : sa longueur au sol
+  envol: { libelle: 'Grande rampe', masse: 0, blocs: arc(9, '#f2e6d0', '#ff5a2b'), rampe: 17.5 },
   hangar: { libelle: 'Hangar', masse: 0, blocs: [[24, 7, 18, 0, 0, 0, '#a39a90']] },
   immeuble: { libelle: 'Immeuble', masse: 0, blocs: [[14, 20, 14, 0, 7, 0, '#8d8a94']], deco: [[14.2, 1.2, 12, 0, 5, 0, '#4c4a55'], [14.2, 1.2, 12, 0, 9, 0, '#4c4a55'], [14.2, 1.2, 12, 0, 13, 0, '#4c4a55']] },
   bus: { libelle: 'Bus', masse: 2500, blocs: [[10, 2.9, 2.6, 0, 1.55, 0, '#c98f2b']], deco: [[8.6, 0.8, 2.64, 0, 2.1, 0, '#2b2827']] },
@@ -109,6 +110,30 @@ export const POUVOIRS = {
   temps: { nom: 'Rallonge' }, // du chrono
 };
 
+// Les passerelles : une grande rampe au bord de la route, un saut, puis une route en l'air qui coupe le virage et retombe plus loin.
+// de et a : points de route (un tous les 2,5 m) ; cote : -1 à gauche, 1 à droite ; trou : où sauter, entre 0 et 1 (0 = pas de trou), elan : hauteur du petit tremplin juste avant ;
+// bonus : [type, position entre 0 et 1, décalage vers la droite, hauteur au-dessus du tablier].
+export const PASSERELLES = [
+  { de: 34, a: 108, cote: 1, trou: 0, bonus: [['caisse', 0.4, -3], ['caisse', 0.4, -1.4], ['baril', 0.42, 3], ['horde', 0.62, 0], ['caisson', 0.8, 3.5]] },
+  { de: 160, a: 252, cote: -1, trou: 0.55, bonus: [['horde', 0.36, 0], ['sablier', 0.575, 0, 1.2], ['baril', 0.75, 3], ['baril', 0.77, -3]] },
+  { de: 382, a: 468, cote: -1, trou: 0.6, elan: 1.2, bonus: [['caisse', 0.35, 2], ['caisse', 0.35, 3.6], ['baril', 0.38, -3], ['sablier', 0.625, 0, 1.2], ['horde', 0.8, 0]] },
+  { de: 606, a: 696, cote: -1, trou: 0.5, bonus: [['horde', 0.35, 0], ['sablier', 0.525, 0, 1.2], ['caisse', 0.7, -3], ['caisse', 0.7, 3], ['baril', 0.72, 0]] },
+  { de: 766, a: 842, cote: 1, trou: 0, bonus: [['baril', 0.35, 0], ['caisson', 0.55, -3.5], ['horde', 0.7, 0]] },
+];
+
+// Les zombies. errant : passif, en horde. enrage : isolé, il court vers toi et s'accroche. colosse : rare, lent, il arrête une voiture.
+// blocs : longueur, hauteur, épaisseur, x, y, z, couleur ; teinte multiplie les couleurs.
+export const ZOMBIES = {
+  errant: { teinte: [1, 1, 1], blocs: [
+    [0.3, 0.8, 0.26, 0, 0.4, -0.17, '#3b3a4a'], [0.3, 0.8, 0.26, 0, 0.4, 0.17, '#3b3a4a'], [0.38, 0.75, 0.7, 0, 1.15, 0, '#8a5a78'],
+    [0.42, 0.42, 0.42, 0.05, 1.75, 0, '#8fd14a'], [0.75, 0.17, 0.17, 0.45, 1.4, -0.28, '#8fd14a'], [0.75, 0.17, 0.17, 0.45, 1.3, 0.28, '#8fd14a']] },
+  enrage: { teinte: [2.6, 0.32, 0.3] },
+  colosse: { epaule: [0.1, 2.8], blocs: [
+    [0.8, 1.2, 0.75, 0, 0.6, -0.55, '#3b3a4a'], [0.8, 1.2, 0.75, 0, 0.6, 0.55, '#3b3a4a'], [1.4, 1.7, 2.2, 0, 2, 0, '#5d3f58'], [0.5, 1, 1.6, 0.75, 1.7, 0, '#7db942'],
+    [1.2, 0.6, 2.8, 0, 2.9, 0, '#7db942'], [0.75, 0.7, 0.75, 0.45, 3.35, 0, '#8fd14a'], [0.06, 0.15, 0.16, 0.84, 3.42, -0.18, '#ffb02e'], [0.06, 0.15, 0.16, 0.84, 3.42, 0.18, '#ffb02e']],
+  bras: [[0.55, 1.9, 0.55, 0, -0.85, -1.65, '#7db942'], [0.55, 1.9, 0.55, 0, -0.85, 1.65, '#7db942'], [0.9, 0.8, 0.9, 0, -2, -1.65, '#8a4a26'], [0.9, 0.8, 0.9, 0, -2, 1.65, '#8a4a26']] },
+};
+
 // Posés à la main : [type, x, z, cap, hauteur au-dessus du sol]
 export const OBJETS = [
   // sur la route, à droite : on peut les éviter par la gauche
@@ -119,7 +144,7 @@ export const OBJETS = [
   ['bus', -147, -128, 0.6], ['baril', -128, -120, 0], ['baril', -126, -133, 0], ['caisse', -110, -122, 0], ['caisse', -110, -127, 0.4], ['caisse', -110, -131, 0],
   ['horde', -120, -125, 0], ['sablier', -101, -125.5, 0],
   // le hangar : assez d'élan sur le tremplin et on atterrit sur le toit
-  ['tremplin', 10, -20, 1.57], ['hangar', 10, -54, 1.57], ['sablier', 10, -54, 0, 3.4], ['horde', 32, -40, 0],
+  ['envol', 10, -17, 1.57], ['hangar', 10, -54, 1.57], ['sablier', 10, -54, 0, 3.4], ['horde', 32, -40, 0],
   // le saut du sud-est, sablier en plein vol
   ['tremplin', 170, 150, 0], ['sablier', 201, 150, 0, 3], ['horde', 215, 135, 0],
   // la cour piégée, à l'extérieur

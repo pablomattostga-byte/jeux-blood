@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Carnage</title>
-<meta name="claude:search" content="Prototype de jeu de course et de destruction en 3D pour téléphone. On suit une route en boucle de porte en porte, on percute une meute de onze voitures, on fauche des zombies, on cherche des sabliers et des caissons de pouvoir cachés à l’écart, et tout recharge le chrono. Un éditeur intégré permet de poser tremplins, bâtiments et hordes.">
+<meta name="claude:search" content="Prototype de jeu de course et de destruction en 3D pour téléphone. On suit une route en boucle de porte en porte, on percute une meute de onze voitures, on fauche des zombies, on évite les enragés et les colosses, on coupe les virages par des passerelles en hauteur, on cherche des sabliers et des caissons de pouvoir cachés à l’écart, et tout recharge le chrono. Un éditeur intégré permet de poser tremplins, bâtiments et hordes.">
 <meta name="viewport" content="viewport-fit=cover,width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <style>
 *{box-sizing:border-box}
@@ -49,6 +49,8 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
 #info svg{width:26px;height:26px}
 #info i{width:48px;height:4px;border-radius:2px;background:#1c1a19b8;overflow:hidden}
 #jauge{display:block;height:100%;background:#4a9cf0}
+#etat{position:absolute;top:37px;right:8px;width:64px;height:5px;border-radius:3px;background:#1c1a19b8;overflow:hidden;pointer-events:none}
+#vie{display:block;height:100%}
 #pouvoirs{position:absolute;left:8px;top:122px;white-space:pre;font-size:15px;font-weight:800;color:#d9c8ff;pointer-events:none;text-shadow:0 1px 4px #000}
 #temps{margin-inline:auto;padding-top:6px;display:flex;align-items:baseline;gap:8px}
 #chrono{font-size:26px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums}
@@ -70,7 +72,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
 #notes i{height:10px;border-radius:5px;background:#ffffff24;overflow:hidden}
 #notes b{display:block;height:100%;background:#ff7a4d;transition:width .2s}
 #partir{min-height:60px;font-size:22px;background:#ff5a2b;color:#1c0d06}
-.au-garage :is(#haut,#info,#pouvoirs,#droite,#direction,#gain){display:none}
+.au-garage :is(#haut,#info,#etat,#pouvoirs,#droite,#direction,#gain){display:none}
 @media (max-height:480px){ /* téléphone couché, parfois à peine 260 px de haut */
 #saut{right:100px;bottom:112px}
 #panneau{max-height:calc(100% - 56px)}
@@ -105,6 +107,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
 </div>
 <div id="gain"></div>
 <div id="pouvoirs"></div>
+<div id="etat" hidden><i id="vie"></i></div>
 <div id="editeur" hidden>
   <button id="avant" aria-label="Objet précédent">◀</button><b id="objet"></b><button id="apres" aria-label="Objet suivant">▶</button>
   <button id="tourner">Tourner</button><button id="poser">Poser</button><button id="effacer">Effacer</button>

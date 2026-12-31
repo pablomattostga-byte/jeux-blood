@@ -25,6 +25,7 @@ export const REGLAGES = {
   Chrono: {
     depart: [45, 0, 180, 5, 'Temps de départ (s, 0 = sans fin)'],
     gainPorte: [6, 0, 30, 0.5, 'Temps gagné par porte'],
+    gainPasserelle: [5, 0, 30, 0.5, 'Temps gagné par passerelle'],
     gainTour: [12, 0, 60, 1, 'Temps gagné par tour'],
     gainSablier: [15, 0, 60, 1, 'Temps gagné par sablier'],
     gainCasse: [1, 0, 5, 0.1, 'Temps gagné en cassant (×)'],
@@ -44,6 +45,19 @@ export const REGLAGES = {
     masseZombie: [40, 0, 300, 5, 'Leur poids (kg, toi : 1000)'],
     ejection: [1.2, 0, 2.5, 0.1, 'Projection des morceaux'],
     dureeMorceaux: [15, 2, 40, 1, 'Durée des morceaux au sol (s)'],
+  },
+  'Zombies dangereux': {
+    enrages: [6, 0, 30, 1, 'Enragés, qui s’accrochent (nombre)'],
+    vitesseEnrage: [7, 0, 20, 0.5, 'Vitesse des enragés (m/s)'],
+    lachePas: [55, 0, 150, 5, 'Au-delà, ils ne s’accrochent plus (km/h)'],
+    morsure: [4, 0, 30, 1, 'Dégâts d’un enragé (% par seconde)'],
+    poidsMort: [12, 0, 25, 1, 'Vitesse perdue par enragé accroché (%)'],
+    colosses: [2, 0, 4, 1, 'Colosses (nombre)'],
+    vieColosse: [50, 5, 200, 5, 'Solidité des colosses'],
+    armeColosse: [1.8, 0.4, 5, 0.1, 'Temps avant que son coup tombe (s)'],
+    coupColosse: [100, 0, 100, 5, 'Dégâts de son coup (%)'],
+    reparation: [35, 0, 100, 5, 'Réparation à chaque porte (%)'],
+    prixEpave: [8, 0, 30, 1, 'Temps perdu si tu exploses (s)'],
   },
   Percuter: {
     projection: [0.4, 0, 1.5, 0.05, 'Projection'],
@@ -69,8 +83,8 @@ export const REGLAGES = {
     freinage: [24, 5, 60, 1, 'Freinage'],
   },
   Terrain: {
-    terre: [18, 0, 60, 1, 'Vitesse perdue sur la terre (%)'],
-    sable: [36, 0, 60, 1, 'Vitesse perdue dans le sable (%)'],
+    terre: [30, 0, 70, 1, 'Vitesse perdue sur la terre (%)'],
+    sable: [55, 0, 70, 1, 'Vitesse perdue dans le sable (%)'],
   },
   Direction: {
     braquage: [32, 10, 50, 1, 'Braquage à l’arrêt (degrés)'],
