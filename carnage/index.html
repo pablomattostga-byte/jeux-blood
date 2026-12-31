@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Carnage</title>
-<meta name="claude:search" content="Prototype de jeu de conduite 3D pour téléphone : une voiture rouge pourchasse une voiture bleue et fauche des hordes de zombies pour recharger le chrono. On dirige au pouce gauche, on accélère au pouce droit, et des curseurs règlent la conduite en direct. Formes simples et grises.">
+<meta name="claude:search" content="Prototype de jeu de course et de destruction en 3D pour téléphone. On suit une route en boucle de porte en porte, on percute trois voitures, on fauche des zombies, on cherche des sabliers à l’écart, et tout recharge le chrono. Un éditeur intégré permet de poser tremplins, bâtiments et hordes.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <style>
 *{box-sizing:border-box}
@@ -25,6 +25,13 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
 #gaz{right:14px;bottom:28px;width:104px;height:104px;border-radius:50%}
 #derapage{right:14px;bottom:142px;width:104px;height:60px}
 #frein{right:126px;bottom:28px;width:64px;height:80px}
+#editeur{position:absolute;top:64px;left:10px;right:10px;max-width:420px;display:grid;grid-template-columns:repeat(6,1fr);gap:6px;text-align:center}
+#editeur button{padding:0 6px;grid-column:span 2}
+#editeur #avant,#editeur #apres{grid-column:span 1}
+#editeur #copier-monde,#editeur #fini{grid-column:span 3}
+#objet{grid-column:span 4;align-self:center;text-shadow:0 1px 4px #0009}
+#editeur #poser{background:#ff5a2b;color:#1c0d06}
+#panneau button{margin:0 4px 6px 0}
 #panneau{position:absolute;top:64px;left:10px;right:10px;max-width:480px;max-height:42%;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:12px;border-radius:12px;background:#1c1a19e0;font-weight:500}
 #panneau h2{margin:14px 0 2px;font-size:16px}
 #panneau label{display:grid;grid-template-columns:1fr auto;font-size:14px;padding-top:6px}
@@ -62,13 +69,19 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
   <span id="vitesse">0</span>
 </div>
 <div id="info">
-  <div id="cible"><svg width="34" height="34" viewBox="-17 -17 34 34" aria-hidden="true"><path d="M0-15 11 12 0 6-11 12Z" fill="#4a9cf0" stroke="#1c1a19" stroke-width="2"/></svg><i><b id="jauge"></b></i><span></span></div>
-  <div id="zombies"><svg width="34" height="34" viewBox="-17 -17 34 34" aria-hidden="true"><path d="M0-15 11 12 0 6-11 12Z" fill="#8fd14a" stroke="#1c1a19" stroke-width="2"/></svg><span></span></div>
+  <div id="rival"><svg width="34" height="34" viewBox="-17 -17 34 34" aria-hidden="true"><path d="M0-15 11 12 0 6-11 12Z" fill="#4a9cf0" stroke="#1c1a19" stroke-width="2"/></svg><i><b id="jauge"></b></i><span></span></div>
+  <div id="porte"><svg width="34" height="34" viewBox="-17 -17 34 34" aria-hidden="true"><path d="M0-15 11 12 0 6-11 12Z" fill="#ff5a2b" stroke="#1c1a19" stroke-width="2"/></svg><span></span></div>
 </div>
 <div id="gain"></div>
+<div id="editeur" hidden>
+  <button id="avant" aria-label="Objet précédent">◀</button><b id="objet"></b><button id="apres" aria-label="Objet suivant">▶</button>
+  <button id="tourner">Tourner</button><button id="poser">Poser</button><button id="effacer">Effacer</button>
+  <button id="copier-monde">Copier le monde</button><button id="fini">Jouer</button>
+</div>
 <div id="panneau" hidden>
   <button id="copier">Copier les valeurs</button>
   <button id="defaut">Valeurs d’origine</button>
+  <button id="editer">Construire le monde</button>
   <textarea id="texte" readonly hidden></textarea>
   <div id="curseurs"></div>
 </div>

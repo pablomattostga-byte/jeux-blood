@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import * as C from 'cannon-es';
 import { REGLAGES } from './reglages.js';
+import { GRAINE, ROUTE, PORTES, RIVAUX, TYPES, OBJETS } from './monde.js';
 
 const $ = id => document.getElementById(id);
 const borne = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -17,21 +18,57 @@ try { // les essais du joueur survivent, sauf ceux dont la valeur d'origine a ch
 } catch {}
 
 // ---------- Monde ----------
-const PAS = 1 / 120, CASE = 4, N = 120, DEMI = CASE * N / 2;
+const PAS = 1 / 120, CASE = 5, N = 160, DEMI = CASE * N / 2, BORD = DEMI - 55;
 const monde = new C.World();
+monde.allowSleep = true; // les objets dorment tant qu'on n'y touche pas
 monde.defaultContactMaterial.friction = 0.2;
 monde.frictionGravity = new C.Vec3();
 monde.defaultContactMaterial.restitution = 0.15;
 
-function hauteur(x, z) {
-  const colline = 17 * Math.exp(-((x - 120) ** 2 + (z + 75) ** 2) / 1100);
-  const bord = Math.max(0, Math.abs(x) - 185) ** 2 + Math.max(0, Math.abs(z) - 185) ** 2;
-  return colline + bord / 60; // les bords remontent et ramènent la voiture
+function hasardFixe(graine) { // suite toujours identique pour une même graine
+  return () => { graine = graine + 0x6D2B79F5 | 0; let t = Math.imul(graine ^ graine >>> 15, 1 | graine); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 }
-
-function sol(x, z) { // le relief, tremplin compris
-  const d = x - 65;
-  return Math.max(hauteur(x, z), d > 0 && d < 13.8 && Math.abs(z) < 5 ? 0.0108 * d * d : -Infinity);
+const route = (() => { // un point tous les 2,5 m
+  const c = new THREE.CatmullRomCurve3(ROUTE.map(([x, z]) => new THREE.Vector3(x, 0, z)), true, 'centripetal');
+  c.arcLengthDivisions = 1000;
+  return c.getSpacedPoints(Math.round(c.getLength() / 2.5)).slice(0, -1);
+})();
+const surRoute = i => route[((i % route.length) + route.length) % route.length];
+const capRoute = i => { const a = surRoute(i - 1), b = surRoute(i + 1); return Math.atan2(-(b.z - a.z), b.x - a.x); };
+function pointRoute(x, z) { // point de route le plus proche : [indice, distance]
+  let m = Infinity, k = 0;
+  for (let i = 0; i < route.length; i++) { const d = (route[i].x - x) ** 2 + (route[i].z - z) ** 2; if (d < m) { m = d; k = i; } }
+  return [k, Math.sqrt(m)];
+}
+const niveaux = (() => { // la route suit un sol doux ; les bosses n'apparaissent qu'à l'écart
+  const h = [], a = hasardFixe(GRAINE), [p, q, r, s, t, u] = Array.from({ length: 6 }, () => a() * 7);
+  for (let i = 0; i <= N; i++) {
+    h.push([]);
+    for (let j = 0; j <= N; j++) {
+      const x = i * CASE - DEMI, z = DEMI - j * CASE, d = pointRoute(x, z)[1];
+      const doux = 5 * (1 + Math.sin(x / 120 + p) * Math.cos(z / 140 + q));
+      const bosses = Math.max(0, 11 * Math.sin(x / 42 + r) * Math.sin(z / 47 + s) + 4 * Math.sin(x / 24 + z / 31 + t) + 2 * Math.sin(z / 17 + u));
+      const bord = Math.max(0, Math.abs(x) - BORD) ** 2 + Math.max(0, Math.abs(z) - BORD) ** 2; // les bords ramènent la voiture
+      const k = borne((d - 10) / 40, 0, 1);
+      h[i].push(doux + bosses * k * k * (3 - 2 * k) + bord / 60);
+    }
+  }
+  return h;
+})();
+function hauteur(x, z) { // lue sur les mêmes triangles que la physique et l'image
+  const a = borne((x + DEMI) / CASE, 0, N - 0.001), b = borne((DEMI - z) / CASE, 0, N - 0.001), i = a | 0, j = b | 0, f = a - i, g = b - j, h = niveaux;
+  return f + g < 1 ? h[i][j] + (h[i + 1][j] - h[i][j]) * f + (h[i][j + 1] - h[i][j]) * g
+    : h[i + 1][j + 1] + (h[i][j + 1] - h[i + 1][j + 1]) * (1 - f) + (h[i + 1][j] - h[i + 1][j + 1]) * (1 - g);
+}
+function sol(x, z) { // le relief, tremplins compris
+  let y = hauteur(x, z);
+  for (const o of rampes) {
+    const dx = x - o.x, dz = z - o.z;
+    if (dx * dx + dz * dz > 260) continue;
+    const c = Math.cos(o.cap), s = Math.sin(o.cap), d = dx * c - dz * s;
+    if (d > 0 && d < 13.8 && Math.abs(dx * s + dz * c) < 5) y = Math.max(y, o.y + d * o.pente + 0.0108 * d * d);
+  }
+  return y;
 }
 
 const scene = new THREE.Scene();
@@ -41,37 +78,40 @@ scene.add(new THREE.HemisphereLight('#fff3e0', '#6b6460', 1.7));
 const soleil = new THREE.DirectionalLight('#fff', 2.2);
 soleil.castShadow = true;
 soleil.shadow.mapSize.set(1024, 1024);
-Object.assign(soleil.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18, far: 90 });
+Object.assign(soleil.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, far: 110 });
 scene.add(soleil, soleil.target);
 
-{ // le sol : mêmes triangles pour l'image et pour la physique
-  const h = [], points = [], uv = [], faces = [];
-  for (let i = 0; i <= N; i++) {
-    h.push([]);
-    for (let j = 0; j <= N; j++) {
-      const x = i * CASE - DEMI, z = DEMI - j * CASE, y = hauteur(x, z), a = i * (N + 1) + j;
-      h[i].push(y); points.push(x, y, z); uv.push(x / 16, z / 16);
-      if (i < N && j < N) faces.push(a, a + N + 1, a + 1, a + N + 2, a + 1, a + N + 1);
-    }
+{ // le sol
+  const points = [], uv = [], faces = [];
+  for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) {
+    const a = i * (N + 1) + j;
+    points.push(i * CASE - DEMI, niveaux[i][j], DEMI - j * CASE); uv.push(i / N, j / N);
+    if (i < N && j < N) faces.push(a, a + N + 1, a + 1, a + N + 2, a + 1, a + N + 1);
   }
-  const corps = new C.Body({ mass: 0, shape: new C.Heightfield(h, { elementSize: CASE }) });
+  const corps = new C.Body({ mass: 0, shape: new C.Heightfield(niveaux, { elementSize: CASE }) });
   corps.position.set(-DEMI, 0, DEMI);
   corps.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
   monde.addBody(corps);
 
-  const toile = Object.assign(document.createElement('canvas'), { width: 256, height: 256 });
-  const d = toile.getContext('2d');
-  d.fillStyle = '#8b8783'; d.fillRect(0, 0, 256, 256);
-  d.fillStyle = '#7b7773'; d.fillRect(0, 0, 128, 128); d.fillRect(128, 128, 128, 128);
-  d.strokeStyle = '#a5a09b'; d.lineWidth = 4; d.strokeRect(0, 0, 256, 256);
+  // une seule grande image, vue du ciel : damier et route
+  const T = 2048, e = T / (2 * DEMI), toile = Object.assign(document.createElement('canvas'), { width: T, height: T }), d = toile.getContext('2d');
+  d.scale(e, e); d.translate(DEMI, DEMI);
+  d.fillStyle = '#948b7e'; d.fillRect(-DEMI, -DEMI, 2 * DEMI, 2 * DEMI);
+  d.fillStyle = '#857d71';
+  for (let x = -DEMI; x < DEMI; x += 8) for (let z = -DEMI; z < DEMI; z += 8) if ((x + z) / 8 & 1) d.fillRect(x, z, 8, 8);
+  const trait = (couleur, l, pointille = []) => {
+    d.beginPath(); route.forEach(p => d.lineTo(p.x, p.z)); d.closePath();
+    d.strokeStyle = couleur; d.lineWidth = l; d.setLineDash(pointille); d.lineJoin = 'round'; d.stroke();
+  };
+  trait('#d8d2c6', 17); trait('#56535a', 15.6); trait('#4d4a51', 15.6, [6, 6]); trait('#e8dfc8', 0.7, [4, 6]);
   const map = new THREE.CanvasTexture(toile);
-  map.wrapS = map.wrapT = THREE.RepeatWrapping; map.anisotropy = 8; map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8; map.colorSpace = THREE.SRGBColorSpace;
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.setIndex(faces); geo.computeVertexNormals();
-  const sol = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map }));
-  sol.receiveShadow = true; scene.add(sol);
+  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map }));
+  mesh.receiveShadow = true; scene.add(mesh);
 }
 
 function cube(parent, [l, h, p], couleur, x = 0, y = 0, z = 0, decoupe = []) {
@@ -80,27 +120,29 @@ function cube(parent, [l, h, p], couleur, x = 0, y = 0, z = 0, decoupe = []) {
   return m;
 }
 
-{ // le tremplin : des blocs enterrés, de plus en plus penchés, pour que la voiture monte sans buter
-  const L = 2, H = 6, P = 10;
-  for (let k = 0, x = 65, y = 0; k < 7; k++) {
-    const a = (k + 0.5) * 0.043, c = Math.cos(a), s = Math.sin(a);
-    const corps = new C.Body({ mass: 0, shape: new C.Box(new C.Vec3(L / 2, H / 2, P / 2)) });
-    corps.position.set(x + c * L / 2 + s * H / 2, y + s * L / 2 - c * H / 2, 0);
-    corps.quaternion.setFromEuler(0, 0, a);
-    corps.aabbNeedsUpdate = true; // sinon les roues ne voient pas le bloc
-    monde.addBody(corps);
-    const m = cube(scene, [L, H, P], k % 2 ? '#d6d1ca' : '#bdb8b1');
-    m.position.copy(corps.position); m.quaternion.copy(corps.quaternion);
-    x += c * L; y += s * L;
+function modele(blocs) { // des cubes colorés fondus en une seule forme
+  const pos = [], nor = [], col = [];
+  for (const [l, h, p, x, y, z, c, a = 0] of blocs) {
+    const g = new THREE.BoxGeometry(l, h, p).rotateZ(a).translate(x, y, z).toNonIndexed(), k = new THREE.Color(c);
+    pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array);
+    for (let i = 0; i < 36; i++) col.push(k.r, k.g, k.b);
   }
+  const geo = new THREE.BufferGeometry();
+  for (const [nom, t] of [['position', pos], ['normal', nor], ['color', col]]) geo.setAttribute(nom, new THREE.Float32BufferAttribute(t, 3));
+  return geo;
+}
+function troupeau(blocs, max) { // beaucoup d'exemplaires d'un modèle, dessinés d'un coup
+  const m = new THREE.InstancedMesh(modele(blocs), new THREE.MeshLambertMaterial({ vertexColors: true }), max);
+  m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.count = 0; scene.add(m);
+  return m;
 }
 
 // ---------- Voitures : l'avant est +x, la droite +z ----------
 const RAYON = 0.42, REPOS = 0.47;
 const AVANT = new C.Vec3(1, 0, 0), HAUT = new C.Vec3(0, 1, 0), DROITE = new C.Vec3(0, 0, 1);
 
-function creerVoiture(couleur) {
-  const corps = new C.Body({ mass: 1000, angularDamping: 0.25, linearDamping: 0.01 });
+function creerVoiture(couleur, type) {
+  const corps = new C.Body({ allowSleep: false, mass: 1000, angularDamping: 0.25, linearDamping: 0.01 });
   corps.addShape(new C.Box(new C.Vec3(2, 0.32, 0.9)), new C.Vec3(0, 0.12, 0));
   corps.addShape(new C.Box(new C.Vec3(0.95, 0.28, 0.72)), new C.Vec3(-0.25, 0.7, 0));
   const vehicule = new C.RaycastVehicle({ chassisBody: corps });
@@ -130,17 +172,18 @@ function creerVoiture(couleur) {
   const v = {
     corps, vehicule, auto, toles, roues, avant: new C.Vec3(), haut: new C.Vec3(), droite: new C.Vec3(), avantDV: new C.Vec3(),
     cmd: { volant: 0, gaz: 0, frein: 0, main: 0 }, volant: 0, auSol: 0, tempsAir: 0, tempsDos: 0, glisse: 0, allure: 0, vie: 1, morte: 0,
+    type, heurte: -9, etape: 0, bloquee: 0, recule: 0,
   };
   corps.addEventListener('collide', e => { // premier contact, avant que la physique ne réponde
     const k = e.contact, force = Math.abs(k.getImpactVelocityAlongNormal());
     if (force > 4) bosses.push([v, k.bi.position.vadd(k.ri), force]);
-    if (v === cible && e.body === moi.corps) heurt = { point: k.bi.position.vadd(k.ri), moi: moi.corps.velocity.clone(), elle: corps.velocity.clone() };
+    if (type && e.body === moi.corps) heurt = { v, point: k.bi.position.vadd(k.ri), moi: moi.corps.velocity.clone(), elle: corps.velocity.clone() };
   });
   return v;
 }
 const bosses = []; // tôles à enfoncer à la fin du pas
 let heurt = null;
-const moi = creerVoiture('#e0451f'), cible = creerVoiture('#2f7fd1');
+const moi = creerVoiture('#e0451f'), rivaux = RIVAUX.map(t => creerVoiture(t.couleur, t)), voitures = [moi, ...rivaux];
 const { corps, auto, cmd, avant } = moi;
 
 function placer(v, x, z, cap, y = -Infinity) {
@@ -192,7 +235,7 @@ function piloter(v, dt) { // avant chaque pas de physique
     const u = corps.velocity, k = R.elan * dt * (1 - part) / (Math.hypot(u.x, u.z) + 1);
     u.x += u.x * k; u.z += u.z * k;
   }
-  if (v === moi && !v.auSol && haut.y > 0.2) { // en l'air ; la cible, elle, culbute librement
+  if (v === moi && !v.auSol && haut.y > 0.2) { // en l'air ; les autres culbutent librement
     const w = corps.angularVelocity, k = R.stabiliteAir * dt;
     w.x += -haut.z * k - w.x * k * 0.5; // axe = haut × verticale
     w.z += haut.x * k - w.z * k * 0.5;
@@ -205,97 +248,109 @@ function constater(v) { // après chaque pas : chocs et réceptions
   const loin = v === moi ? 0 : p.distanceTo(corps.position);
   // un choc de carrosserie change la vitesse d'un seul coup ; les suspensions, non
   const dv = Math.hypot(u.x - v.avantDV.x, u.y - v.avantDV.y + R.gravite * PAS, u.z - v.avantDV.z);
-  if (dv > 1.3 && monde.time - dernierHeurt > 0.15 && !heurt) { choc(dv * 1.6, loin); if (v === cible) blesser(dv); }
+  if (dv > 1.3 && monde.time - dernierHeurt > 0.15 && !heurt) { choc(dv * 1.6, loin); if (v !== moi) blesser(v, parMoi(v) ? dv : dv * 0.25); }
   if (contacts.length && v.tempsAir > 0.25 && !v.morte) choc(Math.abs(v.avantDV.dot(contacts[0].raycastResult.hitNormalWorld)) * 0.8, loin);
   v.auSol = contacts.length;
   v.tempsAir = v.auSol ? 0 : v.tempsAir + PAS;
-  if (v === cible && v.haut.y < 0.3 && !v.surToit) { v.surToit = true; if (parMoi() && !v.morte) gagner('toit'); }
+  if (v !== moi && v.haut.y < 0.3 && !v.surToit) { v.surToit = true; if (parMoi(v) && !v.morte) gagner('toit'); }
   if (v.haut.y > 0.6) v.surToit = false;
   v.tempsDos = v.haut.y < 0.3 && u.length() < 2 ? v.tempsDos + PAS : 0;
   if (v.tempsDos > (v === moi ? 1.5 : R.tempsToit) && !v.morte) remettre(v);
   for (const axe of ['x', 'z']) if (Math.abs(p[axe]) > DEMI - 12 && p[axe] * u[axe] > 0) u[axe] *= -0.3; // mur invisible
-  if (p.y < -10 || Math.max(Math.abs(p.x), Math.abs(p.z)) > DEMI - 3) placer(v, 0, 0, 0);
+  if (p.y < -10 || Math.max(Math.abs(p.x), Math.abs(p.z)) > DEMI - 3) surLaRoute(v, pointRoute(p.x, p.z)[0]);
   v.avantDV.copy(u);
 }
-monde.addEventListener('preStep', () => { conduireCible(PAS); piloter(moi, PAS); piloter(cible, PAS); });
+monde.addEventListener('preStep', () => { rivaux.forEach(v => conduire(v, PAS)); voitures.forEach(v => piloter(v, PAS)); });
 monde.addEventListener('postStep', () => {
-  constater(moi); constater(cible);
+  voitures.forEach(constater);
   if (heurt) heurter(heurt);
   heurt = null;
   for (const [v, point, force] of bosses.splice(0)) bosseler(v, point, force);
 });
 
-// ---------- La cible : elle suit un circuit, encaisse, puis explose ----------
-const CIRCUIT = [[-50, 0], [100, 0], [150, -40], [120, -75], [20, -130], [-130, -90], [-150, 60], [-80, 110]];
-let etape = 1, bloquee = 0, recule = 0, dernierHeurt = -1, lenteur = 0;
-
-function conduireCible(dt) {
-  const c = cible.cmd, p = cible.corps.position, [x, z] = CIRCUIT[etape], dx = x - p.x, dz = z - p.z;
+// ---------- Les adversaires : ils suivent la route, encaissent, puis explosent ----------
+let dernierHeurt = -1, lenteur = 0;
+function surLaRoute(v, i) {
+  const p = surRoute(i);
+  v.etape = i; placer(v, p.x, p.z, capRoute(i));
+}
+function conduire(v, dt) {
+  const c = v.cmd, p = v.corps.position, vite = Math.max(0, v.allure);
   c.gaz = c.frein = c.volant = 0;
-  if (cible.morte || !R.allureCible) return;
-  if (Math.hypot(dx, dz) < 14) etape = (etape + 1) % CIRCUIT.length;
-  const a = Math.atan2(dx * cible.droite.x + dz * cible.droite.z, dx * cible.avant.x + dz * cible.avant.z);
-  if ((recule -= dt) > 0) { c.frein = 1; c.volant = -Math.sign(a); return; }
+  if (v.morte || !R.allureCible) return;
+  for (let k = 0; k < 8 && Math.hypot(surRoute(v.etape).x - p.x, surRoute(v.etape).z - p.z) < 13; k++) v.etape = (v.etape + 1) % route.length;
+  const angleVers = q => { const dx = q.x - p.x, dz = q.z - p.z; return Math.atan2(dx * v.droite.x + dz * v.droite.z, dx * v.avant.x + dz * v.avant.z); };
+  const a = angleVers(surRoute(v.etape + Math.round(vite * 0.12))), virage = Math.abs(angleVers(surRoute(v.etape + 12)));
+  if ((v.recule -= dt) > 0) { c.frein = 1; c.volant = -Math.sign(a); return; }
   c.volant = borne(a * 1.8, -1, 1);
-  c.frein = +(Math.abs(a) > 0.7 && cible.allure > 12);
-  c.gaz = +(cible.allure < R.allureCible / 3.6 * (0.5 + 0.5 * cible.vie));
-  bloquee = c.gaz && Math.abs(cible.allure) < 1 && cible.haut.y > 0.3 ? bloquee + dt : 0;
-  if (bloquee > 1.5) { recule = 1.2; bloquee = 0; }
+  c.frein = +(virage > 0.6 && vite > 15 * v.type.allure);
+  c.gaz = +(vite < R.allureCible / 3.6 * v.type.allure * (0.5 + 0.5 * v.vie));
+  v.bloquee = c.gaz && vite < 1 && v.haut.y > 0.3 ? v.bloquee + dt : 0;
+  if (v.bloquee > 1.5) { v.recule = 1.2; v.bloquee = 0; }
 }
 
-function heurter(h) { // le joueur percute la cible : la physique a répondu, on en rajoute
-  const a = corps.position, b = cible.corps.position, dist = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+function heurter(h) { // le joueur percute un adversaire : la physique a répondu, on en rajoute
+  const { v } = h, a = corps.position, b = v.corps.position, dist = Math.hypot(b.x - a.x, b.z - a.z) || 1;
   const vers = [(b.x - a.x) / dist, (b.z - a.z) / dist], rel = [h.moi.x - h.elle.x, h.moi.z - h.elle.z];
   const force = Math.min(45, rel[0] * vers[0] + rel[1] * vers[1]);
-  if (force < 3 || monde.time - dernierHeurt < 0.25) return;
-  dernierHeurt = monde.time;
+  if (force < 3 || monde.time - v.heurte < 0.25) return;
+  dernierHeurt = v.heurte = monde.time;
   const n = Math.hypot(...rel), d = [vers[0] + rel[0] / n, vers[1] + rel[1] / n], l = Math.hypot(...d), x = d[0] / l, z = d[1] / l;
-  const u = cible.corps.velocity, w = cible.corps.angularVelocity;
-  u.x += x * force * R.projection; u.z += z * force * R.projection; u.y += force * R.soulevement;
-  w.x += z * force * R.culbute; w.z -= x * force * R.culbute; // le toit part dans le sens du coup
+  const u = v.corps.velocity, w = v.corps.angularVelocity, lance = force / Math.max(1, Math.sqrt(v.type.masse)); // les lourdes volent moins
+  u.x += x * lance * R.projection; u.z += z * lance * R.projection; u.y += lance * R.soulevement;
+  w.x += z * lance * R.culbute; w.z -= x * lance * R.culbute; // le toit part dans le sens du coup
   corps.velocity.lerp(h.moi, R.percee, corps.velocity);
-  moi.avantDV.copy(corps.velocity); cible.avantDV.copy(u);
+  moi.avantDV.copy(corps.velocity); v.avantDV.copy(u);
   choc(force * 0.7, 0, true);
-  if (force > 10 && !cible.morte) gagner('coup');
+  if (force > 10 && !v.morte) gagner('coup');
   if (force > 10) lenteur = Math.max(lenteur, force * 0.008 * R.ralenti);
-  for (let i = 0; i < force; i++) jeter(h.point, [u.x * 0.5 + hasard(7), hasard(4) + 5, u.z * 0.5 + hasard(7)], i % 3 ? '#ffb02e' : '#2f7fd1', i % 3 ? 0.1 : 0.22, 0.7);
-  blesser(force);
+  for (let i = 0; i < force; i++) jeter(h.point, [u.x * 0.5 + hasard(7), hasard(4) + 5, u.z * 0.5 + hasard(7)], i % 3 ? '#ffb02e' : v.type.couleur, i % 3 ? 0.1 : 0.22, 0.7);
+  blesser(v, force);
 }
-const parMoi = () => monde.time - dernierHeurt < 4; // ce qui lui arrive après mon coup est à mon crédit
-function blesser(degats) {
-  if (cible.morte) return;
-  cible.vie -= degats / R.solidite * (cible.haut.y < 0.3 ? R.acharnement : 1);
-  if (cible.vie <= 0) exploser();
+const parMoi = v => monde.time - v.heurte < 4; // ce qui lui arrive après mon coup est à mon crédit
+function blesser(v, degats) {
+  if (v.morte) return;
+  v.vie -= degats / (R.solidite * v.type.solidite) * (v.haut.y < 0.3 ? R.acharnement : 1);
+  if (v.vie <= 0) exploser(v);
 }
-function exploser() {
-  const p = cible.corps.position, loin = p.distanceTo(corps.position);
-  cible.vie = 0; cible.morte = PAS;
-  cible.corps.velocity.y += 9;
-  cible.corps.angularVelocity.set(hasard(7), hasard(3), hasard(7));
-  cible.avantDV.copy(cible.corps.velocity);
-  for (const t of cible.toles) t.material.color.set('#1b1817');
-  for (const r of cible.roues) r.pivot.visible = false;
-  for (let i = 0; i < 6; i++) bosseler(cible, p.vadd(new C.Vec3(hasard(2), hasard(1), hasard(2))), 20);
-  for (let i = 0; i < 40; i++) jeter(p, [hasard(9), 3 + hasard(5), hasard(9)], ['#ff5a1f', '#ffb02e', '#fff0b0'][i % 3], 0.8, 0.7, 0, 2);
-  for (let i = 0; i < 24; i++) jeter(p, [hasard(13), 9 + hasard(7), hasard(13)], i % 2 ? '#1d1b1a' : '#2f7fd1', i < 4 ? 0.7 : 0.3, 3);
-  secousse = Math.max(secousse, 1 / (1 + loin / 40));
-  bruitDeChoc(1 / (1 + loin / 60), 1.7);
-  lenteur = Math.max(lenteur, 0.6 * R.ralenti);
-  if (parMoi()) gagner('explosion');
+function exploser(v) {
+  const p = v.corps.position;
+  v.vie = 0; v.morte = PAS;
+  v.corps.velocity.y += 9;
+  v.corps.angularVelocity.set(hasard(7), hasard(3), hasard(7));
+  v.avantDV.copy(v.corps.velocity);
+  for (const t of v.toles) t.material.color.set('#1b1817');
+  for (const r of v.roues) r.pivot.visible = false;
+  for (let i = 0; i < 6; i++) bosseler(v, p.vadd(new C.Vec3(hasard(2), hasard(1), hasard(2))), 20);
+  for (let i = 0; i < 24; i++) jeter(p, [hasard(13), 9 + hasard(7), hasard(13)], i % 2 ? '#1d1b1a' : v.type.couleur, i < 4 ? 0.7 : 0.3, 3);
+  if (parMoi(v)) { gagner('explosion'); lenteur = Math.max(lenteur, 0.6 * R.ralenti); }
+  souffler(p, parMoi(v), 1);
+}
+function souffler(p, mien, taille) { // voiture ou baril : le feu, le bruit, et tout ce qui est autour
+  const loin = p.distanceTo(corps.position);
+  for (let i = 0; i < 40 * taille; i++) jeter(p, [hasard(9), 3 + hasard(5), hasard(9)], ['#ff5a1f', '#ffb02e', '#fff0b0'][i % 3], 0.8 * taille, 0.7, 0, 2);
+  secousse = Math.max(secousse, 1 / (1 + (loin / 40) ** 2));
+  bruitDeChoc(taille / (1 + loin / 60), 1.7 * taille);
   for (const z of zombies) { // plus ils sont près, plus ça souffle
     const dx = z.x - p.x, dz = z.z - p.z, d = Math.hypot(dx, dz) || 1, k = (32 - 2.6 * d) / d;
-    if (!z.vol && d < 10) faucher(z, { x: dx * k, z: dz * k }, parMoi());
+    if (!z.vol && d < 10) faucher(z, { x: dx * k, z: dz * k }, mien);
+  }
+  for (const o of objets) if (o.type.casse && !o.casse && !o.meche && o.corps.position.distanceTo(p) < 7) { o.meche = 0.08 + Math.random() * 0.15; o.mien = mien; }
+  for (const v of voitures) {
+    const d = v.corps.position.vsub(p), l = d.length();
+    if (l < 0.1 || l > 9 || v.morte) continue;
+    const k = (9 - l) / Math.max(1, v.corps.mass / 1000);
+    v.corps.velocity.x += d.x / l * k; v.corps.velocity.z += d.z / l * k; v.corps.velocity.y += k * 0.7;
+    v.avantDV.copy(v.corps.velocity);
+    if (v !== moi) { if (mien) v.heurte = monde.time; blesser(v, k * 6 * taille); }
   }
 }
-function renaitre(ou) { // une neuve, sur le circuit, à bonne distance
-  const ecart = ([x, z]) => Math.abs(Math.hypot(x - corps.position.x, z - corps.position.z) - 90);
-  const i = ou ?? CIRCUIT.reduce((m, c, k) => ecart(c) < ecart(CIRCUIT[m]) ? k : m, 0), [x, z] = CIRCUIT[i];
-  etape = (i + 1) % CIRCUIT.length;
-  placer(cible, x, z, Math.atan2(-(CIRCUIT[etape][1] - z), CIRCUIT[etape][0] - x));
-  cible.vie = 1; cible.morte = 0;
-  for (const r of cible.roues) r.pivot.visible = true;
-  for (const t of cible.toles) t.material.color.copy(t.userData.couleur);
-  debosseler(cible);
+function renaitre(v, i) { // une neuve, sur la route, devant le joueur
+  surLaRoute(v, (i ?? pointRoute(corps.position.x, corps.position.z)[0] + 70 + Math.round(Math.random() * 30)) % route.length);
+  v.vie = 1; v.morte = 0; v.heurte = -9;
+  for (const r of v.roues) r.pivot.visible = true;
+  for (const t of v.toles) t.material.color.copy(t.userData.couleur);
+  debosseler(v);
 }
 
 // ---------- Tôle froissée ----------
@@ -330,9 +385,9 @@ function jeter(p, v, couleur, taille, duree, poids = 1, gonfle = 0) {
   eclats.push({ p: [p.x, p.y, p.z], v, couleur, taille, duree: duree * (0.7 + Math.random() * 0.6), poids, gonfle, age: 0, tour: hasard(9) });
 }
 function animerEclats(dt) {
-  if (cible.vie < 0.65 && Math.random() < dt * 45 * (1 - cible.vie)) { // elle fume, puis elle brûle
-    const feu = cible.vie < 0.3 && Math.random() < 0.5;
-    jeter(cible.auto.position, [hasard(1), 3, hasard(1)], feu ? '#ff7a1f' : cible.vie < 0.4 ? '#2a2624' : '#77706b', 0.4, feu ? 0.5 : 1.3, 0, 1.6);
+  for (const v of rivaux) if (v.vie < 0.65 && Math.random() < dt * 45 * (1 - v.vie)) { // elle fume, puis elle brûle
+    const feu = v.vie < 0.3 && Math.random() < 0.5;
+    jeter(v.auto.position, [hasard(1), 3, hasard(1)], feu ? '#ff7a1f' : v.vie < 0.4 ? '#2a2624' : '#77706b', 0.4, feu ? 0.5 : 1.3, 0, 1.6);
   }
   for (let i = eclats.length - 1; i >= 0; i--) {
     const e = eclats[i];
@@ -358,19 +413,7 @@ const MEMBRES = [ // longueur, hauteur, épaisseur, position, couleur
 ];
 const YEUX = [[0.04, 0.09, 0.09, 0.27, 1.8, -0.1, '#c8102e'], [0.04, 0.09, 0.09, 0.27, 1.8, 0.1, '#c8102e']];
 const TAILLE = 1.15, MILIEU = 1.05, TROUPE = 150, zombies = [], horde = { x: 0, z: 0, reste: 0 };
-const foule = (() => { // un seul modèle, répété
-  const pos = [], nor = [], col = [];
-  for (const [l, h, p, x, y, z, c] of [...MEMBRES, ...YEUX]) {
-    const g = new THREE.BoxGeometry(l, h, p).translate(x, y, z).toNonIndexed(), k = new THREE.Color(c);
-    pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array);
-    for (let i = 0; i < 36; i++) col.push(k.r, k.g, k.b);
-  }
-  const geo = new THREE.BufferGeometry();
-  for (const [nom, a] of [['position', pos], ['normal', nor], ['color', col]]) geo.setAttribute(nom, new THREE.Float32BufferAttribute(a, 3));
-  const m = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }), TROUPE);
-  m.castShadow = true; m.frustumCulled = false; scene.add(m);
-  return m;
-})();
+const foule = troupeau([...MEMBRES, ...YEUX], TROUPE);
 
 // Une boule de rayon r à la place p touche-t-elle la voiture v ? Rend la sortie la plus courte, ou null.
 const CAISSES = [[0, -0.05, 0, 2, 0.5, 1], [-0.25, 0.7, 0, 0.95, 0.28, 0.72]]; // centre puis demi-tailles : avant, haut, droite
@@ -393,11 +436,11 @@ function toucher(v, p, r, debout) {
 
 function lever(z) { // rejoint une horde, à bonne distance du joueur
   if (horde.reste-- <= 0) {
-    const p = corps.position;
-    for (let i = 0; i < 20; i++) {
-      const a = Math.random() * 7, d = 55 + Math.random() * 70;
-      horde.x = borne(p.x + Math.cos(a) * d, -165, 165); horde.z = borne(p.z + Math.sin(a) * d, -165, 165);
-      if (Math.hypot(horde.x - p.x, horde.z - p.z) > 45) break;
+    const p = corps.position, coins = objets.filter(o => o.nom === 'horde' && Math.abs(Math.hypot(o.x - p.x, o.z - p.z) - 130) < 80);
+    if (coins.length && Math.random() < 0.5) { const o = coins[Math.floor(Math.random() * coins.length)]; horde.x = o.x; horde.z = o.z; }
+    else { // sinon au bord de la route, un peu plus loin
+      const q = surRoute(pointRoute(p.x, p.z)[0] + 28 + Math.floor(Math.random() * 40));
+      horde.x = q.x + hasard(14); horde.z = q.z + hasard(14);
     }
     horde.reste = 9;
   }
@@ -419,27 +462,31 @@ function faucher(z, u, mien) {
     };
     return;
   }
-  const c = Math.cos(z.cap), s = Math.sin(z.cap), dresse = z.corps ? 0.3 : 1; // déjà à terre : les morceaux partent du sol
+  const dresse = z.corps ? 0.3 : 1; // déjà à terre : les morceaux partent du sol
   z.corps = null;
-  for (const [l, h, p, x, y, d, couleur] of MEMBRES) {
+  eparpiller(MEMBRES, z, new THREE.Quaternion().setFromAxisAngle(HAUT, z.cap), u, f, TAILLE, dresse);
+  for (let i = 0; i < 8 * f; i++) jeter({ x: z.x, y: z.y + 1.2 * dresse, z: z.z }, [u.x * 0.6 + hasard(5 * f), 3 * f + hasard(2), u.z * 0.6 + hasard(5 * f)], '#4c7a20', 0.16, 0.9);
+  if (mien && f > 0.8) lenteur = Math.max(lenteur, 0.04 * R.ralenti);
+}
+function eparpiller(blocs, base, q, u, f, taille = 1, dresse = 1) { // chaque bloc devient un vrai morceau
+  const haut = Math.max(...blocs.map(b => b[4]));
+  for (const [l, h, e, x, y, z, couleur] of blocs) {
+    if (h > 20) continue; // le rayon du sablier n'est que de la lumière
     if (morceaux.length >= MORCEAUX) morceaux.shift();
     const elan = 1 + (R.ejection - 1) * f + hasard(0.3) * f, ecart = 1 + 3 * f;
     morceaux.push({
-      p: new THREE.Vector3(z.x + (x * c + d * s) * TAILLE, z.y + y * TAILLE * dresse, z.z + (d * c - x * s) * TAILLE),
-      v: new THREE.Vector3(u.x * elan + hasard(ecart), (1 + y / 1.8 * 4 + Math.random() * 3) * f, u.z * elan + hasard(ecart)), // le haut du corps part plus haut
-      q: new THREE.Quaternion().setFromAxisAngle(HAUT, z.cap), axe: new THREE.Vector3(hasard(1), hasard(1), hasard(1)).normalize(), tour: (5 + Math.random() * 12) * f,
-      dim: new THREE.Vector3(l, h, p).multiplyScalar(TAILLE), r: (l + h + p) / 6 * TAILLE, plat: Math.min(l, h, p) / 2 * TAILLE,
+      p: new THREE.Vector3(x, y * dresse, z).multiplyScalar(taille).applyQuaternion(q).add(base),
+      v: new THREE.Vector3(u.x * elan + hasard(ecart), (1 + y / haut * 4 + Math.random() * 3) * f, u.z * elan + hasard(ecart)), // le haut part plus haut
+      q: new THREE.Quaternion().copy(q), axe: new THREE.Vector3(hasard(1), hasard(1), hasard(1)).normalize(), tour: (5 + Math.random() * 12) * f,
+      dim: new THREE.Vector3(l, h, e).multiplyScalar(taille), r: (l + h + e) / 6 * taille, plat: Math.min(l, h, e) / 2 * taille,
       couche: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.random() * 7, h > l ? Math.PI / 2 : 0)), couleur, age: 0,
     });
   }
-  for (let i = 0; i < 8 * f; i++) jeter({ x: z.x, y: z.y + 1.2 * dresse, z: z.z }, [u.x * 0.6 + hasard(5 * f), 3 * f + hasard(2), u.z * 0.6 + hasard(5 * f)], '#4c7a20', 0.16, 0.9);
-  if (mien && f > 0.8) lenteur = Math.max(lenteur, 0.04 * R.ralenti);
 }
 function animerZombies(dt) {
   while (zombies.length < R.nombre) { const z = {}; lever(z); zombies.push(z); }
   zombies.length = Math.min(zombies.length, R.nombre);
   const p = corps.position, n = zombies.length;
-  let pres = Infinity, vu = null;
   for (let i = 0; i < n; i++) { // ils se bousculent au lieu de se superposer
     const a = zombies[i];
     if (!a.vol) for (let j = i + 1; j < n; j++) {
@@ -458,8 +505,7 @@ function animerZombies(dt) {
     } else if (z.vol) { if ((z.vol += dt) > 3) lever(z); }
     else {
       const dx = p.x - z.x, dz = p.z - z.z, d = Math.hypot(dx, dz);
-      if (d < pres) { pres = d; vu = z; }
-      if (d > 190) lever(z);
+      if (d > 210) lever(z);
       // sans toi ils flânent autour de leur coin ; selon « reaction », ils te fuient ou t'attaquent
       let vise = Math.sin(monde.time * 0.25 + z.phase * 0.1 + i * 2.4) * 3 + i, allure = 1, vif = 1;
       if (Math.hypot(z.chezX - z.x, z.chezZ - z.z) > 12) vise = Math.atan2(z.z - z.chezZ, z.chezX - z.x);
@@ -467,14 +513,16 @@ function animerZombies(dt) {
       if (R.reaction > 0 && d < R.reaction * 70) { vise = Math.atan2(-dz, dx); vif = 2; }
       z.cap += Math.atan2(Math.sin(vise - z.cap), Math.cos(vise - z.cap)) * vers(vif, dt);
       const pas = R.vitesseZombies * allure * dt;
-      z.x = borne(z.x + Math.cos(z.cap) * pas, -185, 185); z.z = borne(z.z - Math.sin(z.cap) * pas, -185, 185); z.y = sol(z.x, z.z);
+      z.x = borne(z.x + Math.cos(z.cap) * pas, -BORD, BORD); z.z = borne(z.z - Math.sin(z.cap) * pas, -BORD, BORD);
+      if (d < 90) for (const o of objets) if (o.corps && !o.casse) repousser(o, z, 0.4, true);
+      z.y = sol(z.x, z.z);
       z.pousse = Math.min(1, z.pousse + dt); z.phase += dt * (2 + R.vitesseZombies * allure * 2.5);
-      for (const v of [moi, cible]) {
+      for (const v of voitures) {
         const h = toucher(v, { x: z.x, y: borne(v.auto.position.y, z.y, z.y + 1.9), z: z.z }, 0.32, true);
         if (!h) continue;
         const u = v.corps.velocity, vite = u.length();
         if (vite > R.vitesseRenverse / 3.6) {
-          faucher(z, u, v === moi || parMoi());
+          faucher(z, u, v === moi || parMoi(v));
           // la voiture encaisse le poids du corps, là où il a tapé
           const k = Math.min(0.5, R.masseZombie / v.corps.mass), recul = new C.Vec3(-u.x * k * v.corps.mass, 0, -u.z * k * v.corps.mass);
           v.corps.applyImpulse(recul, new C.Vec3((z.x - v.corps.position.x) * 0.5, 0.3, (z.z - v.corps.position.z) * 0.5));
@@ -499,7 +547,6 @@ function animerZombies(dt) {
   });
   moule.rotation.order = 'XYZ';
   foule.count = n; foule.instanceMatrix.needsUpdate = true;
-  viser('zombies', vu);
 }
 
 // ---------- Morceaux : ils cognent le sol et les voitures, puis restent par terre ----------
@@ -510,7 +557,8 @@ function bouger(m, dt) {
   const { p, v } = m;
   m.age += dt;
   v.y -= R.gravite * dt; p.addScaledVector(v, dt);
-  for (const a of [moi, cible]) {
+  for (const o of murs) repousser(o, p, m.r, false, v);
+  for (const a of voitures) {
     const h = toucher(a, p, m.r);
     if (!h) continue;
     p.x += h.x * h.fond; p.y += h.y * h.fond; p.z += h.z * h.fond;
@@ -544,26 +592,156 @@ function animerMorceaux(dt) {
   if (tas.instanceColor) tas.instanceColor.needsUpdate = true;
 }
 
+// ---------- Objets : une ligne de monde.js, un corps qui dort, un modèle partagé ----------
+const objets = [], murs = [], rampes = [], modeles = {};
+for (const [nom, t] of Object.entries(TYPES)) {
+  t.eclats ??= t.blocs;
+  t.milieu = t.masse ? t.blocs[0][1] / 2 + (t.blocs[0][4] - t.blocs[0][1] / 2) : 0; // un corps mobile tourne autour de son centre
+  modeles[nom] = troupeau([...t.eclats, ...t.deco || []].length ? [...t.eclats, ...t.deco || []] : [[0, 0, 0, 0, 0, 0, '#000']], 200);
+}
+modeles.sablier.castShadow = false;
+
+const cle = l => JSON.stringify(l);
+let ajouts = [], retraits = []; // ce que le joueur a changé dans l'éditeur, gardé sur son téléphone
+try { ({ ajouts, retraits } = JSON.parse(localStorage.getItem('carnage-monde')) ?? { ajouts, retraits }); } catch {}
+const remplissage = (() => { // arbres, caisses et barils semés par la graine, jamais sur la route ni sur un objet posé
+  const a = hasardFixe(GRAINE * 31), l = [], arrondi = x => Math.round(x * 10) / 10;
+  const libre = (x, z, d) => pointRoute(x, z)[1] > d && Math.abs(x) < BORD - 5 && Math.abs(z) < BORD - 5 && OBJETS.every(o => Math.hypot(o[1] - x, o[2] - z) > (TYPES[o[0]].masse === 0 ? 20 : 7));
+  const semer = (type, x, z, d, cap = 0, haut) => libre(x, z, d) && l.push([type, arrondi(x), arrondi(z), arrondi(cap), ...haut ? [haut] : []]);
+  for (let i = 0; i < route.length; i += 9) for (const cote of [-1, 1]) {
+    const p = route[i], c = capRoute(i), e = cote * (12 + a() * 14), x = p.x + Math.sin(c) * e, z = p.z + Math.cos(c) * e, t = a();
+    if (t < 0.5) semer('arbre', x, z, 11);
+    else if (t < 0.6) { // une pile de caisses au bord de la route, parfois piégée
+      const u = p.x + Math.sin(c) * cote * 9.5, w = p.z + Math.cos(c) * cote * 9.5, dx = Math.cos(c) * 1.5, dz = -Math.sin(c) * 1.5;
+      semer('caisse', u, w, 9, c); semer('caisse', u + dx, w + dz, 9, c); semer('caisse', u + dx / 2, w + dz / 2, 9, c, 1.41);
+      if (a() < 0.6) semer('baril', u - dx, w - dz, 9);
+    }
+  }
+  for (let i = 0; i < 45; i++) semer('arbre', (a() * 2 - 1) * BORD, (a() * 2 - 1) * BORD, 25);
+  return l;
+})();
+const liste = () => [...remplissage, ...OBJETS, ...ajouts.filter(o => !OBJETS.some(b => cle(b) === cle(o)))].filter(o => !retraits.includes(cle(o)));
+
+function asseoir(nom, x, z, cap, haut = 0) { // où et comment l'objet repose sur le relief
+  const t = TYPES[nom], y = hauteur(x, z) + haut;
+  const pente = t.rampe ? (hauteur(x + Math.cos(cap) * 13, z - Math.sin(cap) * 13) - y) / 13 : 0;
+  const q = new C.Quaternion().setFromAxisAngle(HAUT, cap).mult(new C.Quaternion().setFromAxisAngle(DROITE, Math.atan(pente)));
+  return { x, y, z, cap, pente, q };
+}
+function batir() { // remet tout en place, comme neuf
+  for (const o of objets) if (o.corps && !o.casse) monde.removeBody(o.corps);
+  objets.length = murs.length = rampes.length = 0;
+  const compte = {};
+  for (const l of liste()) {
+    const [nom, x, z, cap = 0, haut = 0] = l, type = TYPES[nom], o = { nom, type, ligne: l, ...asseoir(nom, x, z, cap, haut), rang: compte[nom] = (compte[nom] ?? -1) + 1, casse: false };
+    if (o.rang >= 200) continue;
+    if (type.blocs.length) {
+      o.corps = new C.Body({ mass: type.masse, sleepSpeedLimit: 0.6, sleepTimeLimit: 0.6, angularDamping: 0.2 });
+      for (const [l, h, e, bx, by, bz, , a = 0] of type.blocs) o.corps.addShape(new C.Box(new C.Vec3(l / 2, h / 2, e / 2)), new C.Vec3(bx, by - type.milieu, bz), new C.Quaternion().setFromAxisAngle(DROITE, a));
+      o.corps.position.set(x, o.y + type.milieu + (type.masse ? 0.02 : 0), z); o.corps.quaternion.copy(o.q);
+      o.corps.aabbNeedsUpdate = true; // sinon les roues ne le voient pas
+      if (type.casse) o.corps.addEventListener('collide', e => {
+        const u = e.body.velocity, w = o.corps.velocity;
+        if (Math.hypot(u.x - w.x, u.y - w.y, u.z - w.z) < type.casse || o.meche) return;
+        const v = voitures.find(v => v.corps === e.body);
+        o.meche = PAS; o.mien = v === moi || !!v && v !== moi && parMoi(v); o.elan = v ? u.clone() : w.clone();
+      });
+      monde.addBody(o.corps);
+      if (type.masse) o.corps.sleep(); else if (type.rampe) rampes.push(o); else murs.push(o);
+      [o.bl, o.bh, o.be] = type.blocs[0].map(k => k / 2); o.cy = type.blocs[0][4];
+    }
+    objets.push(o); dessinerObjet(o);
+  }
+  for (const nom in modeles) { modeles[nom].count = (compte[nom] ?? -1) + 1; modeles[nom].instanceMatrix.needsUpdate = true; }
+}
+const invisible = new THREE.Matrix4().makeScale(0, 0, 0);
+function dessinerObjet(o) {
+  if (o.casse) modeles[o.nom].setMatrixAt(o.rang, invisible);
+  else {
+    if (o.corps) { pied.set(0, -o.type.milieu, 0).applyQuaternion(o.corps.quaternion).add(o.corps.position); giration.copy(o.corps.quaternion); }
+    else { pied.set(o.x, o.y, o.z); giration.setFromAxisAngle(HAUT, monde.time * 2 + o.x); }
+    modeles[o.nom].setMatrixAt(o.rang, pose.compose(pied, giration, grandeur.setScalar(1)));
+  }
+  modeles[o.nom].instanceMatrix.needsUpdate = true;
+}
+function repousser(o, p, r, debout, v) { // sort un zombie ou un morceau d'un bloc droit
+  const c = o.corps.position, dx = p.x - c.x, dz = p.z - c.z, portee = o.bl + o.be + r;
+  if (Math.abs(dx) > portee || Math.abs(dz) > portee || o.type.rampe) return;
+  const k = Math.cos(o.cap), s = Math.sin(o.cap), a = dx * k - dz * s, b = dx * s + dz * k;
+  const fa = o.bl + r - Math.abs(a), fb = o.be + r - Math.abs(b), fh = debout ? 9 : o.y + o.cy + o.bh + r - p.y;
+  if (fa <= 0 || fb <= 0 || fh <= 0) return;
+  if (fh < fa && fh < fb) { p.y += fh; if (v) { v.y = Math.abs(v.y) * 0.3; v.x *= 0.9; v.z *= 0.9; } return; } // posé sur le toit
+  const ga = fa < fb ? fa * Math.sign(a) : 0, gb = fa < fb ? 0 : fb * Math.sign(b), x = ga * k + gb * s, z = -ga * s + gb * k;
+  p.x += x; p.z += z;
+  if (v) { const n = Math.hypot(x, z) || 1, vn = (v.x * x + v.z * z) / n; if (vn < 0) { v.x -= 1.4 * vn * x / n; v.z -= 1.4 * vn * z / n; } }
+}
+function briser(o) {
+  o.casse = true; monde.removeBody(o.corps); dessinerObjet(o);
+  const p = o.corps.position, u = o.elan ?? new C.Vec3(hasard(6), 0, hasard(6)), loin = p.distanceTo(corps.position);
+  pied.set(0, -o.type.milieu, 0).applyQuaternion(o.corps.quaternion).add(p);
+  eparpiller(o.type.eclats, pied.clone(), o.corps.quaternion, u, borne(u.length() / 28, 0.4, 1.2));
+  if (o.mien) gagner('casse', o.type.prime[0] * R.gainCasse, o.type.prime[1]);
+  if (o.type.explose) souffler(p, o.mien, 0.7);
+  else if (son && R.sonChocs) bouffee(0.8 / (1 + loin / 20), 420, 0.16);
+  for (const a of objets) if (a.corps && !a.casse && a.type.masse && a.corps.position.distanceTo(p) < 4) a.corps.wakeUp(); // rien ne flotte
+}
+function animerObjets(dt) {
+  for (const o of objets) {
+    if (o.casse) continue;
+    if (o.nom === 'sablier') {
+      const p = corps.position;
+      if (Math.hypot(p.x - o.x, p.y - o.y - 1.5, p.z - o.z) < 3.6 && !partie.edition) {
+        o.casse = true; eparpiller(o.type.eclats, o, new THREE.Quaternion(), corps.velocity, 0.8);
+        gagner('sablier'); note(1319, 0.4, 0.2); note(1760, 0.6, 0.2, 'triangle', 0.1);
+      }
+      dessinerObjet(o);
+    } else if (o.meche) { if ((o.meche -= dt) <= 0) briser(o); }
+    else if (o.type.masse && o.corps.sleepState !== C.Body.SLEEPING) dessinerObjet(o);
+  }
+}
+
+// ---------- La course : passer les portes dans l'ordre ----------
+const porte = new THREE.Group();
+for (const [l, h, p, y, z] of [[0.8, 8, 0.8, 4, -9.5], [0.8, 8, 0.8, 4, 9.5], [0.9, 1.8, 19.8, 8, 0]]) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(l, h, p), new THREE.MeshBasicMaterial({ color: '#ff5a2b' }));
+  m.position.set(0, y, z); porte.add(m);
+}
+scene.add(porte);
+const indicePorte = k => Math.round((k % PORTES) * route.length / PORTES);
+function animerCourse() {
+  const i = indicePorte(partie.prochaine), g = surRoute(i);
+  porte.position.set(g.x, hauteur(g.x, g.z), g.z); porte.rotation.y = capRoute(i);
+  if (Math.hypot(corps.position.x - g.x, corps.position.z - g.z) < 12 && !partie.finie && !partie.edition) {
+    gagner(partie.prochaine++ % PORTES === 0 ? 'tour' : 'porte');
+  }
+  viser('porte', porte.position);
+  const v = rivaux.filter(v => !v.morte).sort((a, b) => a.auto.position.distanceTo(auto.position) - b.auto.position.distanceTo(auto.position))[0];
+  viser('rival', v?.auto.position);
+  if (v) { $('jauge').style.width = v.vie * 100 + '%'; $('jauge').style.background = $('rival').firstElementChild.firstElementChild.style.fill = v.type.couleur; }
+  for (const v of rivaux) if (!v.morte && v.corps.position.distanceTo(corps.position) > 330) renaitre(v); // trop loin : il revient dans la course
+}
+
 // ---------- Partie : le chrono, que le chaos recharge ----------
-const PRIMES = { zombie: ['gainZombie', 10], coup: ['gainCoup', 25], toit: ['gainToit', 50], explosion: ['gainExplosion', 200] };
+const PRIMES = { zombie: ['gainZombie', 10], coup: ['gainCoup', 25], toit: ['gainToit', 50], explosion: ['gainExplosion', 200], porte: ['gainPorte', 50], tour: ['gainTour', 500], sablier: ['gainSablier', 100] };
 const partie = {};
 function commencer() {
-  Object.assign(partie, { chrono: R.depart, duree: 0, score: 0, combo: 0, meilleur: 0, dernier: -99, lancee: false, finie: 0, zombie: 0, coup: 0, toit: 0, explosion: 0 });
-  placer(moi, 0, 0, 0); debosseler(moi);
-  renaitre(1);
-  zombies.length = morceaux.length = 0; Object.assign(horde, { x: 42, z: 0, reste: 10 }); // la première horde attend devant le tremplin
+  Object.assign(partie, { chrono: R.depart, duree: 0, score: 0, combo: 0, meilleur: 0, dernier: -99, lancee: false, finie: 0, edition: false, prochaine: 1, porte: 0, zombie: 0, coup: 0, toit: 0, explosion: 0, casse: 0, tour: 0, sablier: 0 });
+  batir();
+  surLaRoute(moi, 0); debosseler(moi);
+  rivaux.forEach((v, i) => renaitre(v, 55 + i * 13));
+  zombies.length = morceaux.length = 0; Object.assign(horde, { ...surRoute(30), reste: 10 }); // la première horde attend sur la route
   $('fin').hidden = true;
 }
-function gagner(type) {
-  if (partie.finie) return;
-  const [cle, points] = PRIMES[type], p = partie;
+function gagner(type, secondes = R[PRIMES[type]?.[0]], points = PRIMES[type]?.[1]) {
+  if (partie.finie || partie.edition) return;
+  const p = partie;
   p.lancee = true; p[type]++;
   p.combo = p.duree - p.dernier < R.tempsCombo ? p.combo + 1 : 1;
   p.dernier = p.duree; p.meilleur = Math.max(p.meilleur, p.combo);
   p.score += points * p.combo;
-  const s = R[cle] / (1 + p.duree / 100 * R.durcissement); // la partie se corse peu à peu
+  const s = secondes / (1 + p.duree / 100 * R.durcissement); // la partie se corse peu à peu
   p.chrono += s;
-  $('gain').textContent = (R.depart ? `+${s.toFixed(1).replace('.', ',')} s` : `+${points * p.combo}`) + (p.combo > 1 ? `  ×${p.combo}` : '');
+  $('gain').textContent = (type === 'tour' ? `Tour ${p.tour} !  ` : '') + (R.depart && s > 0.04 ? `+${s.toFixed(1).replace('.', ',')} s` : `+${points * p.combo}`) + (p.combo > 1 ? `  ×${p.combo}` : '');
   $('gain').animate([{ opacity: 1, transform: `scale(${1.2 + Math.min(p.combo, 20) * 0.04})` }, { opacity: 1, transform: 'scale(1)', offset: 0.3 }, { opacity: 0, transform: 'translateY(-8px)' }], 1100);
   note(440 * 2 ** ([0, 2, 4, 7, 9][p.combo % 5] / 12 + Math.min(2, Math.floor(p.combo / 5))), 0.12, 0.12);
 }
@@ -575,7 +753,7 @@ function compter(dt) {
     return;
   }
   p.lancee ||= !!(cmd.gaz || cmd.frein);
-  if (p.lancee && $('panneau').hidden) { // régler met le chrono en pause
+  if (p.lancee && $('panneau').hidden && !p.edition) { // régler ou construire met le chrono en pause
     const avant = Math.ceil(p.chrono);
     p.duree += dt;
     if (R.depart) {
@@ -595,7 +773,8 @@ function bilan() {
   $('bilan-titre').textContent = bat ? 'Nouveau record !' : 'Temps écoulé';
   $('bilan-score').textContent = p.score;
   $('bilan-record').textContent = bat ? `Ancien record : ${record}` : `Record : ${record}`;
-  $('bilan-detail').textContent = `${p.zombie} zombie${p.zombie > 1 ? 's' : ''}, ${p.explosion} voiture${p.explosion > 1 ? 's' : ''}, enchaînement ×${p.meilleur}, tenu ${min}:${sec}`;
+  const n = (k, mot) => `${k} ${mot}${k > 1 ? 's' : ''}`, total = objets.filter(o => o.nom === 'sablier').length;
+  $('bilan-detail').textContent = `${n(p.zombie, 'zombie')}, ${n(p.explosion, 'voiture')}, ${n(p.tour, 'tour')}, ${p.sablier} sablier${p.sablier > 1 ? 's' : ''} sur ${total}, enchaînement ×${p.meilleur}, tenu ${min}:${sec}`;
   $('fin').hidden = false;
 }
 $('rejouer').onclick = e => { commencer(); lireCommandes(); e.currentTarget.blur(); };
@@ -706,6 +885,10 @@ function cadrer(dt) {
   camY += (p.y - camY) * vers(R.suivi * 2, dt);
   camera.position.copy(p).addScaledVector(regard, -R.distance);
   camera.position.y = Math.max(camY + R.hauteur, hauteur(camera.position.x, camera.position.z) + 1);
+  for (let f = 0.2; f <= 1; f += 0.1) { // un mur entre la voiture et la caméra : on se rapproche
+    coin.lerpVectors(p, camera.position, f);
+    if (murs.some(o => { const q = moule.position.copy(coin); repousser(o, q, 0.4, false); return q.distanceToSquared(coin) > 1e-6; })) { camera.position.lerpVectors(p, camera.position, Math.max(0.25, f - 0.12)); camera.position.y += 0.6; break; }
+  }
   cible3.copy(p).addScaledVector(regard, 3); cible3.y += 1;
   camera.lookAt(cible3);
 
@@ -784,12 +967,52 @@ for (const [titre, groupe] of Object.entries(REGLAGES)) {
 }
 $('ouvrir').onclick = e => { $('panneau').hidden = !$('panneau').hidden; e.currentTarget.textContent = $('panneau').hidden ? 'Réglages' : 'Fermer'; e.currentTarget.blur(); };
 $('defaut').onclick = () => { Object.assign(R, origine); Object.values(curseurs).forEach(f => f()); noter(); };
-$('copier').onclick = async () => {
-  const texte = 'Réglages Carnage ' + JSON.stringify(R), b = $('copier');
+async function copier(b, texte) {
+  const nom = b.textContent;
   try { await navigator.clipboard.writeText(texte); b.textContent = 'Copié'; }
-  catch { $('texte').hidden = false; $('texte').value = texte; $('texte').select(); b.textContent = 'À copier ci-dessous'; }
-  setTimeout(() => { b.textContent = 'Copier les valeurs'; }, 2000);
+  catch { $('panneau').hidden = false; $('texte').hidden = false; $('texte').value = texte; $('texte').select(); b.textContent = 'À copier'; }
+  setTimeout(() => { b.textContent = nom; }, 2000);
+}
+$('copier').onclick = () => copier($('copier'), 'Réglages Carnage ' + JSON.stringify(R));
+
+// ---------- Éditeur : on roule, l'objet flotte devant la voiture, on le pose ----------
+const posables = Object.keys(TYPES), fantome = new THREE.Mesh(undefined, new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.55 }));
+let choix = 0, quart = 0, futur = null;
+fantome.visible = false; scene.add(fantome);
+function choisir(k) {
+  choix = (k + posables.length) % posables.length;
+  const t = TYPES[posables[choix]];
+  fantome.geometry = t.fantome ? modele(t.fantome) : modeles[posables[choix]].geometry;
+  $('objet').textContent = t.libelle;
+}
+function editer() {
+  fantome.visible = partie.edition;
+  if (!partie.edition) return;
+  const nom = posables[choix], t = TYPES[nom], loin = 7 + (t.rampe ? 0 : (t.blocs[0]?.[0] ?? 2) / 2), cap = Math.atan2(-avant.z, avant.x), rond = x => Math.round(x * 10) / 10;
+  futur = [nom, rond(corps.position.x + Math.cos(cap) * loin), rond(corps.position.z - Math.sin(cap) * loin), Math.round((cap + quart * Math.PI / 4) * 100) / 100];
+  const a = asseoir(...futur);
+  fantome.position.set(a.x, a.y, a.z); fantome.quaternion.copy(a.q);
+}
+function changerMonde() {
+  try { localStorage.setItem('carnage-monde', JSON.stringify({ ajouts, retraits })); } catch {}
+  batir(); note(660, 0.1, 0.12);
+}
+$('editer').onclick = () => {
+  commencer(); partie.edition = true; choisir(choix);
+  $('panneau').hidden = true; $('ouvrir').textContent = 'Réglages'; $('editeur').hidden = false; $('info').hidden = true;
 };
+$('avant').onclick = () => choisir(choix - 1);
+$('apres').onclick = () => choisir(choix + 1);
+$('tourner').onclick = () => { quart = (quart + 1) % 8; };
+$('poser').onclick = () => { if (futur) { ajouts.push(futur); changerMonde(); } };
+$('effacer').onclick = () => { // le plus proche de l'emplacement montré
+  const d = o => Math.hypot(o.x - futur[1], o.z - futur[2]), o = objets.filter(o => d(o) < 14).sort((a, b) => d(a) - d(b))[0];
+  if (!o) return;
+  if (ajouts.includes(o.ligne)) ajouts = ajouts.filter(l => l !== o.ligne); else retraits.push(cle(o.ligne));
+  changerMonde();
+};
+$('copier-monde').onclick = () => copier($('copier-monde'), 'Monde Carnage ' + JSON.stringify({ ajouts, retraits }));
+$('fini').onclick = () => { $('editeur').hidden = true; $('info').hidden = false; commencer(); };
 
 // ---------- Boucle ----------
 function viser(id, p) { // flèche et distance vers un point
@@ -804,10 +1027,10 @@ function avancer(reel) {
   monde.gravity.set(0, -R.gravite, 0);
   // cannon-es applique le frottement par pas et non par seconde : sans ce PAS, tout colle au moindre contact
   monde.frictionGravity.set(0, -R.gravite * PAS, 0);
-  if (cible.corps.mass !== R.masseCible) { cible.corps.mass = R.masseCible; cible.corps.updateMassProperties(); }
+  for (const v of rivaux) { const m = R.masseCible * v.type.masse; if (v.corps.mass !== m) { v.corps.mass = m; v.corps.updateMassProperties(); } }
   monde.step(PAS, dt, 12);
-  if (cible.morte && (cible.morte += dt) > 4) renaitre();
-  for (const v of [moi, cible]) {
+  for (const v of rivaux) if (v.morte && (v.morte += dt) > 4) renaitre(v);
+  for (const v of voitures) {
     v.auto.position.copy(v.corps.interpolatedPosition); v.auto.quaternion.copy(v.corps.interpolatedQuaternion);
     v.auto.updateMatrixWorld();
     v.vehicule.wheelInfos.forEach((r, i) => {
@@ -817,10 +1040,9 @@ function avancer(reel) {
   }
   soleil.target.position.copy(auto.position);
   soleil.position.copy(auto.position).add(cible3.set(-14, 40, 12));
-  compter(dt); animerZombies(dt); animerMorceaux(dt); animerEclats(dt); cadrer(reel); sonContinu();
+  compter(dt); animerObjets(dt); animerZombies(dt); animerMorceaux(dt); animerEclats(dt); cadrer(reel); sonContinu();
   $('vitesse').textContent = Math.round(corps.velocity.length() * 3.6);
-  viser('cible', cible.auto.position);
-  $('jauge').style.width = cible.vie * 100 + '%';
+  animerCourse(); editer();
 }
 let avantT = 0;
 function image(t) {
@@ -831,4 +1053,4 @@ function image(t) {
 commencer();
 $('message').hidden = true;
 requestAnimationFrame(t => { avantT = t; image(t + 1); });
-window.carnage = { avancer, placer, moi, cible, R, eclats, zombies, morceaux, toucher, partie, commencer, etat: () => ({ chocs, secousse, lenteur, etape }) }; // pour le contrôle
+window.carnage = { avancer, placer, moi, rivaux, R, eclats, objets, route, murs, hauteur, sol, pointRoute, capRoute, batir, indicePorte, surLaRoute, renaitre, zombies, morceaux, toucher, partie, commencer, etat: () => ({ chocs, secousse, lenteur }) }; // pour le contrôle

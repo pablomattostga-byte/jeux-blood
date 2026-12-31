@@ -19,11 +19,12 @@ Des cubes gris, une seule question par étape. On ne passe à la suivante que si
 
 Moche, mais pas mou : caméra, secousses et son des chocs existent en version simple dès l'étape 1.
 
-Étapes 1 et 2 : validées par le joueur. Étape 3 : jugée parfaite, sauf les chocs à basse vitesse, corrigés et à confirmer. Ensuite : **4**.
+Étapes 1, 2 et 3 : validées par le joueur. Étape en cours : **4**, construite, à juger par le joueur.
 
 ## Technique
 - JavaScript, sans Blood et sans étape de construction. Three.js pour l'image, cannon-es (`RaycastVehicle`) pour la physique, chargés depuis cdn.jsdelivr.net en versions fixées.
-- Tout dans `carnage/` : `reglages.js` (toutes les valeurs à régler, rien d'autre), `jeu.js`, `index.html`.
+- Tout dans `carnage/` : `reglages.js` (toutes les valeurs à régler, rien d'autre), `monde.js` (route, types d'objets, objets posés, adversaires : des données, rien d'autre), `jeu.js`, `index.html`.
+- **Monde reçu de l'éditeur** (`ajouts`, `retraits`) : ajouter les `ajouts` à `OBJETS` ; un retrait vise soit une ligne d'`OBJETS`, à supprimer, soit un objet semé par la graine, à exclure du remplissage.
 - **Curseurs dans le jeu** pour chaque valeur de `reglages.js`, et un bouton qui copie les valeurs. Le joueur règle lui-même et colle le résultat.
 - Blood : à rediscuter seulement si le prototype plaît.
 

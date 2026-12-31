@@ -1,7 +1,11 @@
 // Toutes les valeurs à régler : nom: [valeur, minimum, maximum, pas, 'libellé du curseur']
 export const REGLAGES = {
   Chrono: {
-    depart: [40, 0, 180, 5, 'Temps de départ (s, 0 = sans fin)'],
+    depart: [45, 0, 180, 5, 'Temps de départ (s, 0 = sans fin)'],
+    gainPorte: [6, 0, 30, 0.5, 'Temps gagné par porte'],
+    gainTour: [12, 0, 60, 1, 'Temps gagné par tour'],
+    gainSablier: [15, 0, 60, 1, 'Temps gagné par sablier'],
+    gainCasse: [1, 0, 5, 0.1, 'Temps gagné en cassant (×)'],
     gainZombie: [1.2, 0, 5, 0.1, 'Temps gagné par zombie'],
     gainCoup: [2, 0, 10, 0.5, 'Temps gagné par gros choc'],
     gainToit: [4, 0, 20, 0.5, 'Temps gagné en retournant'],
@@ -10,7 +14,7 @@ export const REGLAGES = {
     tempsCombo: [3, 0.5, 10, 0.5, 'Délai pour enchaîner (s)'],
   },
   Zombies: {
-    nombre: [70, 0, 150, 5, 'Nombre'],
+    nombre: [90, 0, 150, 5, 'Nombre'],
     reaction: [-0.4, -1, 1, 0.1, 'Face à toi : fuir (−1), t’ignorer (0), attaquer (1)'],
     vitesseZombies: [1.4, 0, 10, 0.2, 'Vitesse (m/s)'],
     vitesseRenverse: [15, 0, 100, 5, 'Vitesse pour les renverser (km/h)'],
@@ -26,10 +30,10 @@ export const REGLAGES = {
     percee: [0.5, 0, 1, 0.05, 'Vitesse que tu gardes'],
     ralenti: [1, 0, 3, 0.1, 'Ralenti sur les gros chocs'],
   },
-  Cible: {
-    allureCible: [70, 0, 200, 5, 'Sa vitesse (km/h, 0 = immobile)'],
-    masseCible: [700, 200, 3000, 50, 'Son poids (toi : 1000)'],
-    solidite: [80, 20, 500, 10, 'Sa solidité'],
+  Adversaires: {
+    allureCible: [70, 0, 200, 5, 'Leur vitesse (km/h, 0 = immobiles)'],
+    masseCible: [700, 200, 3000, 50, 'Leur poids (toi : 1000)'],
+    solidite: [80, 20, 500, 10, 'Leur solidité'],
     acharnement: [2, 1, 5, 0.5, 'Dégâts multipliés sur le toit'],
     tempsToit: [8, 1, 30, 1, 'Temps passé sur le toit (s)'],
   },
