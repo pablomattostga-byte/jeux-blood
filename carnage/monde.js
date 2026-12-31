@@ -6,8 +6,22 @@ export const ROUTE = [
 ];
 export const PORTES = 10;
 
-// La voiture du joueur. Ses valeurs multiplient les réglages : c'est là que les véhicules à choisir se distingueront.
-export const JOUEUR = { couleur: '#e0451f', controle: 1 }; // controle : combien le volant serre ou élargit le dérapage
+// Les véhicules à choisir. Chaque chiffre multiplie le réglage général ; ce qui n'est pas écrit vaut 1.
+// masse, vitesse, acceleration, direction, adherence, coup (dégâts et projection) ; en dérapage : controle (serrer ou
+// élargir au volant), courbe, angle, charge (plus petit = turbo plus vite prêt), turbo.
+// Forme : caisse [longueur, hauteur, largeur], cabine [longueur, hauteur, largeur, position], plus = blocs [l, h, e, x, y, z, couleur].
+export const VEHICULES = [
+  { nom: 'Teigne', mot: 'Bonne partout, facile à prendre en main.', couleur: '#e0451f' },
+  { nom: 'Puce', mot: 'Vive et agile, elle se faufile. Mais elle rebondit sur les grosses.', couleur: '#17b5a5',
+    masse: 0.6, vitesse: 0.92, acceleration: 1.25, adherence: 1.4, coup: 0.7, controle: 1.15, courbe: 1.15,
+    caisse: [3.1, 0.6, 1.6], cabine: [1.3, 0.62, 1.25, -0.2], plus: [[0.3, 0.7, 0.7, -1.65, 0.25, 0, '#1d1b1a'], [0.12, 0.12, 1.3, 0.45, 1.05, 0, '#f2e6d0']] },
+  { nom: 'Enclume', mot: 'Lente à lancer, pénible à dévier. Rien ne l’arrête.', couleur: '#d99a1c',
+    masse: 2.4, vitesse: 0.9, acceleration: 0.8, direction: 0.8, adherence: 0.85, coup: 1.6, controle: 0.7, courbe: 0.85, angle: 0.8, charge: 1.2,
+    caisse: [4.5, 0.9, 2.1], cabine: [1.3, 0.75, 1.8, 0.8], plus: [[0.25, 0.6, 2.3, 2.4, 0.1, 0, '#3a3634'], [2, 0.35, 0.15, -1.1, 0.85, 0.95], [2, 0.35, 0.15, -1.1, 0.85, -0.95]] },
+  { nom: 'Anguille', mot: 'Faite pour glisser : le turbo monte vite. Mais elle cogne peu.', couleur: '#e2437f',
+    masse: 0.85, vitesse: 1.1, coup: 0.8, controle: 1.2, courbe: 1.1, angle: 1.3, charge: 0.75,
+    caisse: [4.3, 0.5, 1.75], cabine: [1.5, 0.42, 1.3, -0.45], plus: [[0.4, 0.08, 1.9, -1.95, 0.72, 0], [0.12, 0.4, 0.1, -1.95, 0.5, 0.6, '#1d1b1a'], [0.12, 0.4, 0.1, -1.95, 0.5, -0.6, '#1d1b1a']] },
+];
 
 // Les adversaires : la même voiture, multipliée par ses réglages
 export const RIVAUX = [

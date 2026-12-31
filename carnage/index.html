@@ -52,6 +52,18 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
 #fin p{margin:0;max-width:30ch;font-weight:500}
 #bilan-score{font-size:76px;line-height:1;font-weight:800;color:#ff7a4d}
 #rejouer{margin-top:12px;min-height:60px;padding:0 40px;font-size:22px;background:#ff5a2b;color:#1c0d06}
+#garage{position:absolute;left:0;right:0;bottom:0;max-width:480px;margin:auto;padding:16px 16px 28px;display:grid;gap:12px;background:#1c1a19e0;border-radius:18px 18px 0 0}
+#defile{display:grid;grid-template-columns:60px 1fr 60px;align-items:center;text-align:center}
+#defile button{min-height:56px;font-size:20px;background:#3a3634}
+#garage h1{margin:0;font-size:34px;line-height:1.05}
+#garage p{margin:0;min-height:2.6em;text-align:center;font-weight:500;text-wrap:balance}
+#notes{display:grid;gap:8px;font-size:15px}
+#notes div{display:grid;grid-template-columns:90px 1fr;align-items:center}
+#notes i{height:10px;border-radius:5px;background:#ffffff24;overflow:hidden}
+#notes b{display:block;height:100%;background:#ff7a4d;transition:width .2s}
+#partir{min-height:60px;font-size:22px;background:#ff5a2b;color:#1c0d06}
+.au-garage :is(#haut,#info,#droite,#direction,#gain){display:none}
+@media (max-height:480px){#garage{max-width:360px;margin-right:0;gap:6px;padding:10px 16px}#garage p{min-height:0}}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -81,9 +93,16 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
 <div id="panneau" hidden>
   <button id="copier">Copier les valeurs</button>
   <button id="defaut">Valeurs d’origine</button>
+  <button id="garer">Changer de voiture</button>
   <button id="editer">Construire le monde</button>
   <textarea id="texte" readonly hidden></textarea>
   <div id="curseurs"></div>
+</div>
+<div id="garage" hidden>
+  <div id="defile"><button id="precedente" aria-label="Voiture précédente">◀</button><h1 id="nom-voiture"></h1><button id="suivante" aria-label="Voiture suivante">▶</button></div>
+  <p id="mot"></p>
+  <div id="notes"></div>
+  <button id="partir">Partir</button>
 </div>
 <div id="fin" hidden>
   <h1 id="bilan-titre"></h1>
@@ -91,6 +110,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
   <p id="bilan-record"></p>
   <p id="bilan-detail"></p>
   <button id="rejouer">Rejouer</button>
+  <button id="changer">Changer de voiture</button>
 </div>
 <div id="message">Chargement…</div>
 <script>
