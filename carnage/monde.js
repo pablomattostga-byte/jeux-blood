@@ -108,7 +108,7 @@ export const TYPES = {
   envol: { libelle: 'Grande rampe', masse: 0, blocs: arc(9, '#f2e6d0', '#ff5a2b'), rampe: 17.5 },
   hangar: { libelle: 'Hangar', masse: 0, blocs: [[24, 7, 18, 0, 0, 0, '#a39a90']] },
   immeuble: { libelle: 'Immeuble', masse: 0, blocs: [[14, 20, 14, 0, 7, 0, '#8d8a94']], deco: [[14.2, 1.2, 12, 0, 5, 0, '#4c4a55'], [14.2, 1.2, 12, 0, 9, 0, '#4c4a55'], [14.2, 1.2, 12, 0, 13, 0, '#4c4a55']], image: [{ m: 'usine', dim: [14.6, 17.2, 14.6] }, [14, 6, 14, 0, -2.9, 0, '#6f6b74']] },
-  bus: { libelle: 'Camion en travers', masse: 2500, blocs: [[10, 2.9, 2.6, 0, 1.55, 0, '#c98f2b']], image: [{ m: 'livreur', dim: [10, 3.1, 2.7], y: 0.35, peint: '#b5762a' }, ...[[3.1, -1], [3.1, 1], [-2, -1], [-2, 1]].map(([x, s]) => ({ m: 'grosseRoue', dim: [1.1, 1.1, 0.5], x, z: s * 1.15 }))] },
+  bus: { libelle: 'Camion en travers', masse: 2500, blocs: [[10, 2.9, 2.6, 0, 1.55, 0, '#c98f2b']], image: [{ m: 'livreur', dim: [10, 3.1, 2.7], y: 0.35, peint: '#b5762a' }, ...[[3.1, -1], [3.1, 1], [-2, -1], [-2, 1]].map(([x, s]) => ({ m: 'grosseRoue', dim: [-s * 1.1, 1.1, -s * 0.5], x, z: s * 1.05 }))] },
   caisse: { libelle: 'Caisse', masse: 50, casse: 4, prime: [0.3, 5], blocs: [[1.4, 1.4, 1.4, 0, 0.7, 0]], eclats: [
     [1.4, 0.7, 0.2, 0, 0.35, -0.6, '#b98a55'], [1.4, 0.7, 0.2, 0, 1.05, -0.6, '#a67844'], [1.4, 0.7, 0.2, 0, 0.35, 0.6, '#a67844'], [1.4, 0.7, 0.2, 0, 1.05, 0.6, '#b98a55'],
     [0.2, 1.4, 1, -0.6, 0.7, 0, '#96693a'], [0.2, 1.4, 1, 0.6, 0.7, 0, '#96693a'], [1, 0.2, 1, 0, 1.3, 0, '#c79a63']], image: [{ m: 'caisse', dim: [1.4, 1.4, 1.4] }] },

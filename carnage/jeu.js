@@ -195,15 +195,19 @@ function terrasser() { // le sol
 }
 
 // Un modèle 3D de modeles.js, déplié en triangles : dim = taille voulue (les côtés absents suivent), peint = couleur de carrosserie, roues = où tomber sur les essieux
+const MOYEU = -0.3; // hauteur du centre des roues quand la voiture repose
 const octets = t => Uint8Array.from(atob(t), c => c.charCodeAt(0)).buffer, tsl = { h: 0, s: 0, l: 0 };
 function deplier({ m, dim, x = 0, y = 0, z = 0, peint, blanche, roues }) { // blanche : c'est la carrosserie blanche qu'on repeint
   const d = MODELES[m], p = d.pts ??= new Int16Array(octets(d.p)), t = d.tri ??= new Uint16Array(octets(d.t)), k = d.kul ??= new Uint8Array(octets(d.k)), pos = [], col = [];
   const base = dim.findIndex(v => v), [sx, sy, sz] = [0, 1, 2].map(i => (dim[i] ?? dim[base] / d.dim[base] * d.dim[i]) / d.dim[i]), bout = d.dim[0] / 2;
-  const long = v => { // les passages de roue tombent en face des roues
-    if (!roues || !d.essieux) return v * sx;
-    const [av, ar] = d.essieux, L = bout * sx;
-    return v > av ? roues + (v - av) / (bout - av) * (L - roues) : v < ar ? -roues + (v - ar) / (bout + ar) * (L - roues) : -roues + (v - ar) / (av - ar) * 2 * roues;
+  const reperes = !roues || !d.essieux ? null : [[-bout, -bout * sx], ...[[d.essieux[1], -roues], [d.essieux[0], roues]].flatMap(([o, r]) => [[o - 0.36, r - 0.5], [o + 0.36, r + 0.5]]), [bout, bout * sx]];
+  const long = v => { // chaque passage de roue tombe en face de sa roue sans se déformer ; le reste s'étire
+    if (!reperes) return v * sx;
+    const n = Math.max(1, reperes.findIndex(([o]) => v <= o)), [a, A] = reperes[n - 1], [b, B] = reperes[n];
+    return A + (v - a) / (b - a) * (B - A);
   };
+  const toit = d.dim[1], aile = 0.56; // en hauteur aussi : l'aile à la taille de la roue, l'habitacle s'étire au-dessus
+  const haut = v => !reperes ? v * sy + y : v < aile ? MOYEU + (v - 0.15) * 1.4 : MOYEU + (aile - 0.15) * 1.4 + (v - aile) / (toit - aile) * (toit * sy + y - MOYEU - (aile - 0.15) * 1.4);
   const teintes = d.c.map(c => new THREE.Color(c));
   if (peint) { // toutes les nuances de la couleur vive dominante passent à la nouvelle, plus ou moins claires
     const vif = teintes.find(c => { c.getHSL(tsl, THREE.SRGBColorSpace); return blanche ? tsl.l > 0.8 : tsl.s > 0.3 && tsl.l > 0.2; }) ?? teintes[0], { h, s, l } = vif.getHSL({}, THREE.SRGBColorSpace), neuve = new THREE.Color(peint);
@@ -214,7 +218,7 @@ function deplier({ m, dim, x = 0, y = 0, z = 0, peint, blanche, roues }) { // bl
   }
   for (let i = 0; i < t.length; i++) {
     const j = t[i] * 3, c = teintes[k[i / 3 | 0]];
-    pos.push(long(p[j] * d.e) + x, p[j + 1] * d.e * sy + y, p[j + 2] * d.e * sz + z); col.push(c.r, c.g, c.b);
+    pos.push(long(p[j] * d.e) + x, haut(p[j + 1] * d.e), p[j + 2] * d.e * sz + z); col.push(c.r, c.g, c.b);
   }
   return [pos, col];
 }
@@ -301,10 +305,11 @@ function habiller(v, ligne) { // donne à la voiture la forme, le poids et le ca
   for (const t of v.toles) { t.userData.neuf = t.geometry.attributes.position.array.slice(); t.userData.couleur = t.material.color.clone(); }
   v.roues.forEach((r, i) => {
     const x = (i < 2 ? 1 : -1) * (l / 2 - 0.68), z = (i % 2 ? 1 : -1) * (e / 2 - 0.02);
-    r.pivot.position.set(x, 0, z); v.vehicule.wheelInfos[i].chassisConnectionPointLocal.set(x, 0.07, z);
+    r.pivot.position.set(x, 0, z - Math.sign(z) * 0.15); r.axe.scale.z = -Math.sign(z); // dessinée sous l'aile, jante dehors
+    v.vehicule.wheelInfos[i].chassisConnectionPointLocal.set(x, 0.07, z);
   });
 }
-const formeRoue = new THREE.Mesh(modele([{ m: 'roue', dim: [RAYON * 2, RAYON * 2, 0.4] }]), new THREE.MeshLambertMaterial({ vertexColors: true }));
+const formeRoue = new THREE.Mesh(modele([{ m: 'roue', dim: [RAYON * 2, RAYON * 2, 0.36], y: -RAYON }]), new THREE.MeshLambertMaterial({ vertexColors: true }));
 function creerVoiture(ligne, type) {
   const corps = new C.Body({ allowSleep: false, mass: 1000, angularDamping: 0.25, linearDamping: 0.01 });
   const vehicule = new C.RaycastVehicle({ chassisBody: corps });
@@ -317,7 +322,7 @@ function creerVoiture(ligne, type) {
       directionLocal: new C.Vec3(0, -1, 0), axleLocal: new C.Vec3(0, 0, 1),
       useCustomSlidingRotationalSpeed: true, customSlidingRotationalSpeed: -35, // les roues tournent dans le vide
     });
-    const pivot = new THREE.Group(), axe = formeRoue.clone();
+    const pivot = new THREE.Group(), axe = formeRoue.clone(); axe.castShadow = true;
     pivot.position.set(x, 0, z); pivot.add(axe); auto.add(pivot);
     return { pivot, axe };
   });
