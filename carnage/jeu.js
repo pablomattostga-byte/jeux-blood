@@ -663,21 +663,22 @@ function exploser(v) {
   souffler(p, parMoi(v), 1);
 }
 function souffler(p, mien, taille) { // voiture ou baril : le feu, le bruit, et tout ce qui est autour
-  const loin = p.distanceTo(corps.position);
+  const loin = p.distanceTo(corps.position), large = Math.max(1, taille); // un gros souffle porte plus loin
   for (let i = 0; i < 40 * taille; i++) jeter(p, [hasard(9), 3 + hasard(5), hasard(9)], ['#ff5a1f', '#ffb02e', '#fff0b0'][i % 3], 0.8 * taille, 0.7, 0, 2);
   secousse = Math.max(secousse, 1 / (1 + (loin / 40) ** 2));
   bruitDeChoc(taille / (1 + loin / 60), 1.7 * taille);
   for (const z of zombies) { // plus ils sont près, plus ça souffle
-    const dx = z.x - p.x, dz = z.z - p.z, d = Math.hypot(dx, dz) || 1, k = (32 - 2.6 * d) / d;
-    if (!z.vol && !z.prise && d < 10) faucher(z, { x: dx * k, z: dz * k }, mien);
+    const dx = z.x - p.x, dz = z.z - p.z, d = Math.hypot(dx, dz) || 1, k = (32 - 2.6 * d / large) / d;
+    if (!z.vol && !z.prise && d < 10 * large) faucher(z, { x: dx * k, z: dz * k }, mien);
   }
-  for (const c of colosses) if (Math.hypot(c.x - p.x, c.z - p.z) < 9 && Math.abs(c.y - p.y) < 6) frapper(c, 30 * taille, mien);
-  for (const o of objets) if (o.type.casse && !o.casse && !o.meche && o.corps.position.distanceTo(p) < 7) { o.meche = 0.08 + Math.random() * 0.15; o.mien = mien; }
+  for (const c of colosses) if (Math.hypot(c.x - p.x, c.z - p.z) < 9 * large && Math.abs(c.y - p.y) < 6) frapper(c, 30 * taille, mien);
+  for (const o of objets) if (o.type.casse && !o.casse && !o.meche && o.corps.position.distanceTo(p) < 7 * large) { o.meche = 0.08 + Math.random() * 0.15; o.mien = mien; }
   for (const v of voitures) {
     const d = v.corps.position.vsub(p), l = d.length();
-    if (l < 0.1 || l > 9 || v.morte || (v === moi && pouvoirs.explosif)) continue;
-    const k = (9 - l) / Math.max(1, v.corps.mass / 1000);
+    if (l < 0.1 || l > 9 * large || v.morte || (v === moi && pouvoirs.explosif)) continue;
+    const k = (9 * large - l) / Math.max(1, v.corps.mass / 1000);
     v.corps.velocity.x += d.x / l * k; v.corps.velocity.z += d.z / l * k; v.corps.velocity.y += k * 0.7;
+    if (v === moi) v.corps.velocity.y = Math.min(v.corps.velocity.y, 11); // plusieurs barils à la fois ne m'envoient pas dans la lune
     v.avantDV.copy(v.corps.velocity);
     if (v !== moi) { if (mien) v.heurte = monde.time; blesser(v, k * 6 * taille); }
   }
@@ -748,10 +749,18 @@ function animerEclats(dt) {
 }
 
 // ---------- Zombies : des hordes de corps solides, faits de six membres ; quelques isolés sont enragés ----------
-const MEMBRES = ZOMBIES.errant.blocs, MEMBRES_ENRAGE = MEMBRES.map(b => { const k = new THREE.Color(b[6]).multiply(new THREE.Color(...ZOMBIES.enrage.teinte)); return [...b.slice(0, 6), '#' + k.getHexString()]; });
+const MEMBRES = ZOMBIES.errant.blocs;
 const YEUX = [[0.04, 0.09, 0.09, 0.27, 1.8, -0.1, '#c8102e'], [0.04, 0.09, 0.09, 0.27, 1.8, 0.1, '#c8102e']];
 const TAILLE = 1.15, MILIEU = 1.05, TROUPE = 150, zombies = [], horde = { x: 0, z: 0, reste: 0 };
-const foule = troupeau([...MEMBRES, ...YEUX], TROUPE), peau = { errant: new THREE.Color(...ZOMBIES.errant.teinte), enrage: new THREE.Color(...ZOMBIES.enrage.teinte) };
+const foule = troupeau([...MEMBRES, ...YEUX], TROUPE), peau = {};
+const corpsDe = {}, attributs = {}, attente = {}; // par genre : ses morceaux, ce qu'il porte en plus, et quand il peut revenir
+for (const [g, k] of Object.entries(ZOMBIES)) if (g !== 'colosse') {
+  const teinter = new THREE.Color(...k.teinte);
+  peau[g] = teinter;
+  corpsDe[g] = [...MEMBRES.map(b => [...b.slice(0, 6), '#' + new THREE.Color(b[6]).multiply(teinter).getHexString()]), ...k.plus ?? []];
+  if (k.plus) attributs[g] = troupeau(k.plus, 12);
+}
+const hausse = z => ZOMBIES[z.genre].taille ?? 1;
 const PRISES = [[2.1, -0.35, -0.5, Math.PI], [2.1, -0.35, 0.5, Math.PI], [0, -0.35, 1.3, Math.PI / 2], [0, -0.35, -1.3, -Math.PI / 2]]; // où les enragés s'accrochent : capot et portières
 
 // Une boule de rayon r à la place p touche-t-elle la voiture v ? Rend la sortie la plus courte, ou null.
@@ -773,10 +782,15 @@ function toucher(v, p, r, debout) {
 }
 
 function lever(z) { // rejoint une horde, à bonne distance du joueur
-  z.genre = 'errant'; z.prise = null;
-  if (zombies.filter(a => a !== z && a.genre === 'enrage').length < R.enrages) { // un isolé, au bord de la route
-    const e = moi.etape + 40 + Math.floor(Math.random() * 90), q = surRoute(e), c = capRoute(e), cote = Math.sign(hasard(1)) * (9 + Math.random() * 14), x = q.x + Math.sin(c) * cote, y = q.z + Math.cos(c) * cote;
-    Object.assign(z, { genre: 'enrage', x, z: y, y: 0, chezX: x, chezZ: y, large: 12, cap: Math.random() * 7, phase: Math.random() * 7, vol: 0, pousse: 0, corps: null });
+  z.genre = 'errant'; z.prise = null; z.furie = 0; z.vu = false;
+  for (const [g, k] of Object.entries(ZOMBIES)) { // d'abord ceux qui sortent du lot
+    if (!k.nombre || monde.time < (attente[g] ?? 0) || zombies.filter(a => a !== z && a.genre === g).length >= R[k.nombre]) continue;
+    let x = horde.x + hasard(horde.large * 0.6), y = horde.z + hasard(horde.large * 0.6);
+    if (!k.enHorde) { // un isolé, au bord de la route
+      const e = moi.etape + 40 + Math.floor(Math.random() * 90), q = surRoute(e), c = capRoute(e), cote = Math.sign(hasard(1)) * (9 + Math.random() * 14);
+      x = q.x + Math.sin(c) * cote; y = q.z + Math.cos(c) * cote;
+    }
+    Object.assign(z, { genre: g, x, z: y, y: k.enHorde ? horde.y : 0, chezX: x, chezZ: y, large: 12, cap: Math.random() * 7, phase: Math.random() * 7, vol: 0, pousse: 0, corps: null });
     return;
   }
   if (horde.reste-- <= 0) {
@@ -794,9 +808,10 @@ function lever(z) { // rejoint une horde, à bonne distance du joueur
 // Trois effets selon la vitesse du coup : renversé d'un bloc, disloqué, ou pulvérisé.
 function faucher(z, u, mien) {
   const loin = Math.hypot(z.x - corps.position.x, z.z - corps.position.z), vite = Math.hypot(u.x, u.z), kmh = vite * 3.6;
-  const entier = kmh < R.vitesseEclat && !z.corps;
+  const special = !!ZOMBIES[z.genre].plus, entier = kmh < R.vitesseEclat && !z.corps && !special;
   const f = entier ? 0.25 : borne(0.35 + (kmh - R.vitesseEclat) / 70, 0.35, 1.3); // violence : 1 vers 95 km/h
-  if (mien && !z.corps) gagner('zombie');
+  if (!z.corps) attente[z.genre] = monde.time + (ZOMBIES[z.genre].attente ?? 0);
+  if (mien && !z.corps && z.genre !== 'porteur') gagner('zombie', R.gainZombie * (z.genre === 'hurleur' ? 3 : 1), z.genre === 'hurleur' ? 50 : 10, z.genre === 'hurleur' ? 'Hurleur' : '');
   if (mien && pouvoirs.explosif) petards.push({ p: new C.Vec3(z.x, z.y + 1, z.z), t: 0.08 + Math.random() * 0.15 });
   bruitMou(f / (1 + loin / 15));
   z.vol = 0.001; z.prise = null;
@@ -810,9 +825,22 @@ function faucher(z, u, mien) {
   }
   const dresse = z.corps ? 0.3 : 1; // déjà à terre : les morceaux partent du sol
   z.corps = null;
-  eparpiller(z.genre === 'enrage' ? MEMBRES_ENRAGE : MEMBRES, z, new THREE.Quaternion().setFromAxisAngle(HAUT, z.cap), u, f, TAILLE, dresse);
+  if (special) finir(z, mien);
+  eparpiller(corpsDe[z.furie > monde.time ? 'enrage' : z.genre], z, new THREE.Quaternion().setFromAxisAngle(HAUT, z.cap), u, f, TAILLE * hausse(z), dresse);
   for (let i = 0; i < 8 * f; i++) jeter({ x: z.x, y: z.y + 1.2 * dresse, z: z.z }, [u.x * 0.6 + hasard(5 * f), 3 * f + hasard(2), u.z * 0.6 + hasard(5 * f)], '#4c7a20', 0.16, 0.9);
 }
+function finir(z, mien) { // la dernière action de ceux qui portent quelque chose
+  const ici = new C.Vec3(z.x, z.y + 1.2, z.z), d = ici.distanceTo(corps.position);
+  if (z.genre === 'porteur') { if (mien) ouvrir({ rang: Math.floor(Math.random() * 7) }); }
+  else if (z.genre === 'kamikaze') petards.push({ p: ici, t: 0, taille: 1.1, mien: true, blesse: true });
+  else if (z.genre === 'gonfle') {
+    for (let i = 0; i < 34; i++) jeter(ici, [hasard(6), 1 + hasard(3), hasard(6)], ['#b5d83a', '#8fbf2a', '#d8ee6a'][i % 3], 0.9, 2.2, 0.05, 1.6);
+    bruitMou(1.3 / (1 + d / 20));
+    if (d < 9) brume = Math.max(brume, R.brouillard);
+    for (const a of zombies) { const dx = a.x - z.x, dz = a.z - z.z, l = Math.hypot(dx, dz) || 1; if (a !== z && !a.vol && !a.prise && l < 6.5) faucher(a, { x: dx / l * 17, z: dz / l * 17 }, mien); }
+  }
+}
+let brume = 0; // nuage vert collé au pare-brise : secondes restantes
 function eparpiller(blocs, base, q, u, f, taille = 1, dresse = 1) { // chaque bloc devient un vrai morceau
   const haut = Math.max(...blocs.map(b => b[4]));
   for (const [l, h, e, x, y, z, couleur] of blocs) {
@@ -842,6 +870,7 @@ function animerZombies(dt) {
       a.x -= dx * k; a.z -= dz * k; b.x += dx * k; b.z += dz * k;
     }
   }
+  for (const g in attributs) attributs[g].count = 0;
   zombies.forEach((z, i) => {
     if (z.corps) { // renversé : un seul bloc, qu'on peut encore éclater en repassant dessus
       const m = z.corps, u = corps.velocity;
@@ -856,8 +885,15 @@ function animerZombies(dt) {
       // sans toi ils flânent autour de leur coin ; selon « reaction », ils te fuient ou t'attaquent
       let vise = Math.sin(monde.time * 0.25 + z.phase * 0.1 + i * 2.4) * 3 + i, allure = 1, vif = 1;
       if (Math.hypot(z.chezX - z.x, z.chezZ - z.z) > z.large) vise = Math.atan2(z.z - z.chezZ, z.chezX - z.x);
-      const enrage = z.genre === 'enrage';
-      if (enrage && d < 45 && !moi.morte && !partie.finie && Math.abs(p.y - z.y) < 4) { vise = Math.atan2(-(dz + corps.velocity.z * 0.5), dx + corps.velocity.x * 0.5); allure = R.vitesseEnrage / Math.max(0.1, R.vitesseZombies); vif = 5; } // il coupe la trajectoire
+      const g = z.genre, enrage = g === 'enrage' || z.furie > monde.time, vite = Math.max(0.1, R.vitesseZombies), actif = !moi.morte && !partie.finie && Math.abs(p.y - z.y) < 4;
+      if ((enrage || g === 'kamikaze') && d < (enrage ? 45 : 55) && actif) { // il coupe la trajectoire
+        vise = Math.atan2(-(dz + corps.velocity.z * 0.5), dx + corps.velocity.x * 0.5); allure = (enrage ? R.vitesseEnrage : R.vitesseKamikaze) / vite; vif = 5;
+        if (g === 'kamikaze' && (z.bip = (z.bip ?? 0) - dt) < 0) { z.bip = 0.08 + d / 90; note(1200, 0.05, 0.16 * (1.1 - d / 55), 'square'); }
+      } else if (g === 'porteur' && d < 65) { // il détale en zigzag
+        vise = Math.atan2(dz, -dx) + Math.sin(monde.time * 1.7 + i) * 0.7; allure = R.vitessePorteur / vite; vif = 4;
+        if (!z.vu && d < 55) { z.vu = true; annoncer('Porteur de caisson !', 1); note(1568, 0.15, 0.15); note(2093, 0.2, 0.15, 'triangle', 0.12); }
+      } else if (g === 'hurleur' && d < 60) { vise = Math.atan2(-dz, dx); allure = 0; vif = 4; crier(z, d, dt); }
+      else if (g === 'gonfle') allure = 0.5;
       else if (R.reaction < 0 && d < -R.reaction * 35) { vise = Math.atan2(dz, -dx); allure = 2.6; vif = 8; }
       if (R.reaction > 0 && d < R.reaction * 70) { vise = Math.atan2(-dz, dx); vif = 2; }
       z.cap += Math.atan2(Math.sin(vise - z.cap), Math.cos(vise - z.cap)) * vers(vif, dt);
@@ -867,9 +903,10 @@ function animerZombies(dt) {
       z.y = Math.max(sol(z.x, z.z, z.y), z.y - 9 * dt); // au bord d'une passerelle, il tombe
       z.pousse = Math.min(1, z.pousse + dt); z.phase += dt * (2 + R.vitesseZombies * allure * 2.5);
       for (const v of voitures) {
-        const h = toucher(v, { x: z.x, y: borne(v.auto.position.y, z.y, z.y + 1.9), z: z.z }, 0.32, true);
+        const h = toucher(v, { x: z.x, y: borne(v.auto.position.y, z.y, z.y + 1.9 * hausse(z)), z: z.z }, ZOMBIES[g].large ?? 0.32, true);
         if (!h) continue;
         const u = v.corps.velocity, vite = u.length();
+        if (g === 'kamikaze' || (g === 'porteur' && v === moi)) { faucher(z, u, v === moi || parMoi(v)); break; } // le moindre contact suffit
         const libre = enrage && v === moi && !moi.morte && !partie.finie && vite < R.lachePas / 3.6 && PRISES.find(k => !zombies.some(a => a.prise === k));
         if (libre) { z.prise = libre; z.tient = 1; z.pousse = 1; if (!moi.mordue) annoncer('Accroché ! Dérape ou saute', 1); note(180, 0.3, 0.2, 'sawtooth'); break; }
         if (vite > R.vitesseRenverse / 3.6) {
@@ -887,9 +924,10 @@ function animerZombies(dt) {
         if (contre > 0) { const k = contre * Math.min(1, R.masseZombie / v.corps.mass * dt * 60); u.x -= h.x * k; u.z -= h.z * k; }
       }
     }
-    foule.setColorAt(i, peau[z.genre]);
-    moule.position.set(z.x, z.y, z.z); moule.rotation.set(Math.sin(z.phase) * 0.16, z.cap, z.genre === 'enrage' ? -0.35 : -0.12, 'YXZ');
-    moule.scale.setScalar(z.vol ? 0 : z.pousse * TAILLE); moule.updateMatrix();
+    const furieux = z.genre === 'enrage' || z.furie > monde.time;
+    foule.setColorAt(i, peau[furieux ? 'enrage' : z.genre]);
+    moule.position.set(z.x, z.y, z.z); moule.rotation.set(Math.sin(z.phase) * 0.16, z.cap, furieux || z.genre === 'kamikaze' ? -0.35 : z.genre === 'hurleur' ? 0.15 : -0.12, 'YXZ');
+    moule.scale.setScalar(z.vol ? 0 : z.pousse * TAILLE * hausse(z)); moule.updateMatrix();
     if (z.prise) { moule.position.set(...z.prise); moule.rotation.set(0, z.prise[3], -0.45 + Math.sin(z.phase) * 0.12, 'YXZ'); moule.updateMatrix(); moule.matrix.premultiply(auto.matrixWorld); }
     if (z.corps) { // le modèle est posé sur ses pieds, le corps tourne autour de son milieu
       const m = z.corps, t = borne((R.dureeMorceaux - m.age) * 2, 0.001, 1) * TAILLE;
@@ -897,11 +935,33 @@ function animerZombies(dt) {
       moule.matrix.compose(pied, m.q, grandeur.setScalar(t));
     }
     foule.setMatrixAt(i, moule.matrix);
+    const sac = attributs[z.genre];
+    if (sac && !z.vol && !z.corps && sac.count < 12) {
+      if (z.genre === 'kamikaze') sac.setColorAt(sac.count, Math.sin(monde.time * (z.bip < 0.4 ? 30 : 8)) > 0 ? CLAIR : BLANC); // elle clignote
+      sac.setMatrixAt(sac.count++, moule.matrix);
+    }
   });
   moule.rotation.order = 'XYZ';
   foule.count = n; foule.instanceMatrix.needsUpdate = true;
   if (foule.instanceColor) foule.instanceColor.needsUpdate = true;
+  for (const g in attributs) { attributs[g].instanceMatrix.needsUpdate = true; if (attributs[g].instanceColor) attributs[g].instanceColor.needsUpdate = true; }
+  brume = Math.max(0, brume - dt);
+  ondes.forEach(o => { o.t += dt; o.visible = o.t < 0.8; if (o.visible) { o.scale.setScalar(1 + o.t * 26); o.material.opacity = 0.55 * (1 - o.t / 0.8); } });
+  const voile = Math.round(Math.min(1, brume) * 20) / 20;
+  if (ecrits.brume !== voile) { ecrits.brume = voile; $('brume').style.opacity = voile; }
   moi.mordue = zombies.reduce((k, z) => k + !!z.prise, 0);
+}
+const CLAIR = new THREE.Color(3, 2.2, 1.6), BLANC = new THREE.Color(1, 1, 1);
+const ondes = Array.from({ length: 4 }, () => { // le cri se voit : des cercles qui s'élargissent
+  const o = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#d9c8ff', transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+  o.t = 9; o.visible = false; scene.add(o); return o;
+});
+function crier(z, d, dt) { // la horde alentour devient enragée tant qu'il tient debout
+  for (const a of zombies) if (a.genre === 'errant' && !a.vol && Math.hypot(a.x - z.x, a.z - z.z) < 22) a.furie = monde.time + 0.6;
+  if ((z.cri = (z.cri ?? 0) - dt) > 0) return;
+  z.cri = 0.9;
+  const o = ondes.reduce((a, b) => a.t > b.t ? a : b); o.t = 0; o.position.set(z.x, z.y + 2.2, z.z);
+  const v = 0.22 / (1 + d / 25); note(620, 0.5, v, 'sawtooth'); note(655, 0.5, v, 'sawtooth'); note(930, 0.35, v * 0.6, 'sawtooth', 0.1);
 }
 let chocVu = 0;
 function mordre(z, dt) { // accroché à ma voiture : il l'alourdit et l'abîme ; une glissade, un vol, une figure ou un gros choc le décroche
@@ -1086,7 +1146,7 @@ const remplissage = (() => { // arbres, caisses et barils semés par la graine, 
     else if (t < 0.6) { // une pile de caisses au bord de la route, parfois piégée
       const u = p.x + Math.sin(c) * cote * 9.5, w = p.z + Math.cos(c) * cote * 9.5, dx = Math.cos(c) * 1.5, dz = -Math.sin(c) * 1.5;
       semer('caisse', u, w, 9, c); semer('caisse', u + dx, w + dz, 9, c); semer('caisse', u + dx / 2, w + dz / 2, 9, c, 1.41);
-      if (a() < 0.6) semer('baril', u - dx, w - dz, 9);
+      if (a() < 0.15) semer('baril', u - dx, w - dz, 9);
     }
   }
   for (let i = 0; i < 45; i++) semer('arbre', (a() * 2 - 1) * BORD, (a() * 2 - 1) * BORD, 25);
@@ -1157,7 +1217,7 @@ function briser(o) {
   pied.set(0, -o.type.milieu, 0).applyQuaternion(o.corps.quaternion).add(p);
   eparpiller(o.type.eclats, pied.clone(), o.corps.quaternion, u, borne(u.length() / 28, 0.4, 1.2));
   if (o.mien) gagner('casse', o.type.prime[0] * R.gainCasse, o.type.prime[1]);
-  if (o.type.explose) souffler(p, o.mien, 0.7);
+  if (o.type.explose) souffler(p, o.mien, o.type.explose);
   else if (son && R.sonChocs) bouffee(0.8 / (1 + loin / 20), 420, 0.16);
   for (const a of objets) if (a.corps && !a.casse && a.type.masse && a.corps.position.distanceTo(p) < 4) a.corps.wakeUp(); // rien ne flotte
 }
@@ -1207,7 +1267,12 @@ function animerPouvoirs(dt) {
   for (const k in pouvoirs) if ((pouvoirs[k] -= dt) <= 0) { eteindre(k); note(330, 0.2, 0.15); }
   if (pouvoirs.nitro) moi.turbo = Math.max(moi.turbo, 0.1);
   for (const p of petards) p.t -= dt;
-  for (let n = 0; n < 2; n++) { const i = petards.findIndex(p => p.t <= 0); if (i >= 0) souffler(petards.splice(i, 1)[0].p, true, 0.3); }
+  for (let n = 0; n < 2; n++) { const i = petards.findIndex(p => p.t <= 0);
+    if (i < 0) break;
+    const { p, taille = 0.3, mien = true, blesse } = petards.splice(i, 1)[0];
+    souffler(p, mien, taille);
+    if (blesse && !pouvoirs.explosif && p.distanceTo(corps.position) < 6.5) abimer(R.degatsKamikaze / 100);
+  }
   ecrire('pouvoirs', Object.keys(pouvoirs).map(k => `${POUVOIRS[k].nom} ${Math.ceil(pouvoirs[k])}`).join('\n'));
   // on ne le voit pas, mais on l'entend : le tintement s'accélère en approchant
   if ((tinte -= dt) > 0 || partie.edition || partie.garage) return;
@@ -1251,7 +1316,7 @@ const PRIMES = { zombie: ['gainZombie', 10], coup: ['gainCoup', 25], toit: ['gai
 const partie = {};
 function commencer() {
   Object.assign(partie, { chrono: R.depart, duree: 0, score: 0, combo: 0, meilleur: 0, dernier: -99, lancee: false, finie: 0, edition: false, garage: false, prochaine: 1, porte: 0, zombie: 0, coup: 0, toit: 0, explosion: 0, casse: 0, tour: 0, sablier: 0, derapage: 0, vol: 0, volMax: 0, figure: 0, caisson: 0, colosse: 0, detruite: 0, passerelle: 0, passage: null });
-  petards.length = 0; for (const k in pouvoirs) eteindre(k);
+  petards.length = 0; brume = 0; Object.assign(attente, { hurleur: monde.time + 15, kamikaze: monde.time + 12, porteur: monde.time + 20 }); for (const k in pouvoirs) eteindre(k);
   batir();
   reparer(); moi.mordue = 0; colosses.forEach((c, i) => renvoyer(c, 8 + i * 14));
   // la grille de départ : trois de front, moi au milieu de la dernière ligne

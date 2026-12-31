@@ -87,8 +87,8 @@ export const TYPES = {
   caisse: { libelle: 'Caisse', masse: 50, casse: 4, prime: [0.3, 5], blocs: [[1.4, 1.4, 1.4, 0, 0.7, 0]], eclats: [
     [1.4, 0.7, 0.2, 0, 0.35, -0.6, '#b98a55'], [1.4, 0.7, 0.2, 0, 1.05, -0.6, '#a67844'], [1.4, 0.7, 0.2, 0, 0.35, 0.6, '#a67844'], [1.4, 0.7, 0.2, 0, 1.05, 0.6, '#b98a55'],
     [0.2, 1.4, 1, -0.6, 0.7, 0, '#96693a'], [0.2, 1.4, 1, 0.6, 0.7, 0, '#96693a'], [1, 0.2, 1, 0, 1.3, 0, '#c79a63']] },
-  baril: { libelle: 'Baril explosif', masse: 60, casse: 4, prime: [0.5, 20], explose: true, blocs: [[0.9, 1.3, 0.9, 0, 0.65, 0]], eclats: [
-    [0.9, 0.4, 0.9, 0, 0.2, 0, '#d42a1e'], [0.92, 0.4, 0.92, 0, 0.6, 0, '#f2e6d0'], [0.9, 0.5, 0.9, 0, 1.05, 0, '#d42a1e']] },
+  baril: { libelle: 'Gros baril explosif', masse: 140, casse: 4, prime: [1.5, 50], explose: 1.6, blocs: [[1.6, 2.2, 1.6, 0, 1.1, 0]], eclats: [ // explose : taille du souffle, 1 = une voiture
+    [1.6, 0.7, 1.6, 0, 0.35, 0, '#d42a1e'], [1.64, 0.6, 1.64, 0, 1, 0, '#f2e6d0'], [1.6, 0.7, 1.6, 0, 1.65, 0, '#d42a1e'], [1.2, 0.2, 1.2, 0, 2.1, 0, '#2b2827'], [0.5, 0.34, 1.7, 0, 1, 0, '#1d1b1a']] },
   arbre: { libelle: 'Arbre', masse: 70, casse: 6, prime: [0, 2], blocs: [[0.6, 5, 0.6, 0, 2.5, 0]], eclats: [
     [0.45, 1.6, 0.45, 0, 0.8, 0, '#6b4a33'], [0.45, 1.4, 0.45, 0, 2.3, 0, '#6b4a33'], [2.4, 1.6, 2.4, 0, 3.7, 0, '#8f7c45'], [1.5, 1.2, 1.5, 0, 5, 0, '#a08a50']] },
   horde: { libelle: 'Horde de zombies', blocs: [], eclats: [], fantome: [[1, 2, 1, 0, 1, 0, '#8fd14a'], [1, 2, 1, 3, 1, 2, '#8fd14a'], [1, 2, 1, 2, 1, -3, '#8fd14a']] },
@@ -122,17 +122,31 @@ export const PASSERELLES = [
 ];
 
 // Les zombies. errant : passif, en horde. enrage : isolé, il court vers toi et s'accroche. colosse : rare, lent, il arrête une voiture.
+// gonfle : mêlé à la horde, il éclate en nuage vert qui emporte ses voisins. hurleur : tant qu'il crie, la horde est enragée.
+// porteur : il fuit avec un caisson de pouvoir. kamikaze : il court vers toi avec une caisse d'explosifs.
+// nombre : le réglage qui dit combien ; attente : secondes avant d'en revoir un ; plus : ce qu'il a en plus du corps commun.
 // blocs : longueur, hauteur, épaisseur, x, y, z, couleur ; teinte multiplie les couleurs.
 export const ZOMBIES = {
   errant: { teinte: [1, 1, 1], blocs: [
     [0.3, 0.8, 0.26, 0, 0.4, -0.17, '#3b3a4a'], [0.3, 0.8, 0.26, 0, 0.4, 0.17, '#3b3a4a'], [0.38, 0.75, 0.7, 0, 1.15, 0, '#8a5a78'],
     [0.42, 0.42, 0.42, 0.05, 1.75, 0, '#8fd14a'], [0.75, 0.17, 0.17, 0.45, 1.4, -0.28, '#8fd14a'], [0.75, 0.17, 0.17, 0.45, 1.3, 0.28, '#8fd14a']] },
-  enrage: { teinte: [2.6, 0.32, 0.3] },
+  enrage: { nombre: 'enrages', attente: 3, teinte: [2.6, 0.32, 0.3] },
+  gonfle: { nombre: 'gonfles', attente: 6, enHorde: true, teinte: [1.15, 1.2, 0.35], large: 0.7, plus: [
+    [1.15, 1.05, 1.25, 0.1, 1.15, 0, '#b5d83a'], [0.35, 0.35, 0.35, 0.6, 1.4, 0.3, '#e6f07a'], [0.3, 0.3, 0.3, 0.62, 1, -0.32, '#e6f07a'], [0.35, 0.35, 0.35, -0.2, 1.7, 0.45, '#e6f07a'], [0.3, 0.3, 0.3, -0.4, 1.3, -0.5, '#e6f07a']] },
+  hurleur: { nombre: 'hurleurs', attente: 18, enHorde: true, teinte: [1.35, 0.95, 2.6], taille: 1.35, plus: [
+    [0.08, 0.3, 0.26, 0.27, 1.62, 0, '#14080f'], [0.3, 0.35, 0.5, -0.12, 2.05, 0, '#f4f0ff'], [0.16, 0.9, 0.5, -0.24, 1.6, 0, '#f4f0ff']] },
+  porteur: { nombre: 'porteurs', attente: 30, teinte: [1, 1, 1], plus: [
+    [0.85, 0.85, 0.85, -0.6, 1.35, 0, '#8a5cff'], [0.9, 0.16, 0.9, -0.6, 0.98, 0, '#2b2540'], [0.9, 0.16, 0.9, -0.6, 1.72, 0, '#2b2540'], [0.92, 0.6, 0.2, -0.6, 1.35, 0, '#f4f0ff']] },
+  kamikaze: { nombre: 'kamikazes', attente: 12, teinte: [0.5, 0.45, 0.45], plus: [
+    [0.8, 0.9, 0.95, -0.55, 1.35, 0, '#d42a1e'], [0.84, 0.2, 0.99, -0.55, 1.35, 0, '#ffd23f'], [0.1, 0.5, 0.1, -0.55, 2, 0, '#1d1b1a'], [0.24, 0.24, 0.24, -0.55, 2.3, 0, '#fff0b0']] },
   colosse: { epaule: [0.1, 2.8], blocs: [
     [0.8, 1.2, 0.75, 0, 0.6, -0.55, '#3b3a4a'], [0.8, 1.2, 0.75, 0, 0.6, 0.55, '#3b3a4a'], [1.4, 1.7, 2.2, 0, 2, 0, '#5d3f58'], [0.5, 1, 1.6, 0.75, 1.7, 0, '#7db942'],
     [1.2, 0.6, 2.8, 0, 2.9, 0, '#7db942'], [0.75, 0.7, 0.75, 0.45, 3.35, 0, '#8fd14a'], [0.06, 0.15, 0.16, 0.84, 3.42, -0.18, '#ffb02e'], [0.06, 0.15, 0.16, 0.84, 3.42, 0.18, '#ffb02e']],
   bras: [[0.55, 1.9, 0.55, 0, -0.85, -1.65, '#7db942'], [0.55, 1.9, 0.55, 0, -0.85, 1.65, '#7db942'], [0.9, 0.8, 0.9, 0, -2, -1.65, '#8a4a26'], [0.9, 0.8, 0.9, 0, -2, 1.65, '#8a4a26']] },
 };
+
+// Les dépôts : trois gros barils empilés, sur des sommets et dans des creux loin de la route.
+const depot = (x, z, haut = 0) => [['baril', x, z - 0.95, 0, haut], ['baril', x, z + 0.95, 0, haut], ['baril', x, z, 0, haut + 2.23]];
 
 // Posés à la main : [type, x, z, cap, hauteur au-dessus du sol]
 export const OBJETS = [
@@ -155,4 +169,6 @@ export const OBJETS = [
   ['horde', -65, -5, 0], ['horde', 165, -45, 0], ['horde', -190, 60, 0], ['horde', 40, 105, 0], ['bus', 190, -120, 2],
   // les caissons : derrière les collines, au fond de la ruelle, dans les coins ; aucun n'est annoncé
   ...[[-320, -80], [-144, -120], [40, -112], [160, 32], [24, 88], [80, 152], [352, 152], [-88, -344], [192, -336], [104, -352], [88, -16], [144, 344], [-112, 328], [-344, 312], [-336, -264]].map(([x, z]) => ['caisson', x, z]),
+  ...[[50, -125], [-210, -155], [320, 100], [260, 170], [180, -310], [175, 350], [-135, 350], [-350, 65], [350, -85], [-350, -70], [-55, 350]].flatMap(([x, z]) => depot(x, z)),
+  ...depot(10, -62, 3.5), // sur le toit du hangar
 ];

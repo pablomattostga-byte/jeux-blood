@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Carnage</title>
-<meta name="claude:search" content="Prototype de jeu de course et de destruction en 3D pour téléphone. On suit une route en boucle de porte en porte, on percute une meute de onze voitures, on fauche des zombies, on évite les enragés et les colosses, on coupe les virages par des passerelles en hauteur, on cherche des sabliers et des caissons de pouvoir cachés à l’écart, et tout recharge le chrono. Un éditeur intégré permet de poser tremplins, bâtiments et hordes.">
+<meta name="claude:search" content="Prototype de jeu de course et de destruction en 3D pour téléphone. On suit une route en boucle de porte en porte, on percute une meute de onze voitures, on fauche des zombies, on évite les enragés, les kamikazes et les colosses, on rattrape les porteurs de caisson, on coupe les virages par des passerelles en hauteur, on cherche des sabliers et des caissons de pouvoir cachés à l’écart, et tout recharge le chrono. Un éditeur intégré permet de poser tremplins, bâtiments et hordes.">
 <meta name="viewport" content="viewport-fit=cover,width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <style>
 *{box-sizing:border-box}
@@ -19,6 +19,8 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
 #haut button{pointer-events:auto;width:40px;padding:0;background:none;font-size:20px;text-shadow:inherit;opacity:.85}
 #vitesse{min-width:80px;padding-top:8px;text-align:right;font-size:20px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums}
 #vitesse::after{content:' km/h';font-size:13px;font-weight:600}
+/* nuage vert : des taches opaques sur les côtés, on devine encore la route au centre */
+#brume{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(circle at 22% 38%,#a9cf35cc 0 16%,#0000 30%),radial-gradient(circle at 80% 30%,#94bf28cc 0 14%,#0000 28%),radial-gradient(circle at 74% 62%,#b9dc45cc 0 13%,#0000 27%),radial-gradient(circle at 30% 70%,#8fb824cc 0 15%,#0000 30%),radial-gradient(circle at 50% 50%,#a9cf3544 0 30%,#a9cf3599 90%)}
 #direction{position:absolute;left:0;bottom:0;width:50%;height:65%}
 #rail{position:absolute;left:10px;bottom:16px;width:134px;height:50px;border-radius:25px;border:2px solid #fff5;pointer-events:none}
 #pouce{position:absolute;left:50%;top:3px;width:40px;height:40px;margin-left:-20px;border-radius:50%;background:#fff9}
@@ -87,6 +89,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
 </head>
 <body>
 <div id="bords">
+<div id="brume"></div>
 <div id="direction"><div id="rail"><div id="pouce"></div></div></div>
 <div id="droite">
   <div class="pad" id="derapage">Dérapage</div>
