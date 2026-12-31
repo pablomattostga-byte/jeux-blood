@@ -4,10 +4,12 @@
 <meta charset="utf-8">
 <title>Carnage</title>
 <meta name="claude:search" content="Prototype de jeu de course et de destruction en 3D pour téléphone. On suit une route en boucle de porte en porte, on percute une meute de onze voitures, on fauche des zombies, on cherche des sabliers et des caissons de pouvoir cachés à l’écart, et tout recharge le chrono. Un éditeur intégré permet de poser tremplins, bâtiments et hordes.">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="viewport-fit=cover,width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <style>
 *{box-sizing:border-box}
 body{margin:0;position:fixed;inset:0;overflow:hidden;background:#dca36c;color:#fff;color-scheme:dark;font:600 16px/1.3 system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+/* l'image couvre tout l'écran ; ce qui se lit et se touche évite les encoches et la barre de l'application */
+#bords{position:absolute;inset:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
 canvas{position:absolute;inset:0;display:block}
 button,.pad{border:0;color:#fff;background:#1c1a19b8;font:inherit;border-radius:12px}
 button{min-height:44px;padding:0 14px}
@@ -53,12 +55,12 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
 #chrono.urgent{color:#ff3b1f}
 #score{font-size:14px;line-height:1}
 #gain{position:absolute;top:40px;left:80px;right:80px;text-align:center;font-size:17px;line-height:1.15;font-weight:800;opacity:0;white-space:pre-wrap;pointer-events:none;text-shadow:0 1px 5px #000c}
-#fin{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:10px;padding:20px;text-align:center;background:#1c1a19c9}
+#fin{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:10px;padding:20px;text-align:center;background:#1c1a19c9;box-shadow:0 0 0 100vmax #1c1a19c9;overflow-y:auto}
 #fin h1{margin:0;font-size:36px;line-height:1.05}
 #fin p{margin:0;max-width:30ch;font-weight:500}
 #bilan-score{font-size:76px;line-height:1;font-weight:800;color:#ff7a4d}
 #rejouer{margin-top:12px;min-height:60px;padding:0 40px;font-size:22px;background:#ff5a2b;color:#1c0d06}
-#garage{position:absolute;left:0;right:0;bottom:0;max-width:480px;margin:auto;padding:16px 16px 28px;display:grid;gap:12px;background:#1c1a19e0;border-radius:18px 18px 0 0}
+#garage{position:absolute;left:0;right:0;bottom:0;max-width:480px;margin:auto;padding:16px 16px 28px;display:grid;gap:12px;background:#1c1a19e0;border-radius:18px 18px 0 0;box-shadow:0 80px 0 #1c1a19e0}
 #defile{display:grid;grid-template-columns:60px 1fr 60px;align-items:center;text-align:center}
 #defile button{min-height:56px;font-size:20px;background:#3a3634}
 #garage h1{margin:0;font-size:34px;line-height:1.05}
@@ -69,11 +71,20 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
 #notes b{display:block;height:100%;background:#ff7a4d;transition:width .2s}
 #partir{min-height:60px;font-size:22px;background:#ff5a2b;color:#1c0d06}
 .au-garage :is(#haut,#info,#pouvoirs,#droite,#direction,#gain){display:none}
-@media (max-height:480px){#saut{right:100px;bottom:112px}#garage{max-width:360px;margin-right:0;gap:6px;padding:10px 16px}#garage p{min-height:0}}
+@media (max-height:480px){ /* téléphone couché, parfois à peine 260 px de haut */
+#saut{right:100px;bottom:112px}
+#panneau{max-height:calc(100% - 56px)}
+#garage{top:0;width:44%;max-width:360px;margin-right:0;align-content:space-evenly;gap:4px;padding:6px 14px 8px;border-radius:0;box-shadow:0 0 0 0 #0000;overflow-y:auto}
+#garage h1{font-size:24px}#garage p{min-height:0;font-size:13px}#defile button{min-height:40px}
+#notes{gap:2px;font-size:13px;line-height:1.25}#notes i{height:8px}#partir{min-height:46px;font-size:19px}
+#fin{grid-template-columns:auto auto;gap:6px 10px;padding:8px}#fin>:not(button){grid-column:span 2}
+#fin h1{font-size:22px}#bilan-score{font-size:42px}#fin p{max-width:80ch;font-size:13px}#rejouer{margin:0;min-height:46px;font-size:18px}
+}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
+<div id="bords">
 <div id="direction"><div id="rail"><div id="pouce"></div></div></div>
 <div id="droite">
   <div class="pad" id="derapage">Dérapage</div>
@@ -84,6 +95,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
 <div id="haut">
   <button id="ouvrir" aria-label="Réglages">☰</button>
   <button id="remettre" aria-label="Remettre la voiture sur ses roues">↺</button>
+  <button id="plein" aria-label="Plein écran" hidden>⛶</button>
   <div id="temps"><span id="chrono"></span><span id="score">0</span></div>
   <span id="vitesse">0</span>
 </div>
@@ -121,6 +133,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
   <button id="changer">Changer de voiture</button>
 </div>
 <div id="message">Chargement…</div>
+</div>
 <script>
 addEventListener('error', e => { const m = document.getElementById('message'); m.hidden = false; m.textContent = 'Erreur : ' + (e.message || 'un fichier ne se charge pas'); }, true);
 </script>

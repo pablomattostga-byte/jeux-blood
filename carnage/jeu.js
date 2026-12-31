@@ -1089,7 +1089,7 @@ function bilan() {
   $('bilan-detail').textContent = `${n(p.zombie, 'zombie')}, ${n(p.explosion, 'voiture')}, ${n(p.tour, 'tour')}, ${p.sablier} sablier${p.sablier > 1 ? 's' : ''} sur ${total}, ${n(p.caisson, 'caisson')}, ${n(p.derapage, 'turbo')}, ${n(p.figure, 'acrobatie')}, vol le plus long ${p.volMax.toFixed(1).replace('.', ',')} s, enchaînement ×${p.meilleur}, tenu ${min}:${sec}`;
   $('fin').hidden = false;
 }
-$('rejouer').onclick = e => { commencer(); lireCommandes(); e.currentTarget.blur(); };
+$('rejouer').onclick = e => { pleinEcran(); commencer(); lireCommandes(); e.currentTarget.blur(); };
 
 // ---------- Garage : la voiture tourne à l'écran, on choisit, on part ----------
 const NOTES = { Vitesse: p => p.vitesse, Reprise: p => p.acceleration, Chocs: p => p.coup, Dérapage: p => p.controle * p.courbe / p.charge, 'Hors route': p => -p.terrain };
@@ -1116,7 +1116,7 @@ function garer() {
 }
 $('precedente').onclick = () => { prendre(voiture - 1); note(440, 0.08, 0.12); };
 $('suivante').onclick = () => { prendre(voiture + 1); note(494, 0.08, 0.12); };
-$('partir').onclick = e => { commencer(); regard.set(Math.cos(capRoute(0)), 0, -Math.sin(capRoute(0))); lireCommandes(); e.currentTarget.blur(); note(660, 0.15, 0.15); };
+$('partir').onclick = e => { pleinEcran(); commencer(); regard.set(Math.cos(capRoute(0)), 0, -Math.sin(capRoute(0))); lireCommandes(); e.currentTarget.blur(); note(660, 0.15, 0.15); };
 $('changer').onclick = $('garer').onclick = garer;
 
 // ---------- Chocs : secousse et bruit ----------
@@ -1307,6 +1307,14 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { touches.delete(e.code); lireCommandes(); });
 addEventListener('blur', () => { touches.clear(); doigts.clear(); doigtVolant = null; volantDoigt = hautDoigt = 0; lireCommandes(); });
 addEventListener('contextmenu', e => e.preventDefault());
+// Plein écran : cache la barre de l'application ou du navigateur. Certains téléphones le refusent, le jeu continue alors tel quel.
+function pleinEcran() {
+  if (document.fullscreenElement) return;
+  try { document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.catch(() => {}); } catch {}
+}
+const montrerPlein = () => { $('plein').hidden = !document.fullscreenEnabled || !!document.fullscreenElement; };
+$('plein').onclick = e => { pleinEcran(); e.currentTarget.blur(); };
+document.addEventListener('fullscreenchange', () => { montrerPlein(); dimensionner(); }); montrerPlein();
 $('remettre').onclick = e => { remettre(); debosseler(moi); e.currentTarget.blur(); };
 
 // ---------- Curseurs ----------
