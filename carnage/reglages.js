@@ -1,10 +1,10 @@
 // Toutes les valeurs à régler : nom: [valeur, minimum, maximum, pas, 'libellé du curseur']
 export const REGLAGES = {
   'Dérapage et vols': {
-    turbo: [24, 0, 60, 1, 'Force du turbo'],
+    turbo: [10, 0, 60, 1, 'Force du turbo'],
     dureeTurbo: [1, 0, 3, 0.1, 'Durée du turbo (×)'],
-    amorce: [7, 0, 20, 0.5, 'Vivacité du départ en dérapage'],
-    charge: [0.5, 0.2, 2, 0.1, 'Temps pour charger un palier (s)'],
+    amorce: [4, 0, 20, 0.5, 'Vivacité du départ en dérapage'],
+    charge: [0.9, 0.2, 2, 0.1, 'Temps pour charger un palier (s)'],
     sortie: [1, 0, 1, 0.05, 'Vitesse gardée en sortie de dérapage'],
     gainDerapage: [1, 0, 5, 0.1, 'Temps gagné par turbo (×)'],
     gainVol: [1.5, 0, 6, 0.1, 'Temps gagné par seconde de vol'],
@@ -47,7 +47,7 @@ export const REGLAGES = {
     tempsToit: [8, 1, 30, 1, 'Temps passé sur le toit (s)'],
   },
   Moteur: {
-    acceleration: [15, 4, 40, 1, 'Accélération'],
+    acceleration: [11, 4, 40, 1, 'Accélération'],
     vitesseMax: [160, 60, 300, 5, 'Vitesse maximale (km/h)'],
     freinage: [24, 5, 60, 1, 'Freinage'],
   },
@@ -59,9 +59,9 @@ export const REGLAGES = {
   },
   Tenue: {
     adherence: [2.2, 0.5, 6, 0.1, 'Adhérence'],
-    arriere: [0.92, 0.4, 1.3, 0.02, 'Adhérence de l’arrière'],
+    arriere: [1.04, 0.4, 1.3, 0.02, 'Adhérence de l’arrière'],
     derapage: [0.5, 0.1, 1, 0.05, 'Adhérence en dérapage'],
-    angleDerapage: [35, 10, 120, 5, 'Angle maximal de dérapage'],
+    angleDerapage: [22, 10, 120, 5, 'Angle maximal de dérapage'],
     elan: [30, 0, 40, 1, 'Élan gardé en dérapage'],
     roulis: [0.08, 0, 1, 0.02, 'Tendance à se retourner'],
   },
