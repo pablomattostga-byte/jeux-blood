@@ -40,19 +40,31 @@ export const VEHICULES = [
     masse: 0.85, vitesse: 1.1, coup: 0.8, terrain: 1.3, controle: 1.2, courbe: 1.1, angle: 1.3, charge: 0.75 },
 ];
 
+// Les caractères : portee = distance où elle s'occupe de toi (m), hargne et calme = durée d'une attaque puis du répit (s),
+// prime = ce que rapporte sa destruction (×). Leur façon de conduire est dans « decider ».
+export const CARACTERES = {
+  pilote: { nom: 'Pilote', portee: 0, hargne: 0, calme: 9 }, // ne pense qu'à la course
+  belier: { nom: 'Bélier', portee: 70, hargne: 9, calme: 5 }, // charge par-derrière
+  crampon: { nom: 'Crampon', portee: 55, hargne: 10, calme: 4 }, // colle et pousse de côté
+  bouchon: { nom: 'Bouchon', portee: 60, hargne: 10, calme: 5 }, // passe devant et freine
+  kamikaze: { nom: 'Kamikaze', portee: 150, hargne: 12, calme: 9 }, // fait demi-tour et arrive en face
+  zinzin: { nom: 'Zinzin', portee: 35, hargne: 5, calme: 4 }, // zigzague, puis se jette sur toi
+  froussard: { nom: 'Froussard', portee: 45, hargne: 3, calme: 0, prime: 2 }, // s'enfuit
+};
+
 // La meute : les mêmes formes, en plus rouillé. masse, solidite et allure multiplient les réglages « Adversaires ».
 export const RIVAUX = [
-  { couleur: '#2f6f9e', masse: 1, solidite: 1, allure: 1.05, ...FORMES.berline },
-  { couleur: '#c9b28a', masse: 0.65, solidite: 0.6, allure: 1.2, ...FORMES.buggy },
-  { couleur: '#6b4a8f', masse: 2.6, solidite: 2.2, allure: 0.9, ...FORMES.camion },
-  { couleur: '#7a3b22', masse: 0.9, solidite: 0.8, allure: 1.15, ...FORMES.epave },
-  { couleur: '#4f6b3a', masse: 1.8, solidite: 1.5, allure: 0.95, ...FORMES.fourgon },
-  { couleur: '#2b2a2d', masse: 0.9, solidite: 0.8, allure: 1.2, ...FORMES.coupe },
-  { couleur: '#a8a096', masse: 1, solidite: 1, allure: 1, ...FORMES.berline },
-  { couleur: '#8c2f2a', masse: 1.9, solidite: 1.6, allure: 0.92, ...FORMES.fourgon },
-  { couleur: '#5f7f86', masse: 0.7, solidite: 0.7, allure: 1.1, ...FORMES.epave },
-  { couleur: '#b07a3c', masse: 0.65, solidite: 0.6, allure: 1.15, ...FORMES.buggy },
-  { couleur: '#55504a', masse: 2.4, solidite: 2, allure: 0.88, ...FORMES.camion },
+  { caractere: 'pilote', couleur: '#2f6f9e', masse: 1, solidite: 1, allure: 1.05, ...FORMES.berline },
+  { caractere: 'zinzin', couleur: '#c9b28a', masse: 0.65, solidite: 0.6, allure: 1.2, ...FORMES.buggy },
+  { caractere: 'bouchon', couleur: '#6b4a8f', masse: 2.6, solidite: 2.2, allure: 0.9, ...FORMES.camion },
+  { caractere: 'belier', couleur: '#7a3b22', masse: 0.9, solidite: 0.8, allure: 1.15, ...FORMES.epave },
+  { caractere: 'crampon', couleur: '#4f6b3a', masse: 1.8, solidite: 1.5, allure: 0.95, ...FORMES.fourgon },
+  { caractere: 'pilote', couleur: '#2b2a2d', masse: 0.9, solidite: 0.8, allure: 1.2, ...FORMES.coupe },
+  { caractere: 'crampon', couleur: '#a8a096', masse: 1, solidite: 1, allure: 1, ...FORMES.berline },
+  { caractere: 'belier', couleur: '#8c2f2a', masse: 1.9, solidite: 1.6, allure: 0.92, ...FORMES.fourgon },
+  { caractere: 'kamikaze', couleur: '#5f7f86', masse: 0.7, solidite: 0.7, allure: 1.1, ...FORMES.epave },
+  { caractere: 'froussard', couleur: '#b07a3c', masse: 0.65, solidite: 0.6, allure: 1.15, ...FORMES.buggy },
+  { caractere: 'bouchon', couleur: '#55504a', masse: 2.4, solidite: 2, allure: 0.88, ...FORMES.camion },
 ];
 
 // Une seule sorte d'objet. Un bloc : longueur, hauteur, épaisseur, x, y, z, couleur, angle.

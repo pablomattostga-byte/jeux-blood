@@ -43,9 +43,12 @@ export const REGLAGES = {
   },
   Adversaires: {
     allureCible: [95, 0, 200, 5, 'Leur vitesse (km/h, 0 = immobiles)'],
+    agressivite: [1, 0, 2, 0.1, 'Agressivité (0 = elles t’ignorent)'],
+    brutalite: [1, 0, 2.5, 0.1, 'Force de leurs coups'],
     meute: [1, 0, 2, 0.1, 'Rester groupés autour de toi'],
     masseCible: [700, 200, 3000, 50, 'Leur poids (toi : 1000)'],
     solidite: [60, 20, 500, 10, 'Leur solidité'],
+    usure: [10, 0, 40, 1, 'Dégâts quand tu les pousses (par s)'],
     acharnement: [2, 1, 5, 0.5, 'Dégâts multipliés sur le toit'],
     tempsToit: [8, 1, 30, 1, 'Temps passé sur le toit (s)'],
   },
@@ -80,6 +83,9 @@ export const REGLAGES = {
     gravite: [14, 5, 30, 0.5, 'Gravité'],
     controleAir: [2.5, 0, 10, 0.5, 'Pivoter en l’air'],
     stabiliteAir: [4, 0, 15, 0.5, 'Se remettre à plat en l’air'],
+    glissade: [1.6, 0, 4, 0.1, 'Glissade en retombant de travers (s)'],
+    rattrape: [2.6, 0.5, 8, 0.1, 'Vitesse pour se remettre droit'],
+    redresse: [4.5, 0, 10, 0.5, 'Basculer du flanc sur les roues'],
   },
   Caméra: {
     distance: [7, 3, 15, 0.5, 'Distance'],
