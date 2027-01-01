@@ -137,7 +137,7 @@ for (const v of voitures) {
   vetir(v);
 }
 function vetir(v) { // les tôles et les roues du véhicule que les règles viennent de lui donner
-  const p = v.profil, [l, , e] = p.caisse, [k1, k2] = GROSSEUR[p.modele] ?? [1, 1];
+  const p = v.profil, [l, , e] = p.caisse, [k1 = 1, k2 = 1, l1 = 1, l2 = 1] = GROSSEUR[p.modele] ?? [];
   for (const t of [...v.toles.splice(0), ...v.lueurs?.splice(0) ?? []]) { v.auto.remove(t); t.geometry.dispose(); t.material.dispose(); }
   const tole = pieces => { const t = new THREE.Mesh(modele(pieces, true), peinture()); t.castShadow = t.receiveShadow = true; v.auto.add(t); v.toles.push(t); return t; };
   tole(voiture(p, p.niveaux ?? { parechocs: 2, moteur: 2, blindage: 1 }, v === moi ? 1 : 0));
@@ -151,10 +151,12 @@ function vetir(v) { // les tôles et les roues du véhicule que les règles vien
   }
   for (const t of v.toles) { t.userData.neuf = t.geometry.attributes.position.array.slice(); t.userData.couleur = t.material.color.clone(); }
   v.roues.forEach((r, i) => {
-    const x = (i < 2 ? 1 : -1) * (l / 2 - 0.68), z = (i % 2 ? 1 : -1) * (e / 2 - 0.02), k = i < 2 ? k1 : k2, large = p.modele === 'teigne' && i > 1 ? 1.25 : 1;
-    r.axe.geometry = v !== moi ? formeRoue.geometry : p.modele === 'teigne' ? roueSport : belleRoue;
+    const x = (i < 2 ? 1 : -1) * (l / 2 - 0.68), z = (i % 2 ? 1 : -1) * (e / 2 - 0.02), k = r.taille = i < 2 ? k1 : k2, large = i < 2 ? l1 : l2;
+    r.axe.geometry = v !== moi ? formeRoue.geometry : ['teigne', 'guillotine'].includes(p.modele) ? roueSport : belleRoue;
     r.axe.castShadow = v === moi; // l'ombre de la caisse couvre celle des roues
     r.pivot.position.set(x, -0.3, z - Math.sign(z) * (0.16 * large + 0.02)); r.axe.scale.set(k, k, -Math.sign(z) * large); r.axe.position.y = RAYON * (k - 1); // dessinée sous l'aile, jante dehors ; plus grande, elle reste posée au sol
+    r.axe.visible = p.modele !== 'bourrasque' && !(p.modele === 'toupie' && i === 1); if (p.modele === 'toupie' && i < 2) r.pivot.position.z = 0; // un trois-roues ; un hydroglisseur n'en a pas
+    r.epaisse = large;
   });
 }
 const ARC = new THREE.Color('#25c4ff').multiplyScalar(1.5), ARC_VIF = new THREE.Color('#9cecff').multiplyScalar(1.5); // plus clairs que du blanc : ils débordent de lumière
@@ -168,7 +170,7 @@ function gresiller(dt) { // un arc grimpe entre les électrodes, se rompt, repar
   });
 }
 let heure = 0;
-function actionner(v, dt) { // Broyeuse, Brasier, Corbillard, à moi ou au chef : ce qui s'anime tant que le pouvoir dure
+function actionner(v, dt) { // à moi ou au chef : ce qui s'anime tant que le pouvoir dure
   const m = v.mobiles, actif = !v.morte && (v === moi ? pouvoirs[v.profil.special] > 0 : v.actif > 0), f = v.fougue += ((actif ? 1 : 0) - v.fougue) * Math.min(1, dt * 7);
   if (m.haut) { // la mâchoire claque, les rouleaux s'emballent ; sinon ils tournent avec les roues
     const k = f * Math.abs(Math.sin(heure * 9)), w = v.morte ? 0 : dt * (v.corps.velocity.length() * 0.12 + 15 * f);
@@ -178,6 +180,22 @@ function actionner(v, dt) { // Broyeuse, Brasier, Corbillard, à moi ou au chef 
     m.jet.visible = actif; m.jet.scale.set(0.75 + Math.random() * 0.6, 0.85 + Math.random() * 0.35, 1);
     if (!v.morte) m.citerne.material.color.copy(m.citerne.userData.couleur).multiply(CHAUD.setRGB(1 + 1.6 * f, 1 + 1.1 * f, 1));
   }
+  if (m.queue) { // la queue se balance ; pendant le dard, elle se tourne vers sa proie et se détend
+    const t = m.queue, pique = v.pique > 0 ? Math.sin(Math.min(1, (0.34 - v.pique) / 0.34) * Math.PI) : 0, q = v.proie?.corps.position;
+    if (q) { const d = cible3.copy(q).sub(v.lieu); v.visee = Math.atan2(-(d.x * v.droite.x + d.z * v.droite.z), d.x * v.avant.x + d.z * v.avant.z); }
+    const cap = f > 0.05 && (q || v.pique > 0) ? v.visee : 0.12 * Math.sin(heure * 2.3) * (1 + f);
+    t.rotation.order = 'YZX'; t.rotation.y += Math.atan2(Math.sin(cap - t.rotation.y), Math.cos(cap - t.rotation.y)) * Math.min(1, dt * 22);
+    t.rotation.z = 0.05 * Math.sin(heure * 3.1) + 0.15 * f - 0.55 * pique; t.scale.setScalar(1 + 0.12 * f + 0.9 * pique);
+  }
+  if (m.couperet) m.couperet.position.y = -0.62 * f * Math.max(0, Math.sin(heure * 11)) - (v.tranche > 0 ? 0.1 : 0); // la lame tombe et remonte
+  if (m.rabatteur) { m.rabatteur.rotation.z -= v.morte ? 0 : dt * (v.allure * 0.25 + 1.2 + 16 * f); m.rabatteur.scale.set(1 + 0.25 * f, 1 + 0.25 * f, 1); }
+  if (m.trompe) m.trompe.rotation.z = 0.06 * Math.sin(heure * 2.1) + f * (1.25 + 0.12 * Math.sin(heure * 9)); // elle barrit
+  if (m.scie) { v.toupille = f > 0.02 ? (v.toupille ?? 0) + dt * 19 * f : 0; m.scie.scale.set(1 + 0.3 * f, 1, 1 + 1.0 * f); m.scie.rotation.y = 0; } else v.toupille = 0;
+  if (m.helice) {
+    if (!v.morte) m.helice.rotation.x += dt * (9 + Math.abs(v.allure) * 0.6 + 30 * f); m.vent.visible = !v.morte; m.rafale.visible = f > 0.03 && !v.morte; m.rafale.rotation.x += dt * 13; m.rafale.scale.setScalar(0.4 + 0.6 * f); m.rafale.material.color.setScalar(0.75 * f); m.vent.material.color.setScalar(0.12 + Math.min(0.2, Math.abs(v.allure) * 0.006) + 0.6 * f);
+    if (v.auSol && !v.morte && v.allure > 4 && Math.random() < dt * 45) { const c = Math.random() < 0.5 ? -1 : 1, u = v.corps.velocity; jeter(pied.copy(v.lieu).addScaledVector(v.droite, c * 1.1).addScaledVector(v.avant, Math.random() * 3 - 2).addScaledVector(v.haut, -0.6), [u.x * 0.4 + v.droite.x * c * 3, 0.8, u.z * 0.4 + v.droite.z * c * 3], '#cbb48a', 0.3, 0.5, 0.1, 2); } // la jupe chasse la poussière
+  }
+  if (m.trompe || v.gros) v.roues.forEach(r => { const k = r.taille * (1 + 0.5 * v.gros); r.axe.scale.set(k, k, Math.sign(r.axe.scale.z) * r.epaisse * (1 + 0.25 * v.gros)); r.axe.position.y = RAYON * (k - 1 - 1.6 * v.gros); });
   if (m.couvercle) { // le cercueil s'ouvre et bat ; entrouvert le reste du temps
     m.couvercle.rotation.x = -0.14 - f * (1.35 + 0.12 * Math.sin(heure * 13)); m.lueur.visible = f > 0.05; m.lueur.material.color.setScalar(f * (1.3 + 0.3 * Math.sin(heure * 17)));
   }
@@ -196,7 +214,8 @@ function calciner(v) { for (const t of v.toles) { t.material.color.set('#1b1817'
 function refaire(v) { for (const t of v.toles) t.material.color.copy(t.userData.couleur); for (const r of v.roues) r.pivot.visible = true; debosseler(v); }
 function rouler() { // chaque voiture là où la physique l'a mise
   for (const v of voitures) {
-    v.auto.position.copy(v.lieu); v.auto.quaternion.copy(v.tourne);
+    v.auto.position.copy(v.lieu); v.auto.quaternion.copy(v.tourne); v.auto.scale.y = v.plate ? 0.45 : 1;
+    if (v.toupille) v.auto.rotateY(v.toupille);
     v.auto.updateMatrixWorld();
     v.vehicule.wheelInfos.forEach((r, i) => {
       v.roues[i].pivot.position.y = Math.min(-0.2, r.chassisConnectionPointLocal.y - r.suspensionLength); // jamais à travers le capot

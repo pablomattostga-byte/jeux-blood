@@ -241,7 +241,7 @@ const RAYON = 0.42, REPOS = 0.47;
 const AVANT = new C.Vec3(1, 0, 0), HAUT = new C.Vec3(0, 1, 0), DROITE = new C.Vec3(0, 0, 1);
 
 // Ce qu'un véhicule multiplie quand sa ligne n'en dit rien, et la forme de base : [longueur, hauteur, largeur], puis le recul de la cabine
-const NEUTRE = { masse: 1, vitesse: 1, acceleration: 1, direction: 1, adherence: 1, coup: 1, controle: 1, courbe: 1, angle: 1, charge: 1, turbo: 1, terrain: 1, degats: 1, plus: [] };
+const NEUTRE = { masse: 1, vitesse: 1, acceleration: 1, direction: 1, adherence: 1, coup: 1, controle: 1, courbe: 1, angle: 1, charge: 1, turbo: 1, terrain: 1, degats: 1, frein: 1, roulis: 1, plus: [] };
 function habiller(v, ligne) { // donne à la voiture la forme, le poids et le caractère d'un véhicule
   const p = v.profil = { ...NEUTRE, ...ligne }, [l, h, e] = p.caisse, [cl, ch, ce, cx] = p.cabine, y = h / 2 - 0.2, cy = h - 0.2 + ch / 2 - 0.02;
   for (const f of [...v.corps.shapes]) v.corps.removeShape(f);
@@ -267,7 +267,7 @@ function creerVoiture(ligne, type) {
   const v = { // lieu et tourne : là où on la voit, entre deux pas de physique
     corps, vehicule, lieu: corps.interpolatedPosition, tourne: corps.interpolatedQuaternion, avant: new C.Vec3(), haut: new C.Vec3(), droite: new C.Vec3(), avantDV: new C.Vec3(),
     cmd: { volant: 0, gaz: 0, frein: 0, main: 0, saut: 0, haut: 0 }, volant: 0, auSol: 0, tempsAir: 0, tempsSol: 0, figure: null, figures: [], saute: false, touche: -1, tenu: 0, demande: 0, tempsDos: 0, cogne: -9, glisse: 0, allure: 0, vie: 1, morte: 0,
-    type, heurte: -9, charge: 0, palier: 0, turbo: 0, sortie: 0, sens: 0, cap: 0, lance: 0, perte: 0, travers: 0, etape: 0, voie: 0, loin: 0, bloquee: 0, recule: 0, colle: 0, sensRoute: 1, attaque: false, piste: null, rang: 0, sensPiste: 1, guet: 0, calee: 0, feu: 0, actif: 0, repit: 0, humeur: 0, rancune: 0, remise: { t: -99, x: 0, z: 0 },
+    type, heurte: -9, charge: 0, palier: 0, turbo: 0, sortie: 0, sens: 0, cap: 0, lance: 0, perte: 0, travers: 0, etape: 0, voie: 0, loin: 0, bloquee: 0, recule: 0, colle: 0, sensRoute: 1, attaque: false, piste: null, rang: 0, sensPiste: 1, guet: 0, calee: 0, feu: 0, actif: 0, repit: 0, humeur: 0, rancune: 0, gros: 0, fauchee: 0, remise: { t: -99, x: 0, z: 0 },
   };
   corps.addEventListener('collide', e => { // premier contact, avant que la physique ne réponde
     const k = e.contact, force = Math.abs(k.getImpactVelocityAlongNormal());
@@ -283,6 +283,7 @@ let heurt = null;
 // Le chef du circuit : sa voiture est à gagner
 const typeChef = () => { const v = VEHICULES.find(v => v.trophee === CIRCUITS.indexOf(carte)); return { ...v, ...v.chef, caractere: 'chef', niveaux: { parechocs: 3, moteur: 3, blindage: 3 } }; };
 const moi = creerVoiture(VEHICULES[0]), chef = creerVoiture(typeChef(), typeChef()), rivaux = [chef, ...RIVAUX.map(t => creerVoiture(t, t))], voitures = [moi, ...rivaux];
+const RIVALE = 4; for (const v of rivaux) v.corps.collisionFilterGroup = RIVALE; // pour pouvoir leur passer dessus
 const { corps, cmd, avant } = moi;
 
 function placer(v, x, z, cap, y = -Infinity) {
@@ -341,8 +342,8 @@ function piloter(v, dt) { // avant chaque pas de physique
   const partSol = borne(part / (1 - v.perte), 0, 1.5); // hors de la route, le sol colle : moins de reprise et de pointe
   let pousse = 0, frein = 1.5; // sans gaz, le moteur retient un peu
   if (v.morte) frein = 0;
-  else if (cmd.frein) { if (allure > 1) frein = R.freinage; else { frein = 0; pousse = -reprise * 0.6 * (1 - borne(-allure / 12, 0, 1)); } }
-  else if (cmd.gaz) { frein = 0; pousse = reprise * (1 - v.perte) * Math.max(0, 1 - partSol * partSol); if (allure < -1) frein = R.freinage; }
+  else if (cmd.frein) { if (allure > 1) frein = R.freinage * profil.frein; else { frein = 0; pousse = -reprise * 0.6 * (1 - borne(-allure / 12, 0, 1)); } }
+  else if (cmd.gaz) { frein = 0; pousse = reprise * (1 - v.perte) * Math.max(0, 1 - partSol * partSol); if (allure < -1) frein = R.freinage * profil.frein; }
 
   v.vehicule.wheelInfos.forEach((r, i) => {
     const arriere = i > 1;
@@ -350,12 +351,12 @@ function piloter(v, dt) { // avant chaque pas de physique
     r.engineForce = pousse * masse / 4;
     r.brake = frein * masse * dt / 4;
     r.frictionSlip = R.adherence * profil.adherence * (arriere ? R.arriere * (cmd.main ? R.derapage : 1) : 1) * (v.travers > 0 ? 0.12 : 1);
-    r.rollInfluence = R.roulis;
+    r.rollInfluence = R.roulis * profil.roulis;
     r.suspensionStiffness = v.morte ? 0 : R.raideur; // une épave n'a plus de roues
     r.dampingCompression = v.morte ? 0 : R.amorti * Math.sqrt(R.raideur);
     r.dampingRelaxation = r.dampingCompression * 1.2;
   });
-  if (cmd.main && !cmd.gaz) for (const i of [2, 3]) v.vehicule.wheelInfos[i].brake = R.freinage * masse * dt / 4;
+  if (cmd.main && !cmd.gaz) for (const i of [2, 3]) v.vehicule.wheelInfos[i].brake = R.freinage * profil.frein * masse * dt / 4;
 
   if (v.auSol > 2 && allure > 5 && !v.sens) { // le dérapage s'ouvre jusqu'à l'angle voulu, sans tête-à-queue
     const a = Math.atan2(corps.velocity.dot(droite), allure), trop = Math.abs(a) - MathUtils.degToRad(R.angleDerapage);
@@ -657,7 +658,7 @@ function frotter(dt) { // pousser une voiture gaz ouverts l'use petit à petit
 
 function heurter(h) { // le joueur percute un adversaire : la physique a répondu, on en rajoute
   const { v } = h, a = corps.position, b = v.corps.position, dist = Math.hypot(b.x - a.x, b.z - a.z) || 1;
-  if (pouvoirs.machoires || moi.bond) { dernierHeurt = v.heurte = monde.time; return; } // elle est prise, pas projetée
+  if (moi.bond || ['machoires', 'moisson', 'couperet', 'tourbillon', 'pietinement'].some(k => pouvoirs[k])) { dernierHeurt = v.heurte = monde.time; return; } // elle est prise, pas projetée
   const vers = [(b.x - a.x) / dist, (b.z - a.z) / dist], rel = [h.moi.x - h.elle.x, h.moi.z - h.elle.z];
   const force = Math.min(45, rel[0] * vers[0] + rel[1] * vers[1]);
   if (force < 3 || monde.time - v.heurte < 0.25) return;
@@ -727,7 +728,7 @@ function renaitre(v, i, voie = hasard(4)) { // une neuve, sur la route, devant l
     if (k === 11 || rivaux.every(a => a === v || Math.hypot(a.corps.position.x - q.x, a.corps.position.z - q.z) > 14) && libre(v, q.x, q.z, sol(q.x, q.z), capRoute(e))) i = e;
   }
   surLaRoute(v, i, voie);
-  v.vie = 1; v.morte = 0; v.vaincu = false; v.heurte = -9; v.attaque = false; v.sensRoute = 1; v.rancune = v.calee = v.feu = v.actif = 0; v.repit = R.pouvoirChef / 2; v.humeur = Math.random() * 4;
+  v.vie = 1; v.morte = 0; v.vaincu = v.plate = false; v.heurte = -9; v.attaque = false; v.sensRoute = 1; v.rancune = v.calee = v.feu = v.actif = 0; v.repit = R.pouvoirChef / 2; v.humeur = Math.random() * 4;
   refaire(v);
 }
 
@@ -1220,6 +1221,7 @@ function eteindre(k) {
   if (k === 'lourd') { moi.profil = moi.leger; peser(); }
   if (k === 'cortege') dissoudre(moi);
   if (k === 'bond') moi.bond = null;
+  if (k === 'pietinement') corps.collisionFilterMask = -1;
 }
 function animerPouvoirs(dt) {
   for (const k in pouvoirs) if ((pouvoirs[k] -= dt) <= 0) { eteindre(k); note(330, 0.2, 0.15); }
@@ -1252,7 +1254,8 @@ function lancer(v, k) {
   const p = v.corps.position, u = v.corps.velocity, couleur = SPECIAUX[k].couleur;
   onde(p, couleur); [196, 294, 392, 587].forEach((hz, i) => note(hz, 0.3, v === moi ? 0.25 : 0.15, 'sawtooth', i * 0.06));
   for (let i = 0; i < 24; i++) jeter(p, [u.x + hasard(8), 2 + hasard(4), u.z + hasard(8)], couleur, 0.35, 0.6, 0.2, 1);
-  v.seme = 0;
+  v.seme = 0; v.pique = 0; v.proie = null;
+  if (k === 'pietinement') corps.collisionFilterMask = ~RIVALE;
   if (k === 'bond') {
     const devant = a => { const d = a.corps.position.vsub(p), l = d.length(); return !a.morte && l > 5 && l < 75 && d.dot(v.avant) > l * 0.35 && !tablier(a.corps.position.x, a.corps.position.z, a.corps.position.y, true) ? l : Infinity; };
     const cible = rivaux.reduce((a, b) => devant(b) < devant(a) ? b : a), l = devant(cible);
@@ -1261,6 +1264,34 @@ function lancer(v, k) {
   }
   if (k === 'onde') { u.y = Math.max(u.y, 0) + 12; v.avantDV.copy(u); v.saute = true; v.chute = 0; v.abri = monde.time + 3; }
 }
+function aplatir(c) { // elle ne me renvoie pas en l'air
+  c.heurte = monde.time; for (let i = 0; i < 8; i++) bosseler(c, c.corps.position.vadd(new C.Vec3(hasard(2), 1, hasard(1))), 20);
+  if (c === chef) return entamer(c, 0.35);
+  exploser(c); c.plate = true; c.corps.velocity.y = -6; c.corps.angularVelocity.setZero(); c.avantDV.copy(c.corps.velocity);
+}
+const entamer = (c, part) => blesser(c, R.solidite * c.type.solidite * part); // un chef ne part pas d'un seul coup
+const vueDe = (v, q) => { const d = q.vsub(v.corps.position); return [d.dot(v.avant), d.dot(v.haut), d.dot(v.droite)]; }; // vu de la voiture : devant, dessus, à droite
+function intacte(v, geste) { // un coup spécial ne me coûte ni vitesse, ni tôle
+  const u = v.corps.velocity.clone(), w = v.corps.angularVelocity.clone(); geste();
+  v.corps.velocity.copy(u); v.corps.angularVelocity.copy(w); v.avantDV.copy(u);
+}
+function gueule(v, portee, cone) { // ce qui est devant le pare-chocs, jusqu'à « portee » mètres ; rend la distance à la bouche, ou l'infini
+  const p = v.corps.position, f = v.avant, bouche = p.vadd(f.scale(v.profil.caisse[0] / 2 + 1));
+  return [bouche, (x, y, z) => { const dx = x - p.x, dz = z - p.z, l = Math.hypot(dx, dz), d = Math.hypot(x - bouche.x, z - bouche.z); return l < portee && d < portee && Math.abs(y - p.y) < 5 && dx * f.x + dz * f.z > l * cone ? d : Infinity; }];
+}
+function filer(v, bouche, large, couleur) { // tout file vers la bouche
+  const u = v.corps.velocity, a = Math.atan2(v.avant.z, v.avant.x) + hasard(large), l = 6 + Math.random() * 10, x = Math.cos(a) * l, z = Math.sin(a) * l;
+  jeter({ x: bouche.x + x, y: bouche.y + 0.5 + hasard(1), z: bouche.z + z }, [u.x - x * 2.6, 0, u.z - z * 2.6], Math.random() < 0.5 ? couleur : '#e6cb8f', 0.3, 0.35, 0);
+}
+function tirer(v, a, bouche, d, force, dt) { // une voiture, vers la bouche
+  const u = v.corps.velocity, w = a.corps.velocity, q = a.corps.position, k = vers(v === moi ? 6 : 1.5, dt), tire = Math.min(force, d * 3);
+  w.x += (u.x + (bouche.x - q.x) / (d || 1) * tire - w.x) * k; w.z += (u.z + (bouche.z - q.z) / (d || 1) * tire - w.z) * k; a.avantDV.copy(w);
+}
+function happer(v, z, bouche, d, dt) { // un zombie, vers la bouche
+  const u = v.corps.velocity;
+  z.x += (bouche.x - z.x) / (d || 1) * Math.min(d, 16 * dt) + u.x * dt * 0.6; z.z += (bouche.z - z.z) / (d || 1) * Math.min(d, 16 * dt) + u.z * dt * 0.6;
+}
+const projeter = (a, x, y, z) => { a.corps.velocity.set(x, y, z); a.corps.angularVelocity.set(hasard(7), hasard(4), hasard(7)); a.avantDV.copy(a.corps.velocity); a.heurte = monde.time; };
 // Ce que chaque pouvoir fait tant qu'il dure
 const OEUVRES = {
   rage(v, dt) {
@@ -1274,11 +1305,7 @@ const OEUVRES = {
     if (b.reste > 0.08 && !(b.reste < 0.3 && p.distanceTo(b.but) < 2.6)) { u.set(dx / l * vite, (b.but.y + 1 - p.y) / r + pesanteur() * r / 2, dz / l * vite); v.avantDV.copy(u); return; }
     const pris = c && !c.morte && p.distanceTo(c.corps.position) < 5.5;
     eteindre('bond'); u.set(v.avant.x * b.elan, 5, v.avant.z * b.elan); v.avantDV.copy(u);
-    if (pris) {
-      c.heurte = monde.time; for (let i = 0; i < 8; i++) bosseler(c, c.corps.position.vadd(new C.Vec3(hasard(2), 1, hasard(1))), 20);
-      if (c === chef) blesser(c, R.solidite * c.type.solidite * 0.35); else { exploser(c); c.corps.velocity.y = -6; c.corps.angularVelocity.setZero(); c.avantDV.copy(c.corps.velocity); } // aplatie, elle ne me renvoie pas en l'air
-      v.corps.angularVelocity.setZero();
-    }
+    if (pris) { aplatir(c); v.corps.angularVelocity.setZero(); }
     secouer(p.clone(), 9, 5, SPECIAUX.bond.couleur, 6);
   },
   onde(v, dt) { // elle monte, puis s'abat
@@ -1306,17 +1333,12 @@ const OEUVRES = {
     for (const c of colosses) if (Math.hypot(c.x - p.x, c.z - p.z) < 6.5) { if (Math.random() < dt * 8) foudre(c.x, c.y + 2, c.z); frapper(c, 25 * dt, true); }
   },
   machoires(v, dt) { // la bouche est devant le pare-chocs ; ce qui est pris est ramené vers elle
-    const p = v.corps.position, u = v.corps.velocity, f = v.avant, bouche = p.vadd(f.scale(v.profil.caisse[0] / 2 + 1)), mien = v === moi;
-    const prise = (x, y, z) => { const dx = x - p.x, dz = z - p.z, l = Math.hypot(dx, dz), d = Math.hypot(x - bouche.x, z - bouche.z); return l < 28 && Math.abs(y - p.y) < 5 && dx * f.x + dz * f.z > l * 0.5 ? d : Infinity; };
-    if (Math.random() < dt * 110) { // tout file vers la bouche
-      const a = Math.atan2(f.z, f.x) + hasard(0.8), l = 6 + Math.random() * 10, x = Math.cos(a) * l, z = Math.sin(a) * l;
-      jeter({ x: bouche.x + x, y: bouche.y + 0.5 + hasard(1), z: bouche.z + z }, [u.x - x * 2.6, 0, u.z - z * 2.6], Math.random() < 0.5 ? '#c8d84a' : '#e6cb8f', 0.3, 0.35, 0);
-    }
+    const u = v.corps.velocity, f = v.avant, [bouche, prise] = gueule(v, 28, 0.5), mien = v === moi;
+    if (Math.random() < dt * 110) filer(v, bouche, 0.8, '#c8d84a');
     for (const a of mien ? rivaux : [moi]) {
-      const q = a.corps.position, d = a.morte ? Infinity : prise(q.x, q.y, q.z), w = a.corps.velocity;
+      const q = a.corps.position, d = a.morte ? Infinity : prise(q.x, q.y, q.z);
       if (d > 28) continue;
-      const k = vers(mien ? 6 : 1.5, dt), tire = Math.min(mien ? 18 : 9, d * 3);
-      w.x += (u.x + (bouche.x - q.x) / (d || 1) * tire - w.x) * k; w.z += (u.z + (bouche.z - q.z) / (d || 1) * tire - w.z) * k; a.avantDV.copy(w);
+      tirer(v, a, bouche, d, mien ? 18 : 9, dt);
       if (d > 4.2) continue;
       if (Math.random() < dt * 60) jeter(bouche, [u.x + hasard(7), 4 + hasard(3), u.z + hasard(7)], Math.random() < 0.6 ? '#ffb02e' : a.profil.couleur, 0.2, 0.6);
       if (Math.random() < dt * 7) { bosseler(a, bouche, 14); bruitDeChoc(0.5, 0, true); }
@@ -1325,9 +1347,102 @@ const OEUVRES = {
     if (mien) for (const z of zombies) {
       const d = z.vol || z.prise ? Infinity : prise(z.x, z.y, z.z);
       if (d > 28) continue;
-      z.x += (bouche.x - z.x) / (d || 1) * Math.min(d, 16 * dt) + u.x * dt * 0.6; z.z += (bouche.z - z.z) / (d || 1) * Math.min(d, 16 * dt) + u.z * dt * 0.6;
+      happer(v, z, bouche, d, dt);
       if (d < 2.4) { faucher(z, { x: u.x + f.x * 9 + hasard(6), z: u.z + f.z * 9 + hasard(6) }, true); moi.vie = Math.min(1, moi.vie + 0.02); }
     }
+  },
+  moisson(v, dt) { // plus large que les mâchoires ; les voitures passent par-dessus, les os sortent derrière
+    const u = v.corps.velocity, f = v.avant, [bouche, prise] = gueule(v, 36, 0.3), sortie = v.corps.position.vsub(f.scale(3)).vadd(v.haut.scale(1.3));
+    if (Math.random() < dt * 130) filer(v, bouche, 1.2, '#ffc861');
+    for (const a of rivaux) {
+      const q = a.corps.position, d = a.morte || monde.time < a.fauchee ? Infinity : prise(q.x, q.y, q.z);
+      if (d > 36) continue;
+      tirer(v, a, bouche, d, 20, dt);
+      if (d > 4) continue;
+      intacte(v, () => { bosseler(a, bouche, 18); projeter(a, u.x * 0.45 - f.x * 5, 15, u.z * 0.45 - f.z * 5); if (a === chef) entamer(a, 0.15); else blesser(a, 75); });
+      a.fauchee = monde.time + 1.6; bruitDeChoc(0.8, 0, true); gagner('coup', undefined, undefined, 'Fauchée');
+      for (let i = 0; i < 16; i++) jeter(bouche, [u.x + hasard(8), 5 + hasard(4), u.z + hasard(8)], i % 2 ? '#ffb02e' : a.profil.couleur, 0.22, 0.7);
+    }
+    for (const z of zombies) {
+      const d = z.vol || z.prise ? Infinity : prise(z.x, z.y, z.z);
+      if (d > 36) continue;
+      happer(v, z, bouche, d, dt);
+      if (d > 2.8) continue;
+      faucher(z, { x: u.x + f.x * 6 + hasard(6), z: u.z + f.z * 6 + hasard(6) }, true); v.vie = Math.min(1, v.vie + 0.03);
+      for (let i = 0; i < 7; i++) jeter(sortie, [u.x * 0.3 - f.x * 9 + hasard(3), 3 + hasard(3), u.z * 0.3 - f.z * 9 + hasard(3)], '#e9ddbf', 0.2, 1.1, 0.5, 1);
+    }
+    for (const c of colosses) if (prise(c.x, c.y, c.z) < 5) frapper(c, 70 * dt, true);
+    v.abri = monde.time + 0.2;
+  },
+  dard(v, dt) { // la queue choisit une proie, se détend, et la catapulte
+    const p = v.corps.position, u = v.corps.velocity;
+    if (v.pique > 0) {
+      v.pique -= dt; const c = v.proie;
+      if (v.pique > 0.14 || !c) return;
+      v.proie = null; if (c.morte || c.corps.position.distanceTo(p) > 22) return;
+      const q = c.corps.position, d = q.vsub(p), l = Math.hypot(d.x, d.z) || 1;
+      for (let i = 0; i < 26; i++) jeter(q, [hasard(8), 4 + hasard(4), hasard(8)], i % 3 ? '#8dff3a' : '#d8ffb0', 0.3, 0.8, 0.6, 1);
+      bosseler(c, q.vadd(new C.Vec3(0, 1, 0)), 20); bruitDeChoc(0.8, 0, true); [1318, 880].forEach((hz, i) => note(hz, 0.12, 0.2, 'square', i * 0.05));
+      intacte(v, () => { projeter(c, u.x * 0.6 + d.x / l * 11, 14, u.z * 0.6 + d.z / l * 11); c.calee = 2.5; if (c === chef) entamer(c, 0.12); else blesser(c, 60); });
+      gagner('coup', undefined, undefined, 'Piquée');
+      return;
+    }
+    if ((v.seme -= dt) > 0) return;
+    const loin = a => a.morte || monde.time - a.heurte < 1 || Math.abs(a.corps.position.y - p.y) > 5 ? Infinity : a.corps.position.distanceTo(p), c = rivaux.reduce((a, b) => loin(b) < loin(a) ? b : a);
+    if (loin(c) < 18) { v.proie = c; v.pique = 0.34; v.seme = 0.45; }
+    for (const g of colosses) if (Math.hypot(g.x - p.x, g.z - p.z) < 9 && Math.abs(g.y - p.y) < 6) { frapper(g, R.vieColosse * 0.4, true); v.seme = 0.6; }
+  },
+  couperet(v, dt) { // pointe de vitesse ; ce qui se trouve devant la lame est tranché
+    const p = v.corps.position, u = v.corps.velocity; v.turbo = Math.max(v.turbo, 0.1); v.abri = monde.time + 0.3; v.tranche = Math.max(0, (v.tranche ?? 0) - dt);
+    if (Math.random() < dt * 70) { const c = Math.random() < 0.5 ? -1 : 1; jeter(p.vadd(v.avant.scale(2.6)).vadd(v.droite.scale(c)).vsub(v.haut.scale(0.4)), [u.x * 0.4 + hasard(3), 1 + Math.random() * 3, u.z * 0.4 + hasard(3)], Math.random() < 0.5 ? '#ffffff' : '#ff4a4a', 0.14, 0.4, 0.6, 1); }
+    for (const a of rivaux) {
+      const [x, y, z] = vueDe(v, a.corps.position);
+      if (a.morte || monde.time < a.fauchee || x < -1.5 || x > 5.4 || Math.abs(z) > 2.9 || Math.abs(y) > 3) continue;
+      a.fauchee = monde.time + 1; a.heurte = monde.time; v.tranche = 0.35; const c = Math.sign(z) || 1;
+      intacte(v, () => { for (let i = 0; i < 5; i++) bosseler(a, a.corps.position, 22); if (a === chef) entamer(a, 0.25); else exploser(a); projeter(a, u.x * 0.4 + v.droite.x * c * 12, 9, u.z * 0.4 + v.droite.z * c * 12); });
+      for (let i = 0; i < 22; i++) jeter(a.corps.position, [u.x * 0.6 + hasard(9), 3 + hasard(5), u.z * 0.6 + hasard(9)], i % 3 ? a.profil.couleur : '#ffffff', 0.4, 1, 1, 1);
+      bruitDeChoc(1, 0, true); [2637, 1976].forEach((hz, i) => note(hz, 0.35, 0.14, 'triangle', i * 0.04));
+    }
+    for (const c of colosses) if (Math.hypot(c.x - p.x, c.z - p.z) < 5 && Math.abs(c.y - p.y) < 6) intacte(v, () => frapper(c, R.vieColosse, true));
+  },
+  pietinement(v, dt) { // plus haute que les autres, elle leur roule dessus : les chocs avec elles sont coupés le temps du pouvoir
+    const p = v.corps.position, [l, , e] = v.profil.caisse; v.abri = monde.time + 0.3;
+    if (v.auSol > 1 && v.allure > 6 && Math.random() < dt * 60) jeter(p.vadd(v.avant.scale(hasard(2))).vadd(v.droite.scale((Math.random() < 0.5 ? -1 : 1) * 1.3)).vsub(v.haut.scale(0.9)), [hasard(3), 2 + Math.random() * 2, hasard(3)], '#cbb48a', 0.4, 0.6, 0.2, 2);
+    for (const a of rivaux) {
+      const [x, y, z] = vueDe(v, a.corps.position);
+      if (a.morte || monde.time < a.fauchee || Math.abs(x) > l / 2 + 1.6 || Math.abs(z) > e / 2 + 1.1 || Math.abs(y) > 3) continue;
+      a.fauchee = monde.time + 1.2; intacte(v, () => aplatir(a)); etat.secousse = Math.max(etat.secousse, 0.6); bruitDeChoc(1, 0.6, true);
+      v.corps.velocity.y = Math.max(v.corps.velocity.y, 3.5); v.avantDV.copy(v.corps.velocity);
+    }
+    for (const c of colosses) if (Math.hypot(c.x - p.x, c.z - p.z) < 4.5 && Math.abs(c.y - p.y) < 6) intacte(v, () => frapper(c, R.vieColosse, true));
+  },
+  tourbillon(v, dt) { // le dessin la fait tourner, moi je continue de la conduire
+    const p = v.corps.position, u = v.corps.velocity; v.abri = monde.time + 0.3;
+    if (Math.random() < dt * 120) { const a = Math.random() * 7, k = 2 + Math.random() * 2.5; jeter({ x: p.x + Math.cos(a) * k, y: p.y - 0.3 + Math.random(), z: p.z + Math.sin(a) * k }, [u.x - Math.sin(a) * 11, 1 + Math.random() * 3, u.z + Math.cos(a) * 11], Math.random() < 0.5 ? '#3fd6ae' : '#e6cb8f', 0.28, 0.5, 0, 1); }
+    for (const a of rivaux) {
+      const q = a.corps.position, dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz) || 1;
+      if (a.morte || l > 24 || Math.abs(q.y - p.y) > 4 || monde.time < a.fauchee) continue;
+      if (l > 5.6) { a.corps.velocity.x -= dx / l * 16 * dt; a.corps.velocity.z -= dz / l * 16 * dt; a.avantDV.copy(a.corps.velocity); continue; } // l'appel d'air
+      a.fauchee = monde.time + 0.7;
+      intacte(v, () => { bosseler(a, p.vadd(q).scale(0.5), 18); projeter(a, u.x * 0.5 + dx / l * 11 - dz / l * 8, 8, u.z * 0.5 + dz / l * 11 + dx / l * 8); if (a === chef) entamer(a, 0.12); else blesser(a, 50); });
+      for (let i = 0; i < 18; i++) jeter(q, [u.x + hasard(9), 4 + hasard(4), u.z + hasard(9)], i % 2 ? '#ffb02e' : a.profil.couleur, 0.2, 0.6);
+      bruitDeChoc(0.8, 0, true); note(1760, 0.1, 0.15, 'square'); gagner('coup', undefined, undefined, 'Découpée');
+    }
+    for (const z of zombies) { const dx = z.x - p.x, dz = z.z - p.z, l = Math.hypot(dx, dz) || 1; if (!z.vol && l < 4.6 && Math.abs(z.y - p.y) < 4) faucher(z, { x: dx / l * 15 - dz / l * 9, z: dz / l * 15 + dx / l * 9 }, true); }
+    for (const c of colosses) if (Math.hypot(c.x - p.x, c.z - p.z) < 5.5) frapper(c, 60 * dt, true);
+  },
+  souffle(v, dt) { // un cône de vent derrière l'hélice, et la poussée qui va avec
+    const p = v.corps.position, f = v.avant, derriere = (x, y, z) => { const dx = x - p.x, dz = z - p.z, l = Math.hypot(dx, dz); return l < 40 && Math.abs(y - p.y) < 6 && -(dx * f.x + dz * f.z) > l * 0.55 ? l : Infinity; };
+    v.turbo = Math.max(v.turbo, 0.1); v.abri = monde.time + 0.3;
+    for (let i = 0; i < 3; i++) if (Math.random() < dt * 60) { const c = hasard(1), k = 6 + Math.random() * 14; jeter(p.vsub(f.scale(2.6)).vadd(v.haut.scale(0.5 + hasard(0.7))).vadd(v.droite.scale(c)), [-f.x * k + v.droite.x * c * 8, 1 + hasard(2), -f.z * k + v.droite.z * c * 8], Math.random() < 0.5 ? '#dff4f8' : '#e6cb8f', 0.55 + Math.random() * 0.5, 0.9, 0.1, 2); }
+    for (const a of rivaux) {
+      const q = a.corps.position, l = a.morte ? Infinity : derriere(q.x, q.y, q.z), w = a.corps.velocity; if (l > 40) continue;
+      const k = (1.4 - l / 40) * dt; a.heurte = monde.time; w.x -= f.x * 75 * k; w.z -= f.z * 75 * k; w.y += 34 * k; a.corps.angularVelocity.x += f.z * 14 * k; a.corps.angularVelocity.z -= f.x * 14 * k; a.avantDV.copy(w); // elle roule en arrière
+      if (a === chef) entamer(a, 0.05 * dt); else blesser(a, 50 * k);
+    }
+    for (const z of zombies) if (!z.vol && derriere(z.x, z.y, z.z) < 26) faucher(z, { x: -f.x * 22 + hasard(5), z: -f.z * 22 + hasard(5) }, true);
+    for (const b of objets) if (b.corps && !b.casse && b.type.masse && b.type.masse < 300 && derriere(b.corps.position.x, b.corps.position.y, b.corps.position.z) < 22) { b.corps.wakeUp(); b.corps.velocity.x -= f.x * 45 * dt; b.corps.velocity.z -= f.z * 45 * dt; b.corps.velocity.y += 12 * dt; }
+    for (const c of colosses) if (derriere(c.x, c.y, c.z) < 15) frapper(c, 40 * dt, true);
   },
   feu(v, dt) { // une flamme tous les mètres et demi, une fois à gauche, une fois à droite
     if (Math.random() < dt * 80) jeter(v.corps.position.vadd(v.avant.scale(-v.profil.caisse[0] / 2)).vadd(v.droite.scale((Math.random() < 0.5 ? -1 : 1) * 1.1)), [v.corps.velocity.x * 0.7 + hasard(1), 3 + hasard(1), v.corps.velocity.z * 0.7 + hasard(1)], Math.random() < 0.6 ? '#ff7a1f' : '#ffd23f', 0.5, 0.45, 0, 1);
@@ -1364,7 +1479,13 @@ function hanter(z, dt) { // un revenant : il glisse vers la proie la plus proche
   if (mien) { c.heurte = monde.time; blesser(c, 17); } else { etat.secousse = Math.max(etat.secousse, 0.5); abimer(0.04); }
 }
 function dissoudre(v) { for (const z of zombies) if (z.spectre === v) faucher(z, { x: hasard(2), z: hasard(2) }, false); }
+function grossir(dt) { // les roues du Mastodonte, pendant le piétinement
+  const but = pouvoirs.pietinement ? 1 : 0; if (moi.gros === but) return;
+  moi.gros = Math.abs(but - moi.gros) < 0.01 ? but : moi.gros + (but - moi.gros) * vers(7, dt);
+  for (const r of moi.vehicule.wheelInfos) r.radius = RAYON * (1 + 1.6 * moi.gros);
+}
 function animerSpeciaux(dt) {
+  grossir(dt);
   const k = moi.profil.special, enJeu = partie.lancee && !partie.finie && !partie.edition && !partie.garage;
   if (pouvoirs[k]) { if (moi.morte || !enJeu) eteindre(k); else OEUVRES[k](moi, dt); }
   const c = chef.type.special, p = chef.corps.position, d = corps.position.vsub(p), l = d.length(), devant = d.dot(chef.avant) / (l || 1);
