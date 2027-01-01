@@ -28,7 +28,7 @@ export const REGLAGES = {
     largeurPorte: [32, 18, 60, 1, 'Largeur des arceaux (m)'],
     gainPorte: [0, 0, 30, 0.5, 'Temps gagné par arceau'],
     gainPasserelle: [0, 0, 30, 0.5, 'Temps gagné par passerelle'],
-    gainTour: [20, 0, 60, 1, 'Temps gagné par tour'],
+    gainTour: [30, 0, 60, 1, 'Temps gagné par tour'],
     gainSablier: [15, 0, 60, 1, 'Temps gagné par sablier'],
     gainCasse: [0, 0, 5, 0.1, 'Temps gagné en cassant (×)'],
     gainZombie: [0, 0, 5, 0.1, 'Temps gagné par zombie'],
