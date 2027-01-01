@@ -1,12 +1,18 @@
 // Toutes les valeurs à régler : nom: [valeur, minimum, maximum, pas, 'libellé du curseur']
 export const REGLAGES = {
   Image: { // en dernier, si besoin : le nom à afficher pour chaque valeur
-    qualite: [1, 0, 2, 1, 'Qualité', ['basse', 'moyenne', 'haute']],
+    qualite: [2, 0, 3, 1, 'Qualité', ['basse', 'légère', 'moyenne', 'haute']],
     ambiance: [0, 0, 7, 1, 'Ambiance', ['celle du circuit', 'désert doré', 'plein jour', 'crépuscule', 'ville couverte', 'neige', 'nuit', 'orage']],
     luminosite: [1, 0.5, 2, 0.05, 'Luminosité'],
     cinema: [1, 0, 1, 0.1, 'Couleurs de cinéma'],
     reflets: [1, 0, 2, 0.1, 'Reflets sur les carrosseries'],
     ombres: [1, 0, 1, 1, 'Ombres', ['non', 'oui']],
+    relief: [1, 0, 2, 0.1, 'Relief des matières'],
+    particules: [1, 0, 2, 0.1, 'Poussière, fumée et gravier'],
+    volumes: [1, 0, 2, 0.1, 'Phares, halos et rayons'],
+    occlusion: [0.8, 0, 1, 0.1, 'Ombre de contact (moyenne et haute)'],
+    flou: [0.7, 0, 2, 0.1, 'Flou de vitesse (moyenne et haute)'],
+    miroirs: [1, 0, 1, 1, 'Reflets miroir des flaques (haute)', ['non', 'oui']],
   },
   Acrobaties: {
     saut: [7.5, 0, 15, 0.5, 'Force du saut'],
