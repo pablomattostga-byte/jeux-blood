@@ -806,7 +806,7 @@ function faucher(z, u, mien) {
   const dresse = z.corps ? 0.3 : 1; // déjà à terre : les morceaux partent du sol
   z.corps = null;
   if (special) finir(z, mien);
-  eparpiller(corpsDe[z.furie > monde.time ? 'enrage' : z.genre], z, new Quaternion().setFromAxisAngle(HAUT, z.cap), u, f, TAILLE * hausse(z), dresse);
+  eparpiller(corpsDe[z.furie > monde.time ? 'enrage' : z.genre], z, new Quaternion().setFromAxisAngle(HAUT, z.cap), u, f, TAILLE * hausse(z), dresse, z.genre === 'gonfle' ? 99 : 6);
   for (let i = 0; i < 8 * f; i++) jeter({ x: z.x, y: z.y + 1.2 * dresse, z: z.z }, [u.x * 0.6 + hasard(5 * f), 3 * f + hasard(2), u.z * 0.6 + hasard(5 * f)], '#4c7a20', 0.16, 0.9);
 }
 function finir(z, mien) { // la dernière action de ceux qui portent quelque chose
@@ -820,9 +820,9 @@ function finir(z, mien) { // la dernière action de ceux qui portent quelque cho
     for (const a of zombies) { const dx = a.x - z.x, dz = a.z - z.z, l = Math.hypot(dx, dz) || 1; if (a !== z && !a.vol && !a.prise && l < 6.5) faucher(a, { x: dx / l * 17, z: dz / l * 17 }, mien); }
   }
 }
-function eparpiller(blocs, base, q, u, f, taille = 1, dresse = 1) { // chaque bloc devient un vrai morceau
+function eparpiller(blocs, base, q, u, f, taille = 1, dresse = 1, mous = 0) { // les « mous » premiers sont de la chair, dessinée ronde ; chaque bloc devient un vrai morceau
   const haut = Math.max(...blocs.map(b => b[4]));
-  for (const [l, h, e, x, y, z, couleur] of blocs) {
+  for (const [i, [l, h, e, x, y, z, couleur]] of blocs.entries()) {
     if (h > 20) continue; // le rayon du sablier n'est que de la lumière
     if (morceaux.length >= MORCEAUX) morceaux.shift();
     const elan = 1 + (R.ejection - 1) * f + hasard(0.3) * f, ecart = 1 + 3 * f;
@@ -831,7 +831,7 @@ function eparpiller(blocs, base, q, u, f, taille = 1, dresse = 1) { // chaque bl
       v: new Vector3(u.x * elan + hasard(ecart), (1 + y / haut * 4 + Math.random() * 3) * f, u.z * elan + hasard(ecart)), // le haut part plus haut
       q: new Quaternion().copy(q), axe: new Vector3(hasard(1), hasard(1), hasard(1)).normalize(), tour: (5 + Math.random() * 12) * f,
       dim: new Vector3(l, h, e).multiplyScalar(taille), r: (l + h + e) / 6 * taille, plat: Math.min(l, h, e) / 2 * taille,
-      couche: new Quaternion().setFromEuler(new Euler(0, Math.random() * 7, h > l ? Math.PI / 2 : 0)), couleur, age: 0,
+      couche: new Quaternion().setFromEuler(new Euler(0, Math.random() * 7, h > l ? Math.PI / 2 : 0)), couleur, mou: i < mous, age: 0,
     });
   }
 }
@@ -977,7 +977,7 @@ function frapper(c, degats, mien) { // un coup de pare-chocs ou une explosion
   c.vie -= degats / R.vieColosse;
   for (let i = 0; i < 14; i++) jeter({ x: c.x, y: c.y + 1.8, z: c.z }, [hasard(7), 3 + hasard(3), hasard(7)], i % 2 ? '#4c7a20' : '#7db942', 0.25, 1);
   if (c.vie > 0) return;
-  eparpiller([...GEANT.blocs, ...GEANT.bras.map(b => [...b.slice(0, 4), b[4] + 2.8, ...b.slice(5)])], new Vector3(c.x, c.y, c.z), giration.setFromAxisAngle(HAUT, c.cap), { x: Math.cos(c.cap) * -6, z: Math.sin(c.cap) * 6 }, 1);
+  eparpiller([...GEANT.blocs, ...GEANT.bras.map(b => [...b.slice(0, 4), b[4] + 2.8, ...b.slice(5)])], new Vector3(c.x, c.y, c.z), giration.setFromAxisAngle(HAUT, c.cap), { x: Math.cos(c.cap) * -6, z: Math.sin(c.cap) * 6 }, 1, 1, 1, 99);
   bruitMou(1.3); bruitDeChoc(0.6, 0.6); renvoyer(c, 20);
   if (mien) { gagner('colosse', undefined, undefined, 'Colosse'); etat.lenteur = Math.max(etat.lenteur, 0.6 * R.ralenti); }
 }

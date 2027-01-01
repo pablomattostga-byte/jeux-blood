@@ -56,14 +56,28 @@ const TRAVERSE = `{ // la lumière qui traverse : forte à contre-jour, douce su
 }\n`;
 const remplacer = (texte, paires) => paires.reduce((s, [ou, quoi]) => s.replace(`#include <${ou}>`, quoi), texte);
 
+// Les membres tournent autour de leur attache (os.xy), dans le sens de la marche. vie : le pas, l'ampleur, le désordre (un corps qui vole)
+const MEMBRES = `attribute vec4 os; attribute vec3 vie, habit;
+vec3 bouger( vec3 p, float lieu ) {
+  float a = 0., s = sin( vie.x ), m = os.z;
+  if ( m > 4.5 ) a = 0.13 * sin( vie.x * 0.5 ) + vie.z * 0.5; // la tête dodeline
+  else if ( m > 2.5 ) a = ( m > 3.5 ? 1. : - 1. ) * s * 0.22 * vie.y + vie.z * ( m > 3.5 ? 1.1 : - 0.9 ); // les bras
+  else if ( m > 0.5 ) { a = ( m > 1.5 ? 1. : - 1. ) * s * vie.y; a -= max( 0., - a ) * 0.0 + 0.9 * vie.y * smoothstep( 0.5, 0.3, position.y / os.y ) * max( 0., cos( vie.x ) * ( m > 1.5 ? 1. : - 1. ) ); } // les jambes, le genou plie quand elle revient
+  else return p;
+  vec2 o = os.xy * lieu, q = p.xy - o; float c = cos( a ), n = sin( a );
+  return vec3( q.x * c - q.y * n + o.x, q.x * n + q.y * c + o.y, p.z );
+}\n`;
+
 // ---------- Objets, tôles, peaux : le même grain, posé d'après la forme de l'objet ----------
 // echelle : répétitions par mètre ; force : contraste des taches ; bosse : relief (m) ; translucide : 0 à 1 ; tole : rugosité et métal lus par face, saleté, froissement
-export function grener(materiau, { echelle = 0.35, force = 0.5, bosse = 0.02, translucide = 0, tole = false } = {}) {
+export function grener(materiau, { echelle = 0.35, force = 0.5, bosse = 0.02, translucide = 0, tole = false, vivant = false, ombre = false } = {}) { // vivant : les membres bougent ; ombre : seulement le mouvement, pour l'ombre portée
   const propres = { bruit, sable, echelle: { value: echelle }, force: { value: force }, bosse: { value: bosse }, translucide: { value: translucide }, froisse: { value: 0 } };
   materiau.froisse = propres.froisse;
   materiau.onBeforeCompile = s => {
+    if (vivant) s.vertexShader = MEMBRES + remplacer(s.vertexShader, [['beginnormal_vertex', '#include <beginnormal_vertex>\nobjectNormal = bouger( objectNormal, 0. );'], ['begin_vertex', `#include <begin_vertex>\ntransformed = bouger( transformed, 1. );`], ['color_vertex', '#include <color_vertex>\nvColor *= mix( vec3( 1. ), habit, os.w );']]);
+    if (ombre) return;
     Object.assign(s.uniforms, communs, propres);
-    s.vertexShader = (tole ? 'attribute vec2 matiere; varying vec2 vMatiere;\n' : '') + 'varying vec3 vLieu, vFace;\n' + remplacer(s.vertexShader, [['begin_vertex', `#include <begin_vertex>\nvLieu = position; vFace = normal;${tole ? ' vMatiere = matiere;' : ''}`]]);
+    s.vertexShader = (tole ? 'attribute vec2 matiere; varying vec2 vMatiere;\n' : '') + 'varying vec3 vLieu, vFace;\n' + remplacer(s.vertexShader, [['project_vertex', `#include <project_vertex>\nvLieu = position; vFace = normal;${tole ? ' vMatiere = matiere;' : ''}`]]);
     s.fragmentShader = TETE() + (tole ? 'varying vec2 vMatiere;\n' : '') + 'varying vec3 vLieu, vFace; uniform float echelle, force, bosse, translucide, froisse; uniform vec3 sable;\n' + remplacer(s.fragmentShader, [
       ['clipping_planes_pars_fragment', '#include <clipping_planes_pars_fragment>\n' + BOSSE],
       ['color_fragment', `#include <color_fragment>
@@ -85,7 +99,7 @@ export function grener(materiau, { echelle = 0.35, force = 0.5, bosse = 0.02, tr
       ['opaque_fragment', LAMPES + (translucide ? TRAVERSE : '') + '#include <opaque_fragment>'],
     ]);
   };
-  materiau.customProgramCacheKey = cle(`grain${tole}${!!translucide}`);
+  materiau.customProgramCacheKey = cle(`grain${tole}${!!translucide}${vivant}${ombre}`);
   return materiau;
 }
 

@@ -35,13 +35,13 @@ Moche, mais pas mou : caméra, secousses et son des chocs existent en version si
 
 **Chefs :** un par circuit (Broyeuse, Brasier, Corbillard : les lignes de `VEHICULES` avec `trophee`, `chef` donnant sa masse, sa solidité et son allure d'adversaire). Il fonce sur le joueur, sa vie s'affiche sous les buts, il ne revient pas une fois détruit, et sa voiture, qui n'est pas à vendre, est alors gagnée.
 
-**Modèles 3D :** de Kenney (www.kenney.nl), licence CC0 1.0 (domaine public), pris sur OpenGameArt : Car Kit 3.1, Nature Kit 2.1, Survival Kit 2.0, Graveyard Kit 5.0, City Kit Industrial 2.0, Blocky Characters 2.0. `outils/convertir-modeles.py` en fait `modeles.js`. Dans `monde.js`, `modele` (véhicules), `image` (objets) et `plante` (circuits) disent lequel montrer ; les chocs utilisent toujours les cubes, et les morceaux qui volent aussi.
+**Modèles 3D :** tous originaux et calculés par le code, aucun fichier 3D à charger. `formes.js` (calcul pur) façonne tubes, boules, nappes et pavés adoucis ; `modeles.js` en fait les zombies, le décor et les objets, `carrosseries.js` les voitures et leurs pièces d'atelier. Deux finesses par modèle : détaillé de près, simple au loin et pour les adversaires. Dans `monde.js`, `modele` (véhicules) et `plante` (circuits) disent lequel montrer ; les chocs utilisent toujours les blocs.
 
 **Affichage :** tout ce qui s'écrit longe les bords, les pédales sont des contours transparents ; rien au milieu.
 
 ## Technique
 - JavaScript, sans Blood et sans étape de construction. Three.js pour l'image, cannon-es (`RaycastVehicle`) pour la physique, chargés depuis cdn.jsdelivr.net en versions fixées.
-- Tout dans `carnage/` : `reglages.js` (toutes les valeurs à régler, rien d'autre), `monde.js` (circuits, types d'objets, objets posés, véhicules à choisir, adversaires : des données, rien d'autre), `modeles.js` (modèles 3D convertis, fichier fabriqué), `index.html`, et le code en cinq fichiers :
+- Tout dans `carnage/` : `reglages.js` (toutes les valeurs à régler, rien d'autre), `monde.js` (circuits, types d'objets, objets posés, véhicules à choisir, adversaires : des données, rien d'autre), `formes.js`, `modeles.js` et `carrosseries.js` (formes 3D, calcul pur), `index.html`, et le code en cinq fichiers :
   - `regles.js` : toutes les règles (circuit, physique, conduite, adversaires, zombies, dégâts, score, garage). Ni scène, ni page, ni son : il tourne aussi sous Node. De three, seulement le calcul (vecteurs, rotations, courbes, teintes).
   - `dessin.js` (scène, modèles, éclats, caméra), `sons.js`, `interface.js` (compteurs, garage, commandes, curseurs, éditeur) : ils lisent les règles et n'en contiennent aucune.
   - `jeu.js` : la boucle. À chaque image : `pas` (règles), `dessiner`, `sonContinu`, `afficher`.

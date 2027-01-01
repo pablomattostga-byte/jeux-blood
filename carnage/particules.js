@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { borne, hasard, R, pesanteur, carte, nature, hauteur, sol, moi, PALIERS, voitures, flammes, monde, partie } from './regles.js';
 import { scene, communs, etage } from './image.js';
 import { bruit, grener } from './matieres.js';
+import { fondre } from './formes.js';
+import { eclat } from './modeles.js';
 
 const MAX = 700, PLACE = 1100, eclats = [], moule = new THREE.Object3D(), teintes = {}, teinte = c => teintes[c] ??= new THREE.Color(c);
 const SOLIDE = -1, FUMEE = 0, FLAMME = 1, ETINCELLE = 2, HALO = 3, CHARGE = 4; // CHARGE : les couleurs du turbo de dérapage, à lire d'un coup d'œil
@@ -53,7 +55,9 @@ function soulever(dt, camera) {
 }
 
 // ---------- Les débris solides : des cubes éclairés ----------
-const nuee = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), grener(new THREE.MeshLambertMaterial(), { echelle: 0.7 }), MAX);
+const gravat = new THREE.BufferGeometry(), f = fondre(eclat());
+gravat.setAttribute('position', new THREE.Float32BufferAttribute(f.pos, 3)); gravat.setAttribute('normal', new THREE.Float32BufferAttribute(f.nor, 3)); gravat.setIndex(f.index);
+const nuee = new THREE.InstancedMesh(gravat, grener(new THREE.MeshLambertMaterial(), { echelle: 0.7 }), MAX);
 nuee.frustumCulled = false; nuee.castShadow = true; scene.add(nuee);
 
 // ---------- Tout le reste : des carrés tournés vers la caméra, en un seul appel ----------
