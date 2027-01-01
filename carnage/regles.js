@@ -4,7 +4,7 @@
 import { Vector3, Quaternion, Euler, Matrix4, Color, CatmullRomCurve3, CubicBezierCurve3, MathUtils } from 'three';
 import * as C from 'cannon-es';
 import { REGLAGES } from './reglages.js';
-import { PORTES, VEHICULES, CARACTERES, RIVAUX, TYPES, POUVOIRS, BUTIN, ZOMBIES, CIRCUITS, ATELIER } from './monde.js';
+import { PORTES, VEHICULES, CARACTERES, RIVAUX, TYPES, POUVOIRS, SPECIAUX, BUTIN, ZOMBIES, CIRCUITS, ATELIER } from './monde.js';
 
 const borne = (x, a, b) => Math.min(b, Math.max(a, x));
 const vers = (vitesse, dt) => 1 - Math.exp(-vitesse * dt); // rapprochement indépendant de la cadence
@@ -148,7 +148,7 @@ function nature(x, z, d = pointRoute(x, z)[1]) { // sur quoi roule-t-on ?
   return d > 14 && Math.sin(x / 38 + 1) * Math.sin(z / 33 + 2) + 0.35 * Math.sin(x / 15 - z / 19) > 0.3 ? 'sable' : 'terre';
 }
 // ---------- Passerelles : des dalles posées bout à bout le long d'une courbe ----------
-const DALLE = 6, LARGEUR = 15, EPAISSEUR = 0.5, REBORD = 4.5, PENCHE = 0.7; // le plat, puis de chaque côté un bord relevé de 4,5 m, à 40°
+const DALLES = 2, DALLE = 6, LARGEUR = 15, EPAISSEUR = 0.5, REBORD = 4.5, PENCHE = 0.7; // le plat, puis de chaque côté un bord relevé de 4,5 m, à 40°
 const DEMIE = LARGEUR / 2 + REBORD * Math.cos(PENCHE), grille = new Map(); // grille : quelles dalles au-dessus de chaque case de 8 m
 const case8 = (x, z) => Math.floor(x / 8) * 1000 + Math.floor(z / 8);
 const passerelles = [];
@@ -157,10 +157,10 @@ function dresser() { grille.clear(); passerelles.length = 0; passerelles.push(..
   const pente = (hauteur(x0 + Math.cos(cap) * 13, z0 - Math.sin(cap) * 13) - hauteur(x0, z0)) / 13;
   const n = Math.round(courbe.getLength() / DALLE), points = courbe.getSpacedPoints(n), haut0 = hauteur(x0, z0) + rampe * pente + 0.01075 * rampe * rampe;
   // assez haut pour passer dessous, sans jamais monter trop raide
-  const besoin = points.map(p => { let m = 0; for (const [u, w] of [[0, 0], [6, 0], [-6, 0], [0, 6], [0, -6]]) m = Math.max(m, hauteur(p.x + u, p.z + w)); return m + 3.6; });
+  const besoin = points.map(p => { let m = 0; for (const [u, w] of [[0, 0], [6, 0], [-6, 0], [0, 6], [0, -6]]) m = Math.max(m, hauteur(p.x + u, p.z + w)); return m + 4.5; }); // 4 m de libre : une benne passe
   const lisse = points.map((_, i) => Math.max(...besoin.map((h, j) => h - 0.1 * DALLE * Math.abs(i - j))));
   const y = lisse.map((_, i) => { let s = 0, c = 0; for (let j = Math.max(0, i - 2); j <= Math.min(n, i + 2); j++) { s += lisse[j]; c++; } return s / c; });
-  y.forEach((h, i) => { const e = borne((i - 2) / 6, 0, 1); y[i] = Math.max(haut0, haut0 + (h - haut0) * e); }); // l'arrivée du saut est à plat, au niveau de la rampe
+  y.forEach((h, i) => { const e = borne((i - 1) / 5, 0, 1); y[i] = Math.max(haut0, haut0 + (h - haut0) * e); }); // l'arrivée du saut est à plat, au niveau de la rampe
   const trou = l.trou ? Math.round(l.trou * n) : -9;
   if (l.trou) { y[trou] += l.elan ?? 0.7; y[trou - 1] += 0.15; } // un petit tremplin avant le vide
   const dalles = [];
@@ -223,6 +223,7 @@ function daller() { // les passerelles : un corps fixe par dalle, avec ses bords
       P.set(0, -EPAISSEUR / 2, s * REBORD / 2).applyMatrix4(m); c.addShape(boite(d.bord, EPAISSEUR, REBORD), new C.Vec3(P.x, P.y, P.z), q);
       return m.premultiply(d.place);
     });
+    for (const s of c.shapes) s.collisionFilterGroup = DALLES;
     c.aabbNeedsUpdate = true; fixer(c);
     d.piliers = [];
     if (i % 4 === 2) for (const s of [-1, 1]) { // deux par deux, la piste passe entre
@@ -247,6 +248,7 @@ function habiller(v, ligne) { // donne à la voiture la forme, le poids et le ca
   v.corps.mass = 1000 * p.masse;
   v.corps.addShape(new C.Box(new C.Vec3(l / 2, h / 2, e / 2)), new C.Vec3(0, y, 0));
   v.corps.addShape(new C.Box(new C.Vec3(cl / 2, ch / 2, ce / 2)), new C.Vec3(cx, cy, 0));
+  if (h + ch > 2) v.corps.shapes[1].collisionFilterMask = ~DALLES; // les hautes : leur cabine ne reste pas coincée sous le début d'une passerelle
   v.corps.aabbNeedsUpdate = true;
   v.caisses = [[0, (h - 0.75) / 2, 0, l / 2, (h + 0.35) / 2, e / 2 + 0.1], [cx, cy, 0, cl / 2, ch / 2, ce / 2]]; // centre puis demi-tailles : avant, haut, droite
   v.vehicule.wheelInfos.forEach((r, i) => r.chassisConnectionPointLocal.set((i < 2 ? 1 : -1) * (l / 2 - 0.68), 0.07, (i % 2 ? 1 : -1) * (e / 2 - 0.02)));
@@ -265,7 +267,7 @@ function creerVoiture(ligne, type) {
   const v = { // lieu et tourne : là où on la voit, entre deux pas de physique
     corps, vehicule, lieu: corps.interpolatedPosition, tourne: corps.interpolatedQuaternion, avant: new C.Vec3(), haut: new C.Vec3(), droite: new C.Vec3(), avantDV: new C.Vec3(),
     cmd: { volant: 0, gaz: 0, frein: 0, main: 0, saut: 0, haut: 0 }, volant: 0, auSol: 0, tempsAir: 0, tempsSol: 0, figure: null, figures: [], saute: false, touche: -1, tenu: 0, demande: 0, tempsDos: 0, cogne: -9, glisse: 0, allure: 0, vie: 1, morte: 0,
-    type, heurte: -9, charge: 0, palier: 0, turbo: 0, sortie: 0, sens: 0, cap: 0, lance: 0, perte: 0, travers: 0, etape: 0, voie: 0, loin: 0, bloquee: 0, recule: 0, colle: 0, sensRoute: 1, attaque: false, piste: null, rang: 0, sensPiste: 1, guet: 0, humeur: 0, rancune: 0,
+    type, heurte: -9, charge: 0, palier: 0, turbo: 0, sortie: 0, sens: 0, cap: 0, lance: 0, perte: 0, travers: 0, etape: 0, voie: 0, loin: 0, bloquee: 0, recule: 0, colle: 0, sensRoute: 1, attaque: false, piste: null, rang: 0, sensPiste: 1, guet: 0, calee: 0, feu: 0, actif: 0, repit: 0, humeur: 0, rancune: 0,
   };
   corps.addEventListener('collide', e => { // premier contact, avant que la physique ne réponde
     const k = e.contact, force = Math.abs(k.getImpactVelocityAlongNormal());
@@ -569,6 +571,7 @@ function pister(v, dt) { // je suis sur une piste : les plus hargneuses la prenn
 function conduire(v, dt) {
   const c = v.cmd, p = v.corps.position, vite = Math.max(0, v.allure);
   c.gaz = c.frein = c.volant = 0;
+  if (v.calee > 0) { v.travers = (v.calee -= dt) > 0 ? 1 : 0; return; } // court-circuitée : plus de moteur, plus de pneus
   if (!partie.lancee || partie.garage || v.morte || !R.allureCible || pouvoirs.panne) return;
   pister(v, dt); decider(v, dt);
   const l = v.piste, s = l ? v.sensPiste : v.sensRoute, loin = i => (surRoute(i).x - p.x) ** 2 + (surRoute(i).z - p.z) ** 2;
@@ -624,6 +627,7 @@ function frotter(dt) { // pousser une voiture gaz ouverts l'use petit à petit
 
 function heurter(h) { // le joueur percute un adversaire : la physique a répondu, on en rajoute
   const { v } = h, a = corps.position, b = v.corps.position, dist = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+  if (pouvoirs.machoires || moi.bond) { dernierHeurt = v.heurte = monde.time; return; } // elle est prise, pas projetée
   const vers = [(b.x - a.x) / dist, (b.z - a.z) / dist], rel = [h.moi.x - h.elle.x, h.moi.z - h.elle.z];
   const force = Math.min(45, rel[0] * vers[0] + rel[1] * vers[1]);
   if (force < 3 || monde.time - v.heurte < 0.25) return;
@@ -632,7 +636,7 @@ function heurter(h) { // le joueur percute un adversaire : la physique a répond
   if (force - mien > mien * 1.3) return encaisser(h, force, ...vers);
   if (force > 5) { v.rancune = 12; v.humeur = Math.min(v.humeur, 1); }
   const n = Math.hypot(...rel), d = [vers[0] + rel[0] / n, vers[1] + rel[1] / n], l = Math.hypot(...d), x = d[0] / l, z = d[1] / l;
-  const u = v.corps.velocity, w = v.corps.angularVelocity, { masse, coup } = moi.profil, lance = force * coup / Math.max(1, Math.sqrt(v.type.masse)); // les lourdes volent moins
+  const u = v.corps.velocity, w = v.corps.angularVelocity, { masse } = moi.profil, coup = moi.profil.coup * (pouvoirs.rage ? 2 : 1), lance = force * coup / Math.max(1, Math.sqrt(v.type.masse)); // les lourdes volent moins
   u.x += x * lance * R.projection; u.z += z * lance * R.projection; u.y += lance * R.soulevement;
   w.x += z * lance * R.culbute; w.z -= x * lance * R.culbute; // le toit part dans le sens du coup
   corps.velocity.lerp(h.moi, Math.min(0.95, R.percee * Math.sqrt(masse)), corps.velocity);
@@ -693,7 +697,7 @@ function renaitre(v, i, voie = hasard(4)) { // une neuve, sur la route, devant l
     if (k === 11 || rivaux.every(a => a === v || Math.hypot(a.corps.position.x - q.x, a.corps.position.z - q.z) > 14)) i = e;
   }
   surLaRoute(v, i, voie);
-  v.vie = 1; v.morte = 0; v.vaincu = false; v.heurte = -9; v.attaque = false; v.sensRoute = 1; v.rancune = 0; v.humeur = Math.random() * 4;
+  v.vie = 1; v.morte = 0; v.vaincu = false; v.heurte = -9; v.attaque = false; v.sensRoute = 1; v.rancune = v.calee = v.feu = v.actif = 0; v.repit = R.pouvoirChef / 2; v.humeur = Math.random() * 4;
   refaire(v);
 }
 
@@ -727,7 +731,7 @@ function toucher(v, p, r, debout) {
 }
 
 function lever(z) { // rejoint une horde, à bonne distance du joueur
-  z.genre = 'errant'; z.prise = null; z.furie = 0; z.vu = false;
+  z.genre = 'errant'; z.prise = z.spectre = null; z.furie = 0; z.vu = false;
   for (const [g, k] of Object.entries(ZOMBIES)) { // d'abord ceux qui sortent du lot
     if (!k.nombre || monde.time < (attente[g] ?? 0) || zombies.filter(a => a !== z && a.genre === g).length >= R[k.nombre]) continue;
     let x = horde.x + hasard(horde.large * 0.6), y = horde.z + hasard(horde.large * 0.6);
@@ -753,6 +757,7 @@ function lever(z) { // rejoint une horde, à bonne distance du joueur
 // Trois effets selon la vitesse du coup : renversé d'un bloc, disloqué, ou pulvérisé.
 function faucher(z, u, mien) {
   const loin = Math.hypot(z.x - corps.position.x, z.z - corps.position.z), vite = Math.hypot(u.x, u.z), kmh = vite * 3.6;
+  if (z.spectre) { z.spectre = null; mien = false; } // déjà compté de son vivant
   const special = !!ZOMBIES[z.genre].plus, entier = kmh < R.vitesseEclat && !z.corps && !special;
   const f = entier ? 0.25 : borne(0.35 + (kmh - R.vitesseEclat) / 70, 0.35, 1.3); // violence : 1 vers 95 km/h
   if (!z.corps) attente[z.genre] = monde.time + (ZOMBIES[z.genre].attente ?? 0);
@@ -822,6 +827,7 @@ function animerZombies(dt) {
       else { bouger(m, dt); if (m.age > R.dureeMorceaux) lever(z); }
     } else if (z.vol) { if ((z.vol += dt) > 3) lever(z); }
     else if (z.prise) mordre(z, dt);
+    else if (z.spectre) hanter(z, dt);
     else {
       const dx = p.x - z.x, dz = p.z - z.z, d = Math.hypot(dx, dz);
       if (d > 210) lever(z);
@@ -905,7 +911,7 @@ function mordre(z, dt) { // accroché à ma voiture : il l'alourdit et l'abîme 
 
 // ---------- Ma voiture : chocs, coups et zombies dangereux l'abîment ; à zéro, elle explose et renaît plus loin ----------
 function abimer(k) {
-  if (moi.morte || partie.finie || partie.edition || partie.garage) return;
+  if (moi.morte || partie.finie || partie.edition || partie.garage || monde.time < moi.abri) return;
   moi.vie -= k * moi.profil.degats * (partie.survie ? 1 + partie.duree / 300 * R.durcissement : 1); // en Survie, ça se corse
   if (moi.vie > 0) return;
   const p = corps.position;
@@ -919,7 +925,7 @@ function abimer(k) {
   else terminer('Plus de vies');
 }
 function reparer() { // comme neuve, sans bouger
-  moi.vie = 1; moi.morte = 0;
+  moi.vie = 1; moi.morte = moi.feu = 0;
   refaire(moi);
 }
 
@@ -1163,19 +1169,27 @@ function ouvrir(o) {
     pouvoirs[k] = p.duree * R.dureePouvoir;
   }
   if (k === 'seisme') {
-    etat.secousse = 1; bruitDeChoc(1, 2);
-    for (let i = 0; i < 90; i++) { const a = i / 90 * 2 * Math.PI; jeter(ici, [Math.cos(a) * 32, 2 + Math.random() * 3, Math.sin(a) * 32], i % 2 ? '#e6cb8f' : p.couleur, 0.7, 0.9, 0.2, 1); }
-    const pousser = (b, fort) => { const d = b.position.vsub(ici), l = d.length(); if (l > 45) return false; b.wakeUp(); b.velocity.x += d.x / l * fort; b.velocity.z += d.z / l * fort; b.velocity.y += fort; b.angularVelocity.set(hasard(4), hasard(2), hasard(4)); return true; };
-    for (const v of rivaux) if (!v.morte && pousser(v.corps, 11)) { v.heurte = monde.time; v.avantDV.copy(v.corps.velocity); blesser(v, 8); }
-    for (const b of objets) if (b.corps && !b.casse && b.type.masse) pousser(b.corps, 9);
-    for (const z of zombies) { const dx = z.x - ici.x, dz = z.z - ici.z, l = Math.hypot(dx, dz) || 1; if (!z.vol && l < 45) faucher(z, { x: dx / l * 20, z: dz / l * 20 }, true); }
-    for (const c of colosses) if (Math.hypot(c.x - ici.x, c.z - ici.z) < 45) frapper(c, R.vieColosse * 0.6, true);
+    secouer(ici, 45, 11, p.couleur, 8);
   }
+}
+function secouer(ici, rayon, fort, couleur, degats, retourner) { // tout s'envole autour ; retourner : les voitures retombent sur le toit
+  etat.secousse = 1; bruitDeChoc(1, 2);
+  for (let i = 0; i < 90; i++) { const a = i / 90 * 2 * Math.PI, k = rayon * 0.71; jeter(ici, [Math.cos(a) * k, 2 + Math.random() * 3, Math.sin(a) * k], i % 2 ? '#e6cb8f' : couleur, 0.7, 0.9, 0.2, 1); }
+  const pousser = (b, fort) => { const d = b.position.vsub(ici), l = d.length() || 1; if (l > rayon) return false; b.wakeUp(); b.velocity.x += d.x / l * fort; b.velocity.z += d.z / l * fort; b.velocity.y += fort; b.angularVelocity.set(hasard(4), hasard(2), hasard(4)); return true; };
+  for (const v of rivaux) if (!v.morte && pousser(v.corps, fort)) {
+    if (retourner) v.avant.scale(Math.sign(hasard(1)) * Math.PI * pesanteur() / (2 * fort) * 1.15, v.corps.angularVelocity);
+    v.heurte = monde.time; v.avantDV.copy(v.corps.velocity); blesser(v, degats);
+  }
+  for (const b of objets) if (b.corps && !b.casse && b.type.masse) pousser(b.corps, fort * 0.8);
+  for (const z of zombies) { const dx = z.x - ici.x, dz = z.z - ici.z, l = Math.hypot(dx, dz) || 1; if (!z.vol && l < rayon) faucher(z, { x: dx / l * 20, z: dz / l * 20 }, true); }
+  for (const c of colosses) if (Math.hypot(c.x - ici.x, c.z - ici.z) < rayon) frapper(c, R.vieColosse * 0.6, true);
 }
 function peser() { corps.mass = 1000 * moi.profil.masse; corps.updateMassProperties(); }
 function eteindre(k) {
   delete pouvoirs[k];
   if (k === 'lourd') { moi.profil = moi.leger; peser(); }
+  if (k === 'cortege') dissoudre(moi);
+  if (k === 'bond') moi.bond = null;
 }
 function animerPouvoirs(dt) {
   for (const k in pouvoirs) if ((pouvoirs[k] -= dt) <= 0) { eteindre(k); note(330, 0.2, 0.15); }
@@ -1191,6 +1205,153 @@ function animerPouvoirs(dt) {
   if ((tinte -= dt) > 0 || partie.edition || partie.garage) return;
   const d = Math.min(...objets.filter(o => o.nom === 'caisson' && !o.casse).map(o => Math.hypot(o.x - corps.position.x, o.z - corps.position.z)), Infinity);
   if (d < R.entendre) { note(1568, 0.12, 0.1 * (1.2 - d / R.entendre)); tinte = 0.2 + d / R.entendre; } else tinte = 0.3;
+}
+
+// ---------- Le pouvoir propre à chaque voiture : le mien se charge au score, celui du chef au temps. v : qui s'en sert, moi ou lui ----------
+const flammes = []; // { x, y, z, reste, v }
+const chargee = () => partie.jauge >= R.scoreSpecial;
+function utiliser() { // le bouton ; rend vrai si c'est parti
+  const k = moi.profil.special, p = corps.position;
+  if (!k || !chargee() || pouvoirs[k] || moi.morte || partie.finie || partie.edition || partie.garage || partie.pause) return false;
+  if ((k === 'bond' || k === 'onde') && (moi.haut.y < 0.3 || tablier(p.x, p.z, p.y, true))) { annoncer('Pas la place de sauter'); return false; } // rien n'est dépensé
+  partie.jauge = 0; pouvoirs[k] = (SPECIAUX[k].duree ?? 4) * R.dureePouvoir;
+  annoncer(SPECIAUX[k].nom + ' !', 1.6); lancer(moi, k);
+  return true;
+}
+function lancer(v, k) {
+  const p = v.corps.position, u = v.corps.velocity, couleur = SPECIAUX[k].couleur;
+  onde(p, couleur); [196, 294, 392, 587].forEach((hz, i) => note(hz, 0.3, v === moi ? 0.25 : 0.15, 'sawtooth', i * 0.06));
+  for (let i = 0; i < 24; i++) jeter(p, [u.x + hasard(8), 2 + hasard(4), u.z + hasard(8)], couleur, 0.35, 0.6, 0.2, 1);
+  v.seme = 0;
+  if (k === 'bond') {
+    const devant = a => { const d = a.corps.position.vsub(p), l = d.length(); return !a.morte && l > 5 && l < 75 && d.dot(v.avant) > l * 0.35 && !tablier(a.corps.position.x, a.corps.position.z, a.corps.position.y, true) ? l : Infinity; };
+    const cible = rivaux.reduce((a, b) => devant(b) < devant(a) ? b : a), l = devant(cible);
+    v.bond = { cible: l < 99 ? cible : null, but: p.vadd(v.avant.scale(38)), elan: Math.max(12, v.allure), reste: borne((l < 99 ? l : 38) / 26, 1.4, 2.1) };
+    v.bond.but.y = sol(v.bond.but.x, v.bond.but.z, p.y); v.saute = true; v.abri = monde.time + v.bond.reste + 1.5; pouvoirs.bond = v.bond.reste + 0.5;
+  }
+  if (k === 'onde') { u.y = Math.max(u.y, 0) + 12; v.avantDV.copy(u); v.saute = true; v.chute = 0; v.abri = monde.time + 3; }
+}
+// Ce que chaque pouvoir fait tant qu'il dure
+const OEUVRES = {
+  rage(v, dt) {
+    const u = v.corps.velocity;
+    if (Math.random() < dt * 90) jeter(v.corps.position.vadd(v.avant.scale(hasard(2))).vadd(v.droite.scale(hasard(1))), [u.x * 0.8, 3 + hasard(1), u.z * 0.8], Math.random() < 0.6 ? '#ff3b1f' : '#ffb02e', 0.35, 0.35, 0, 1);
+  },
+  bond(v, dt) { // en vol, elle suit sa proie
+    const b = v.bond, p = v.corps.position, u = v.corps.velocity, c = b.cible, r = Math.max(0.08, b.reste -= dt);
+    if (c && !c.morte) { b.but.copy(c.corps.position); b.vx = c.corps.velocity.x; b.vz = c.corps.velocity.z; } else b.vx = b.vz = 0;
+    const dx = b.but.x + b.vx * r - p.x, dz = b.but.z + b.vz * r - p.z, l = Math.hypot(dx, dz) || 1, vite = Math.min(70, l / r);
+    if (b.reste > 0.08 && !(b.reste < 0.3 && p.distanceTo(b.but) < 2.6)) { u.set(dx / l * vite, (b.but.y + 1 - p.y) / r + pesanteur() * r / 2, dz / l * vite); v.avantDV.copy(u); return; }
+    const pris = c && !c.morte && p.distanceTo(c.corps.position) < 5.5;
+    eteindre('bond'); u.set(v.avant.x * b.elan, 5, v.avant.z * b.elan); v.avantDV.copy(u);
+    if (pris) {
+      c.heurte = monde.time; for (let i = 0; i < 8; i++) bosseler(c, c.corps.position.vadd(new C.Vec3(hasard(2), 1, hasard(1))), 20);
+      if (c === chef) blesser(c, R.solidite * c.type.solidite * 0.35); else { exploser(c); c.corps.velocity.y = -6; c.corps.angularVelocity.setZero(); c.avantDV.copy(c.corps.velocity); } // aplatie, elle ne me renvoie pas en l'air
+      v.corps.angularVelocity.setZero();
+    }
+    secouer(p.clone(), 9, 5, SPECIAUX.bond.couleur, 6);
+  },
+  onde(v, dt) { // elle monte, puis s'abat
+    const p = v.corps.position, u = v.corps.velocity; v.chute += dt;
+    if (v.chute < 0.6) return;
+    const bas = p.y - sol(p.x, p.z, p.y);
+    if (!v.auSol && bas > 1.3 && v.chute < 2.5) { u.y = -26; v.avantDV.copy(u); return; }
+    u.y = Math.max(u.y, 0); v.avantDV.copy(u);
+    onde(p, SPECIAUX.onde.couleur); secouer(p.clone(), 25, 9, SPECIAUX.onde.couleur, 25, true); eteindre('onde');
+  },
+  arc(v, dt) {
+    const p = v.corps.position, u = v.corps.velocity;
+    const foudre = (x, y, z) => { for (let i = 0; i < 14; i++) { const k = i / 13; jeter({ x: p.x + (x - p.x) * k + hasard(0.4), y: p.y + (y - p.y) * k + 0.4 + hasard(0.4), z: p.z + (z - p.z) * k + hasard(0.4) }, [u.x * 0.7, 0, u.z * 0.7], i % 3 ? '#5fe3ff' : '#ffffff', 0.22, 0.22, 0); } };
+    if (Math.random() < dt * 14) { const a = Math.random() * 7; foudre(p.x + Math.cos(a) * 4, p.y - 0.3, p.z + Math.sin(a) * 4); }
+    for (const a of rivaux) {
+      const q = a.corps.position;
+      if (a.morte || a.calee > 0 || q.distanceTo(p) > 7.5) continue;
+      foudre(q.x, q.y, q.z); a.calee = 3; a.travers = 1; a.heurte = monde.time; a.corps.angularVelocity.y = (Math.random() < 0.5 ? -1 : 1) * 9;
+      note(90, 0.25, 0.3, 'sawtooth'); note(1400, 0.08, 0.2, 'square'); gagner('coup', undefined, undefined, 'Grillée'); blesser(a, 18);
+    }
+    for (const z of zombies) { const dx = z.x - p.x, dz = z.z - p.z, l = Math.hypot(dx, dz) || 1; if (!z.vol && l < 5.5 && Math.abs(z.y - p.y) < 4) { foudre(z.x, z.y + 1, z.z); faucher(z, { x: dx / l * 16, z: dz / l * 16 }, true); } }
+    for (const c of colosses) if (Math.hypot(c.x - p.x, c.z - p.z) < 6.5) { if (Math.random() < dt * 8) foudre(c.x, c.y + 2, c.z); frapper(c, 25 * dt, true); }
+  },
+  machoires(v, dt) { // la bouche est devant le pare-chocs ; ce qui est pris est ramené vers elle
+    const p = v.corps.position, u = v.corps.velocity, f = v.avant, bouche = p.vadd(f.scale(v.profil.caisse[0] / 2 + 1)), mien = v === moi;
+    const prise = (x, y, z) => { const dx = x - p.x, dz = z - p.z, l = Math.hypot(dx, dz), d = Math.hypot(x - bouche.x, z - bouche.z); return l < 28 && Math.abs(y - p.y) < 5 && dx * f.x + dz * f.z > l * 0.5 ? d : Infinity; };
+    if (Math.random() < dt * 110) { // tout file vers la bouche
+      const a = Math.atan2(f.z, f.x) + hasard(0.8), l = 6 + Math.random() * 10, x = Math.cos(a) * l, z = Math.sin(a) * l;
+      jeter({ x: bouche.x + x, y: bouche.y + 0.5 + hasard(1), z: bouche.z + z }, [u.x - x * 2.6, 0, u.z - z * 2.6], Math.random() < 0.5 ? '#c8d84a' : '#e6cb8f', 0.3, 0.35, 0);
+    }
+    for (const a of mien ? rivaux : [moi]) {
+      const q = a.corps.position, d = a.morte ? Infinity : prise(q.x, q.y, q.z), w = a.corps.velocity;
+      if (d > 28) continue;
+      const k = vers(mien ? 6 : 1.5, dt), tire = Math.min(mien ? 18 : 9, d * 3);
+      w.x += (u.x + (bouche.x - q.x) / (d || 1) * tire - w.x) * k; w.z += (u.z + (bouche.z - q.z) / (d || 1) * tire - w.z) * k; a.avantDV.copy(w);
+      if (d > 4.2) continue;
+      if (Math.random() < dt * 60) jeter(bouche, [u.x + hasard(7), 4 + hasard(3), u.z + hasard(7)], Math.random() < 0.6 ? '#ffb02e' : a.profil.couleur, 0.2, 0.6);
+      if (Math.random() < dt * 7) { bosseler(a, bouche, 14); bruitDeChoc(0.5, 0, true); }
+      if (mien) { a.heurte = monde.time; blesser(a, 70 * dt); if (a.morte) moi.vie = Math.min(1, moi.vie + 0.1); } else abimer(0.1 * dt);
+    }
+    if (mien) for (const z of zombies) {
+      const d = z.vol || z.prise ? Infinity : prise(z.x, z.y, z.z);
+      if (d > 28) continue;
+      z.x += (bouche.x - z.x) / (d || 1) * Math.min(d, 16 * dt) + u.x * dt * 0.6; z.z += (bouche.z - z.z) / (d || 1) * Math.min(d, 16 * dt) + u.z * dt * 0.6;
+      if (d < 2.4) { faucher(z, { x: u.x + f.x * 9 + hasard(6), z: u.z + f.z * 9 + hasard(6) }, true); moi.vie = Math.min(1, moi.vie + 0.02); }
+    }
+  },
+  feu(v, dt) { // une flamme tous les mètres et demi, une fois à gauche, une fois à droite
+    if (Math.random() < dt * 80) jeter(v.corps.position.vadd(v.avant.scale(-v.profil.caisse[0] / 2)).vadd(v.droite.scale((Math.random() < 0.5 ? -1 : 1) * 1.1)), [v.corps.velocity.x * 0.7 + hasard(1), 3 + hasard(1), v.corps.velocity.z * 0.7 + hasard(1)], Math.random() < 0.6 ? '#ff7a1f' : '#ffd23f', 0.5, 0.45, 0, 1);
+    const p = v.corps.position, x = p.x - v.avant.x * 3.4, z = p.z - v.avant.z * 3.4, d = flammes.findLast(f => f.v === v);
+    if (!v.auSol || (d && Math.hypot(d.cx - x, d.cz - z) < 1.5)) return;
+    v.seme = v.seme > 0 ? -1 : 1;
+    flammes.push({ x: x + v.droite.x * v.seme * 0.8, z: z + v.droite.z * v.seme * 0.8, y: sol(x, z, p.y), cx: x, cz: z, reste: 6, v });
+    if (flammes.length > 160) flammes.shift();
+  },
+  cortege(v, dt) { // les morts d'à côté se relèvent ; s'il en manque, d'autres sortent de terre près de la voiture
+    if ((v.seme -= dt) > 0) return;
+    v.seme = v === moi ? 0.12 : 0.3;
+    if (zombies.filter(z => z.spectre === v).length >= (v === moi ? 10 : 5)) return;
+    const p = v.corps.position, loin = z => Math.hypot(z.x - p.x, z.z - p.z), libre = z => !z.spectre && !z.prise;
+    const z = zombies.find(z => libre(z) && z.vol > 0.5 && loin(z) < 45) ?? zombies.find(z => libre(z) && (z.vol > 0.5 || loin(z) > 80));
+    if (!z) return;
+    const ici = z.vol && loin(z) < 45, a = Math.random() * 7, x = ici ? z.x : p.x + Math.cos(a) * 5, y = ici ? z.z : p.z + Math.sin(a) * 5;
+    Object.assign(z, { genre: 'errant', x, z: y, y: sol(x, y, p.y), vol: 0, corps: null, pousse: 0, furie: 0, cap: a, spectre: v });
+    for (let i = 0; i < 8; i++) jeter(z, [hasard(2), 3 + hasard(2), hasard(2)], '#b9a4ff', 0.3, 0.7, 0, 1);
+  },
+};
+function hanter(z, dt) { // un revenant : il glisse vers la proie la plus proche et éclate contre elle
+  const v = z.spectre, mien = v === moi, q = v.corps.position;
+  let c = null, m = 75;
+  for (const a of mien ? rivaux : [moi]) { const d = a.morte ? 99 : Math.hypot(a.corps.position.x - z.x, a.corps.position.z - z.z); if (d < m && Math.abs(a.corps.position.y - z.y) < 6) { m = d; c = a; } }
+  const but = c ? c.corps.position : q, u = c ? c.corps.velocity : v.corps.velocity, t = Math.min(0.5, m / 40), dx = but.x + u.x * t - z.x, dz = but.z + u.z * t - z.z, l = Math.hypot(dx, dz) || 1;
+  const pas = Math.min(l, (!c && l < 6 ? 0 : mien ? 38 : 23) * z.pousse * dt);
+  z.cap = Math.atan2(-dz, dx); z.x += dx / l * pas; z.z += dz / l * pas;
+  z.y = Math.max(sol(z.x, z.z, z.y), z.y - 9 * dt); z.pousse = Math.min(1, z.pousse + dt * 2); z.phase += dt * 14;
+  if (Math.random() < dt * 8) jeter({ x: z.x, y: z.y + 1, z: z.z }, [hasard(1), 1.5, hasard(1)], '#b9a4ff', 0.25, 0.5, 0, 1);
+  if (!c || !toucher(c, { x: z.x, y: borne(c.lieu.y, z.y, z.y + 2), z: z.z }, 0.5, true)) return;
+  const w = c.corps.velocity; w.x *= 0.88; w.z *= 0.88; c.corps.angularVelocity.y += hasard(mien ? 3 : 1); c.avantDV.copy(w);
+  faucher(z, { x: w.x + dx / l * 10, z: w.z + dz / l * 10 }, false);
+  if (mien) { c.heurte = monde.time; blesser(c, 17); } else { etat.secousse = Math.max(etat.secousse, 0.5); abimer(0.04); }
+}
+function dissoudre(v) { for (const z of zombies) if (z.spectre === v) faucher(z, { x: hasard(2), z: hasard(2) }, false); }
+function animerSpeciaux(dt) {
+  const k = moi.profil.special, enJeu = partie.lancee && !partie.finie && !partie.edition && !partie.garage;
+  if (pouvoirs[k]) { if (moi.morte || !enJeu) eteindre(k); else OEUVRES[k](moi, dt); }
+  const c = chef.type.special, p = chef.corps.position, d = corps.position.vsub(p), l = d.length(), devant = d.dot(chef.avant) / (l || 1);
+  if (chef.actif > 0) {
+    if ((chef.actif -= dt) <= 0 || chef.morte || !enJeu) { chef.actif = 0; dissoudre(chef); } else OEUVRES[c](chef, dt);
+  } else if (enJeu && R.pouvoirChef && !chef.morte && !moi.morte && !pouvoirs.panne && (chef.repit -= dt) <= 0 && chef.haut.y > 0.5
+    && ({ machoires: l < 17 && devant > 0.7, feu: l < 35 && devant < -0.5, cortege: l < 45 })[c]) { // chacun attend d'être bien placé
+    chef.actif = SPECIAUX[c].duree; chef.repit = R.pouvoirChef; annoncer(`${chef.type.nom} : ${SPECIAUX[c].nom} !`, 1.4); lancer(chef, c);
+  }
+  for (let i = flammes.length - 1; i >= 0; i--) {
+    const f = flammes[i], mien = f.v === moi;
+    if ((f.reste -= dt) <= 0) { flammes.splice(i, 1); continue; }
+    const touche = (q, r) => (q.x - f.x) ** 2 + (q.z - f.z) ** 2 < r && Math.abs(q.y - f.y) < 2.5;
+    for (const v of mien ? rivaux : [moi]) if (!v.morte && touche(v.corps.position, 5)) v.feu = monde.time + (mien ? 2.5 : 0.8);
+    if (mien) for (const z of zombies) if (!z.vol && !z.prise && !z.spectre && touche(z, 2.5)) faucher(z, { x: hasard(6), z: hasard(6) }, true);
+  }
+  for (const v of voitures) if (v.feu > monde.time && !v.morte) { // elle brûle encore un moment après en être sortie
+    if (Math.random() < dt * 40) jeter(v.corps.position.vadd(v.avant.scale(hasard(1.8))), [v.corps.velocity.x * 0.8, 3, v.corps.velocity.z * 0.8], Math.random() < 0.6 ? '#ff7a1f' : '#ffe08a', 0.5, 0.4, 0, 1);
+    if (v === moi) abimer(0.1 * dt); else { v.heurte = monde.time; blesser(v, 18 * dt); }
+  }
 }
 
 // ---------- La course : tout arceau passé compte, et un tour se valide au nombre ----------
@@ -1238,7 +1399,7 @@ let beta = false, cleProgres = '';
 function lireProgres() { // en bêta, tout est ouvert, dans une sauvegarde à part : la vraie progression ne bouge pas ; « carnage-progres » garde celle d'avant la remise à zéro
   beta = !!R.beta; cleProgres = beta ? 'carnage-progres-beta' : 'carnage-progres-2';
   const tout = { credits: 999999, voitures: VEHICULES.map(v => v.nom), ouvert: CIRCUITS.length - 1 };
-  Object.assign(progres, { credits: 0, atelier: {}, voitures: [VEHICULES[0].nom], ouvert: 0, circuit: 0, survie: false });
+  Object.assign(progres, { credits: 0, atelier: {}, speciaux: [], voitures: [VEHICULES[0].nom], ouvert: 0, circuit: 0, survie: false });
   try { Object.assign(progres, JSON.parse(memoire.lire(cleProgres))); } catch {}
   Object.assign(progres, beta && tout);
   progres.ouvert = borne(progres.ouvert | 0, 0, CIRCUITS.length - 1); progres.circuit = borne(progres.circuit | 0, 0, progres.ouvert);
@@ -1259,8 +1420,8 @@ function terminer(titre) {
 }
 function commencer() {
   if (partie.duree) encaisserCredits(); // partie quittée en route
-  Object.assign(partie, { survie: progres.survie, vies: R.vies, gagnee: false, verse: 0, titre: '', chrono: R.depart, duree: 0, score: 0, combo: 0, meilleur: 0, dernier: -99, lancee: false, finie: 0, edition: false, garage: false, prochaine: 1, arceaux: 0, recents: [0], porte: 0, zombie: 0, coup: 0, toit: 0, explosion: 0, casse: 0, tour: 0, sablier: 0, derapage: 0, vol: 0, volMax: 0, figure: 0, caisson: 0, colosse: 0, detruite: 0, passerelle: 0, passage: null });
-  petards.length = 0; etat.brume = 0; Object.assign(attente, { hurleur: monde.time + 15, kamikaze: monde.time + 12, porteur: monde.time + 20 }); for (const k in pouvoirs) eteindre(k);
+  Object.assign(partie, { survie: progres.survie, vies: R.vies, gagnee: false, verse: 0, titre: '', chrono: R.depart, duree: 0, score: 0, jauge: 0, muet: -1, combo: 0, meilleur: 0, dernier: -99, lancee: false, finie: 0, edition: false, garage: false, prochaine: 1, arceaux: 0, recents: [0], porte: 0, zombie: 0, coup: 0, toit: 0, explosion: 0, casse: 0, tour: 0, sablier: 0, derapage: 0, vol: 0, volMax: 0, figure: 0, caisson: 0, colosse: 0, detruite: 0, passerelle: 0, passage: null });
+  petards.length = flammes.length = 0; etat.brume = moi.abri = 0; Object.assign(attente, { hurleur: monde.time + 15, kamikaze: monde.time + 12, porteur: monde.time + 20 }); for (const k in pouvoirs) eteindre(k);
   batir();
   reparer(); moi.mordue = 0; colosses.forEach((c, i) => renvoyer(c, 8 + i * 14));
   // la grille de départ : trois de front, moi au milieu de la dernière ligne
@@ -1283,10 +1444,16 @@ function gagner(type, secondes = R[PRIMES[type]?.[0]], points = PRIMES[type]?.[1
   else { p.combo = suite ? p.combo + 1 : 1; p.dernier = p.duree; }
   p.meilleur = Math.max(p.meilleur, p.combo);
   p.score += points * p.combo;
+  const k = moi.profil.special, vide = !chargee();
+  if (pouvoirs.rage && (type === 'zombie' || type === 'explosion')) pouvoirs.rage = Math.min(pouvoirs.rage + 1, SPECIAUX.rage.duree * R.dureePouvoir);
+  if (pouvoirs[k]) p.muet = p.duree + 5; // ce qu'il rapporte ne le recharge pas, même un peu après
+  if (k && p.duree > p.muet) p.jauge += points * p.combo;
+  const pret = k && vide && chargee();
   const s = secondes / (1 + p.duree / 100 * R.durcissement); // la partie se corse peu à peu
   if (!p.survie) p.chrono += s;
   const texte = (type === 'tour' ? `Tour ${p.tour} !  ` : titre && titre + '  ') + (R.depart && s > 0.04 && !p.survie ? `+${s.toFixed(1).replace('.', ',')} s` : `+${points * p.combo}`) + (p.combo > 1 ? `  ×${p.combo}` : '');
-  annoncer(texte, 1.2 + Math.min(p.combo, 20) * 0.04);
+  if (pret) { annoncer(`${SPECIAUX[k].nom} : prêt !`, 1.7); [523, 659, 784].forEach((hz, i) => note(hz, 0.3, 0.25, 'triangle', i * 0.1)); }
+  else annoncer(texte, 1.2 + Math.min(p.combo, 20) * 0.04);
   note(440 * 2 ** ([0, 2, 4, 7, 9][p.combo % 5] / 12 + Math.min(2, Math.floor(p.combo / 5))), 0.12, 0.12);
 }
 const lacher = () => Object.assign(cmd, { volant: 0, gaz: 0, frein: 0, main: 0, saut: 0, haut: 0 });
@@ -1323,8 +1490,17 @@ function cloturer() { // à la fin : les crédits versés, et le record d'avant
 // ---------- Garage : acheter, améliorer, choisir ----------
 const aMoi = v => (!v.prix && v.trophee === undefined) || progres.voitures.includes(v.nom);
 const niveau = (v, piece) => progres.atelier[v.nom]?.[piece] ?? 0;
+const auMaximum = v => Object.entries(ATELIER).every(([piece, a]) => niveau(v, piece) >= a.prix.length);
+const aSpecial = v => beta || progres.speciaux.includes(v.nom);
+const specialAchetable = v => !aSpecial(v) && auMaximum(v) && progres.credits >= R.prixSpecial;
+function acheterSpecial() { // celui de la voiture montrée ; rend vrai si c'est fait
+  const v = VEHICULES[voiture];
+  if (!specialAchetable(v)) return false;
+  progres.credits -= R.prixSpecial; progres.speciaux.push(v.nom); garderProgres();
+  return true;
+}
 function amelioree(v) { // la voiture telle que l'atelier l'a faite
-  const p = { ...NEUTRE, ...v, niveaux: {} };
+  const p = { ...NEUTRE, ...v, niveaux: {}, special: aSpecial(v) ? v.special : null };
   for (const [piece, a] of Object.entries(ATELIER)) { const n = p.niveaux[piece] = niveau(v, piece); for (const k in a.par) p[k] *= a.par[k] ** n; }
   return p;
 }
@@ -1393,7 +1569,7 @@ function pas(reel) { // rend le temps écoulé dans le jeu
   frotter(dt);
   proches = null; // hors du pas de physique, rien n'est ignoré
   for (const v of rivaux) if (v.morte && (v.morte += dt) > 4 && !v.vaincu) renaitre(v);
-  compter(dt); animerPouvoirs(dt); animerObjets(dt); animerZombies(dt); animerColosses(dt); animerMorceaux(dt); animerCourse();
+  compter(dt); animerPouvoirs(dt); animerSpeciaux(dt); animerObjets(dt); animerZombies(dt); animerColosses(dt); animerMorceaux(dt); animerCourse();
   if (!partie.garage) etat.secousse = Math.max(0, etat.secousse - reel * 1.8);
   return dt;
 }
@@ -1402,5 +1578,5 @@ export {
   brancher, borne, vers, hasard, memoire, R, origine, base, pouvoirs, pesanteur, etat, monde, CASE, N, DEMI, carte, route, surRoute, capRoute, pointRoute, niveaux, hauteur, nature, LARGEUR, EPAISSEUR, REBORD, pistes, distPiste, pointPiste, portes, passerelles, tablier, sol,
   RAYON, NEUTRE, moi, chef, rivaux, voitures, placer, remettre, surLaRoute, renaitre, TAILLE, MILIEU, TROUPE, zombies, hausse, toucher, abimer, GEANT, PORTEE, ECRASE, colosses, MORCEAUX, morceaux,
   objets, murs, charger, asseoir, batir, ajouts, retraits, poserObjet, oterObjet, repousser, indicePorte, partie, progres, beta, garderProgres, BUTS, viser3, commencer, gagner,
-  prixReparation, reparable, payerReparation, cloturer, aMoi, niveau, amelioree, voiture, choisirVoiture, acheter, prixPiece, ameliorable, ameliorer, changerMode, changerCircuit, rentrer, pas,
+  prixReparation, reparable, payerReparation, cloturer, aMoi, niveau, amelioree, voiture, choisirVoiture, acheter, prixPiece, ameliorable, ameliorer, auMaximum, aSpecial, specialAchetable, acheterSpecial, flammes, chargee, utiliser, changerMode, changerCircuit, rentrer, pas,
 };

@@ -32,6 +32,13 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
 #frein{right:108px;bottom:12px;width:58px;height:58px;border-radius:50%}
 #derapage{right:8px;bottom:112px;width:80px;height:46px}
 #saut{right:8px;bottom:170px;width:80px;height:46px}
+/* le pouvoir de la voiture : un anneau qui se remplit avec le score */
+#special{position:absolute;right:16px;bottom:226px;width:64px;height:64px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--c) var(--p),#fff3 0);opacity:.75}
+#special::after{content:'';position:absolute;inset:-5px;border-radius:50%}
+#special b{display:grid;place-items:center;width:54px;height:54px;border-radius:50%;background:#1c1a19d0;font-size:13px}
+#special.pret{opacity:1;animation:bat .7s ease-in-out infinite alternate}#special.pret b,#special.actif b{background:var(--c);color:#1c0d06}
+@keyframes bat{to{transform:scale(1.14)}}
+@media (prefers-reduced-motion:reduce){#special.pret{animation:none}}
 #editeur{position:absolute;top:50px;left:10px;right:10px;max-width:420px;display:grid;grid-template-columns:repeat(6,1fr);gap:6px;text-align:center}
 #editeur button{padding:0 6px;grid-column:span 2}
 #editeur #avant,#editeur #apres{grid-column:span 1}
@@ -83,7 +90,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
 #partir{min-height:60px;font-size:22px;background:#ff5a2b;color:#1c0d06}
 .au-garage :is(#haut,#info,#etat,#buts,#reparer,#pouvoirs,#droite,#direction,#gain){display:none}
 @media (max-height:480px){ /* téléphone couché, parfois à peine 260 px de haut */
-#saut{right:100px;bottom:112px}
+#saut{right:100px;bottom:112px}#special{right:108px;bottom:166px}
 #panneau{max-height:calc(100% - 56px)}
 #garage{top:0;width:44%;max-width:360px;margin-right:0;align-content:space-evenly;gap:4px;padding:6px 14px 8px;border-radius:0;box-shadow:0 0 0 0 #0000;overflow-y:auto}
 #garage h1{font-size:24px}#garage #mot{display:none}#garage p{font-size:12px;line-height:1.2}#credits{font-size:12px}#choix button{min-height:40px;font-size:12px;line-height:1.1}#pieces{gap:2px}#pieces button{min-height:28px;padding-block:0;font-size:13px}#reparer{right:190px;top:4px}#defile button{min-height:40px}
@@ -91,6 +98,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
 #fin{grid-template-columns:auto auto;gap:6px 10px;padding:8px}#fin>:not(button){grid-column:span 2}
 #fin h1{font-size:22px}#bilan-score{font-size:42px}#fin p{max-width:80ch;font-size:13px}#rejouer{margin:0;min-height:46px;font-size:18px}
 }
+@media (max-height:330px){#pieces:not([hidden])~#partir{display:none}} /* à l'atelier, la place manque : Retour d'abord */
 [hidden]{display:none!important}
 </style>
 </head>
@@ -101,6 +109,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
 <div id="droite">
   <div class="pad" id="derapage">Dérapage</div>
   <div class="pad" id="saut">Saut</div>
+  <div id="special" hidden><b></b></div>
   <div class="pad" id="frein">Frein</div>
   <div class="pad" id="gaz">Gaz</div>
 </div>

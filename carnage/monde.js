@@ -48,19 +48,19 @@ export const ATELIER = {
 // terrain (vitesse perdue hors de la route) ; en dérapage : controle (serrer ou élargir au volant), courbe, angle,
 // charge (plus petit = turbo plus vite prêt), turbo.
 export const VEHICULES = [
-  { nom: 'Teigne', mot: 'Bonne partout, facile à prendre en main.', couleur: '#e0451f', ...FORMES.berline },
-  { nom: 'Puce', prix: 1000, mot: 'Vive et agile, elle se faufile. Mais elle rebondit sur les grosses.', couleur: '#17b5a5', ...FORMES.buggy,
+  { nom: 'Teigne', special: 'rage', mot: 'Bonne partout, facile à prendre en main.', couleur: '#e0451f', ...FORMES.berline },
+  { nom: 'Puce', special: 'bond', prix: 1000, mot: 'Vive et agile, elle se faufile. Mais elle rebondit sur les grosses.', couleur: '#17b5a5', ...FORMES.buggy,
     masse: 0.6, vitesse: 0.92, acceleration: 1.25, adherence: 1.4, coup: 0.7, terrain: 0.8, controle: 1.15, courbe: 1.15 },
-  { nom: 'Enclume', prix: 4000, mot: 'Lente à lancer, pénible à dévier. Rien ne l’arrête, pas même le sable.', couleur: '#d99a1c', ...FORMES.camion,
+  { nom: 'Enclume', special: 'onde', prix: 4000, mot: 'Lente à lancer, pénible à dévier. Rien ne l’arrête, pas même le sable.', couleur: '#d99a1c', ...FORMES.camion,
     masse: 2.4, vitesse: 0.9, acceleration: 0.8, direction: 0.8, adherence: 0.85, coup: 1.6, terrain: 0.4, controle: 0.7, courbe: 0.85, angle: 0.8, charge: 1.2 },
-  { nom: 'Anguille', prix: 2500, mot: 'Faite pour glisser : le turbo monte vite. Mais elle cogne peu.', couleur: '#e2437f', ...FORMES.coupe,
+  { nom: 'Anguille', special: 'arc', prix: 2500, mot: 'Faite pour glisser : le turbo monte vite. Mais elle cogne peu.', couleur: '#e2437f', ...FORMES.coupe,
     masse: 0.85, vitesse: 1.1, coup: 0.8, terrain: 1.3, controle: 1.2, courbe: 1.1, angle: 1.3, charge: 0.75 },
   // Les voitures des chefs : pas à vendre, on les gagne en détruisant le chef du circuit (chef : ce qu'il vaut comme adversaire)
-  { nom: 'Broyeuse', trophee: 0, mot: 'Treize tonnes de mauvaise humeur. Elle pousse tout ce qui dépasse.', couleur: '#7d8a2e', ...FORMES.benne,
+  { nom: 'Broyeuse', special: 'machoires', trophee: 0, mot: 'Treize tonnes de mauvaise humeur. Elle pousse tout ce qui dépasse.', couleur: '#7d8a2e', ...FORMES.benne,
     masse: 3.2, vitesse: 0.88, acceleration: 0.75, direction: 0.75, adherence: 0.85, coup: 2, terrain: 0.3, controle: 0.6, courbe: 0.8, angle: 0.8, charge: 1.3, degats: 0.7, chef: { masse: 3.4, solidite: 6, allure: 1 } },
-  { nom: 'Brasier', trophee: 1, mot: 'Longue et rapide en ligne droite. Prévois large dans les virages.', couleur: '#c4271a', ...FORMES.pompier,
+  { nom: 'Brasier', special: 'feu', trophee: 1, mot: 'Longue et rapide en ligne droite. Prévois large dans les virages.', couleur: '#c4271a', ...FORMES.pompier,
     masse: 2.6, vitesse: 1.12, acceleration: 0.95, direction: 0.75, adherence: 0.9, coup: 1.6, terrain: 0.6, controle: 0.7, courbe: 0.85, angle: 0.9, charge: 1.1, degats: 0.75, chef: { masse: 2.8, solidite: 7, allure: 1.12 } },
-  { nom: 'Corbillard', trophee: 2, mot: 'Lourd, vif et solide : le dernier véhicule que tes rivaux verront.', couleur: '#3a3342', ...FORMES.corbillard,
+  { nom: 'Corbillard', special: 'cortege', trophee: 2, mot: 'Lourd, vif et solide : le dernier véhicule que tes rivaux verront.', couleur: '#3a3342', ...FORMES.corbillard,
     masse: 2, vitesse: 1.12, acceleration: 1.2, adherence: 1.1, coup: 1.7, terrain: 0.6, controle: 1, courbe: 1, degats: 0.7, chef: { masse: 2.4, solidite: 6, allure: 1.2 } },
 ];
 
@@ -126,6 +126,16 @@ export const TYPES = {
 };
 
 // Ce que donnent les caissons, à tour de rôle dans l'ordre de la carte. duree en secondes, sans durée l'effet est immédiat.
+// Le pouvoir propre à chaque voiture (special) : acheté à l'atelier, chargé par le score. court : ce qui tient sur le bouton.
+export const SPECIAUX = {
+  rage: { nom: 'Rage', court: 'Rage', duree: 8, couleur: '#ff3b1f', mot: 'tes coups font deux fois plus mal. Chaque épave ou zombie la prolonge d’une seconde.' },
+  bond: { nom: 'Puce sauteuse', court: 'Bond', couleur: '#17b5a5', mot: 'un bond géant qui retombe sur la voiture la plus proche devant toi, et l’écrase.' },
+  onde: { nom: 'Onde de choc', court: 'Onde', couleur: '#ffb02e', mot: 'elle saute et retombe de tout son poids. Zombies fauchés, voitures retournées à 25 m.' },
+  arc: { nom: 'Court-circuit', court: 'Arc', duree: 6, couleur: '#5fe3ff', mot: 'un arc électrique frappe tout ce que tu frôles. Les voitures calent et partent en toupie.' },
+  machoires: { nom: 'Mâchoires', court: 'Broie', duree: 8, couleur: '#c8d84a', mot: 'ta benne aspire ce qui est devant toi et le broie. Chaque prise te répare un peu.' },
+  feu: { nom: 'Traînée de feu', court: 'Feu', duree: 8, couleur: '#ff7a1f', mot: 'tu laisses un mur de flammes derrière toi. Ceux qui te collent prennent feu.' },
+  cortege: { nom: 'Cortège', court: 'Cortège', duree: 12, couleur: '#b9a4ff', mot: 'les zombies morts se relèvent et se jettent sur tes rivaux.' },
+};
 export const POUVOIRS = {
   nitro: { nom: 'Nitro', duree: 8 }, // turbo sans fin
   lune: { nom: 'Lune', duree: 15 }, // la gravité tombe : sauts immenses

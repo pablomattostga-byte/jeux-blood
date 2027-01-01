@@ -22,6 +22,11 @@ export const REGLAGES = {
     tempsCaisson: [30, 0, 60, 1, 'Temps donné par la Rallonge'],
     entendre: [40, 0, 120, 5, 'Distance où on les entend (m)'],
   },
+  'Pouvoir de la voiture': {
+    scoreSpecial: [15000, 1000, 60000, 1000, 'Score à faire pour le charger'],
+    prixSpecial: [6000, 0, 30000, 500, 'Prix à l’atelier (crédits)'],
+    pouvoirChef: [30, 0, 120, 5, 'Temps entre deux pouvoirs du chef (s, 0 = jamais)'],
+  },
   Chrono: {
     depart: [150, 0, 600, 10, 'Temps de départ (s, 0 = sans fin)'],
     arceaux: [7, 2, 20, 1, 'Arceaux à passer pour un tour (10 par circuit)'],

@@ -1,10 +1,10 @@
 // Ce qui se lit et se touche : compteurs, garage, commandes, réglages, éditeur. Aucune règle ici.
 import { REGLAGES } from './reglages.js';
-import { VEHICULES, CARACTERES, TYPES, POUVOIRS, CIRCUITS, ATELIER } from './monde.js';
+import { VEHICULES, CARACTERES, TYPES, POUVOIRS, SPECIAUX, CIRCUITS, ATELIER } from './monde.js';
 import {
   brancher, borne, memoire, R, origine, base, pouvoirs, etat, capRoute, NEUTRE, moi, chef, rivaux, remettre, objets, asseoir, ajouts, retraits, poserObjet, oterObjet,
   partie, progres, beta, BUTS, viser3, commencer, prixReparation, reparable, payerReparation, cloturer, aMoi, niveau, voiture, choisirVoiture, acheter, prixPiece,
-  ameliorable, ameliorer, changerMode, changerCircuit, rentrer,
+  ameliorable, ameliorer, auMaximum, aSpecial, specialAchetable, acheterSpecial, chargee, utiliser, changerMode, changerCircuit, rentrer,
 } from './regles.js';
 import { regard, regarder, porte, debosseler, formerFantome, placerFantome, dimensionner } from './dessin.js';
 import { note } from './sons.js';
@@ -62,7 +62,12 @@ function demarrer() {
 $('rejouer').onclick = e => { pleinEcran(); demarrer(); lireCommandes(); e.currentTarget.blur(); };
 function afficher() { // à chaque image
   if (!partie.garage) tableau();
-  ecrire('pouvoirs', Object.keys(pouvoirs).map(k => `${POUVOIRS[k].nom} ${Math.ceil(pouvoirs[k])}`).join('\n'));
+  ecrire('pouvoirs', Object.keys(pouvoirs).map(k => `${(POUVOIRS[k] ?? SPECIAUX[k]).nom} ${Math.ceil(pouvoirs[k])}`).join('\n'));
+  const s = SPECIAUX[moi.profil.special], plein = s ? pouvoirs[moi.profil.special] ? 'actif' : chargee() ? 'pret' : Math.floor(partie.jauge / R.scoreSpecial * 100) : 'sans';
+  if (ecrits.special !== plein + s?.court) { // l'anneau se remplit avec le score
+    ecrits.special = plein + s?.court; $('special').hidden = !s; $('special').className = plein === +plein ? '' : plein;
+    if (s) { $('special').firstElementChild.textContent = s.court; $('special').style.setProperty('--c', s.couleur); $('special').style.setProperty('--p', plein === +plein ? plein + '%' : '100%'); }
+  }
   const voile = Math.round(Math.min(1, etat.brume) * 20) / 20;
   if (ecrits.brume !== voile) { ecrits.brume = voile; $('brume').style.opacity = voile; }
   ecrire('saut', moi.tempsAir > 0.1 ? 'Figure' : 'Saut');
@@ -97,7 +102,8 @@ function afficherChoix() {
   $('credits').textContent = beta ? 'Bêta : tout est ouvert' : `${progres.credits} crédits`;
   $('mode').textContent = progres.survie ? `Survie : ${R.vies} vies` : 'Contre la montre';
   $('circuit').textContent = `${vu + 1}. ${c.nom}`;
-  $('but').textContent = ferme ? `Fermé : gagne d'abord ${CIRCUITS[vu - 1].nom}.` : `Pour gagner : ${viser3('tour')} tours, ou ${viser3('explosion')} épaves, ou ${viser3('zombie')} zombies.`;
+  const s = SPECIAUX[v.special];
+  $('but').textContent = etabli ? `${s.nom} : ${s.mot}` : ferme ? `Fermé : gagne d'abord ${CIRCUITS[vu - 1].nom}.` : `Pour gagner : ${viser3('tour')} tours, ou ${viser3('explosion')} épaves, ou ${viser3('zombie')} zombies.`;
   const trophee = !aMoi(v) && v.trophee !== undefined;
   $('partir').textContent = trophee ? `Chef : ${CIRCUITS[v.trophee].nom}` : ferme ? 'Circuit fermé' : aMoi(v) ? 'Partir' : progres.credits >= v.prix ? `Acheter, ${v.prix} crédits` : `Il faut ${v.prix} crédits`;
   $('partir').classList.toggle('non', trophee || ferme || (!aMoi(v) && progres.credits < v.prix));
@@ -115,6 +121,14 @@ function afficherChoix() {
     };
     return b;
   }));
+  const b = document.createElement('button'), acquis = aSpecial(v), peut = specialAchetable(v); // le pouvoir, une fois tout au maximum
+  b.id = 'piece-special'; b.append(`★ ${s.nom}`, Object.assign(document.createElement('span'), { textContent: acquis ? 'acquis' : auMaximum(v) ? `${R.prixSpecial} cr` : 'tout à ●●● d’abord' }));
+  b.classList.toggle('non', !acquis && !peut);
+  b.onclick = () => {
+    if (acquis || !acheterSpecial()) { note(160, 0.2, 0.2, 'square'); return; }
+    prendre(voiture); [392, 523, 659, 784, 1047].forEach((hz, i) => note(hz, 0.35, 0.25, 'square', i * 0.1));
+  };
+  $('pieces').append(b);
 }
 $('atelier').onclick = e => { etabli = !etabli; afficherChoix(); note(392, 0.08, 0.12); e.currentTarget.blur(); };
 $('mode').onclick = e => { changerMode(); afficherChoix(); note(587, 0.08, 0.12); e.currentTarget.blur(); };
@@ -153,7 +167,7 @@ function lireCommandes() {
   for (const id of ['gaz', 'frein', 'derapage', 'saut']) $(id).classList.toggle('actif', pads.has(id));
   const t = (...noms) => noms.some(n => touches.has(n)) ? 1 : 0;
   cmd.volant = borne(volantDoigt + t('ArrowRight', 'KeyD') - t('ArrowLeft', 'KeyA'), -1, 1);
-  cmd.gaz = +(pads.has('gaz') || pads.has('derapage') || pads.has('saut') || t('ArrowUp', 'KeyW'));
+  cmd.gaz = +(pads.has('gaz') || pads.has('derapage') || pads.has('saut') || pads.has('special') || t('ArrowUp', 'KeyW'));
   cmd.frein = +(pads.has('frein') || t('ArrowDown', 'KeyS'));
   cmd.main = +(pads.has('derapage') || t('Space'));
   cmd.saut = +(pads.has('saut') || t('KeyE'));
@@ -170,7 +184,8 @@ $('direction').addEventListener('pointermove', e => {
 });
 function pedale(e) { // le pouce peut glisser d'une pédale à l'autre
   if (e.type !== 'pointerdown' && !doigts.has(e.pointerId)) return;
-  const id = document.elementFromPoint(e.clientX, e.clientY)?.closest('.pad')?.id;
+  const id = document.elementFromPoint(e.clientX, e.clientY)?.closest(e.type === 'pointerdown' ? '.pad,#special' : '.pad')?.id; // le pouvoir se touche exprès, pas en glissant
+  if (id === 'special') utiliser();
   doigts.set(e.pointerId, id || doigts.get(e.pointerId)); lireCommandes();
 }
 $('droite').addEventListener('pointerdown', e => { e.currentTarget.setPointerCapture(e.pointerId); pedale(e); });
@@ -183,6 +198,7 @@ addEventListener('keydown', e => {
   if (e.target.matches('input,textarea,button')) return;
   if (/^(Arrow|Space)/.test(e.code)) e.preventDefault();
   if (e.code === 'KeyR') { remettre(); debosseler(moi); }
+  if (e.code === 'KeyF' && !e.repeat) utiliser();
   touches.add(e.code); lireCommandes();
 });
 addEventListener('keyup', e => { touches.delete(e.code); lireCommandes(); });

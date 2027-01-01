@@ -5,7 +5,7 @@ import MODELES from './modeles.js';
 import {
   brancher, borne, vers, hasard, R, pesanteur, etat, monde, CASE, N, DEMI, carte, route, pointRoute, niveaux, hauteur, nature, LARGEUR, EPAISSEUR, REBORD, pistes, portes, passerelles,
   tablier, sol, RAYON, moi, rivaux, voitures, TAILLE, MILIEU, TROUPE, zombies, hausse, GEANT, PORTEE, ECRASE, colosses, MORCEAUX, morceaux, murs, repousser,
-  partie,
+  partie, flammes,
 } from './regles.js';
 
 const scene = new THREE.Scene();
@@ -255,17 +255,17 @@ for (const [g, k] of Object.entries(ZOMBIES)) if (g !== 'colosse') {
   peau[g] = new THREE.Color(...k.teinte);
   if (k.plus) attributs[g] = troupeau(k.plus, 12);
 }
-const CLAIR = new THREE.Color(3, 2.2, 1.6), BLANC = new THREE.Color(1, 1, 1);
+const SPECTRE = new THREE.Color(1.7, 1.3, 3.2), CLAIR = new THREE.Color(3, 2.2, 1.6), BLANC = new THREE.Color(1, 1, 1);
 const ondes = Array.from({ length: 4 }, () => { // le cri se voit : des cercles qui s'élargissent
   const o = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#d9c8ff', transparent: true, depthWrite: false, side: THREE.DoubleSide }));
   o.t = 9; o.visible = false; scene.add(o); return o;
 });
-function onde(z) { const o = ondes.reduce((a, b) => a.t > b.t ? a : b); o.t = 0; o.position.set(z.x, z.y + 2.2, z.z); }
+function onde(z, couleur = '#d9c8ff') { const o = ondes.reduce((a, b) => a.t > b.t ? a : b); o.t = 0; o.material.color.set(couleur); o.position.set(z.x, z.y + 2.2, z.z); }
 function dessinerZombies(dt) {
   for (const g in attributs) attributs[g].count = 0;
   zombies.forEach((z, i) => {
-    const furieux = z.genre === 'enrage' || z.furie > monde.time;
-    foule.setColorAt(i, peau[furieux ? 'enrage' : z.genre]);
+    const furieux = z.spectre || z.genre === 'enrage' || z.furie > monde.time;
+    foule.setColorAt(i, z.spectre ? SPECTRE : peau[furieux ? 'enrage' : z.genre]);
     moule.position.set(z.x, z.y, z.z); moule.rotation.set(Math.sin(z.phase) * 0.16, z.cap, furieux || z.genre === 'kamikaze' ? -0.35 : z.genre === 'hurleur' ? 0.15 : -0.12, 'YXZ');
     moule.scale.setScalar(z.vol ? 0 : z.pousse * TAILLE * hausse(z)); moule.updateMatrix();
     if (z.prise) { moule.position.set(...z.prise); moule.rotation.set(0, z.prise[3], -0.45 + Math.sin(z.phase) * 0.12, 'YXZ'); moule.updateMatrix(); moule.matrix.premultiply(moi.auto.matrixWorld); }
@@ -286,6 +286,23 @@ function dessinerZombies(dt) {
   if (foule.instanceColor) foule.instanceColor.needsUpdate = true;
   for (const g in attributs) { attributs[g].instanceMatrix.needsUpdate = true; if (attributs[g].instanceColor) attributs[g].instanceColor.needsUpdate = true; }
   ondes.forEach(o => { o.t += dt; o.visible = o.t < 0.8; if (o.visible) { o.scale.setScalar(1 + o.t * 26); o.material.opacity = 0.55 * (1 - o.t / 0.8); } });
+}
+
+// ---------- Traînée de feu : deux cônes par flamme, l'orange et le cœur jaune ----------
+const brasier = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 6).translate(0, 0.5, 0), new THREE.MeshBasicMaterial(), 320);
+brasier.frustumCulled = false; scene.add(brasier);
+for (let i = 0; i < 320; i++) brasier.setColorAt(i, new THREE.Color(i % 2 ? '#ffd23f' : '#ff6a1a'));
+function dessinerFlammes() {
+  flammes.forEach((f, i) => {
+    const fort = Math.min(1, f.reste, (6.2 - f.reste) * 4, (Math.hypot(camera.position.x - f.x, camera.position.z - f.z) - 3) / 6), // jamais en travers de la vue
+      danse = Math.sin(monde.time * 13 + f.x * 3 + f.z);
+    for (const k of [0, 1]) {
+      moule.position.set(f.x + danse * 0.12 * k, f.y - 0.1, f.z); moule.rotation.set(danse * 0.12, f.x + monde.time * 2, 0);
+      moule.scale.set(k ? 0.55 : 1, (k ? 1.3 : 2.3) + danse * 0.5, k ? 0.55 : 1).multiplyScalar(Math.max(0.01, fort)); moule.updateMatrix();
+      brasier.setMatrixAt(i * 2 + k, moule.matrix);
+    }
+  });
+  brasier.count = flammes.length * 2; brasier.instanceMatrix.needsUpdate = true;
 }
 
 // ---------- Colosses ----------
@@ -429,7 +446,7 @@ function dessiner(dt, reel) { // dt : temps du jeu, ralenti par les gros chocs ;
   rouler();
   soleil.target.position.copy(moi.auto.position);
   soleil.position.copy(moi.auto.position).add(cible3.set(-14, 40, 12));
-  dessinerZombies(dt); dessinerColosses(); dessinerMorceaux(); animerEclats(dt); dessinerPortes(); cadrer(reel);
+  dessinerZombies(dt); dessinerFlammes(); dessinerColosses(); dessinerMorceaux(); animerEclats(dt); dessinerPortes(); cadrer(reel);
 }
 const rendre = () => rendu.render(scene, camera);
 
