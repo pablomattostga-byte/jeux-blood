@@ -25,6 +25,8 @@ Moche, mais pas mou : caméra, secousses et son des chocs existent en version si
 
 **Mode bêta :** curseur `beta` de `reglages.js`, à 1 pour l'instant. Voitures, circuits, atelier et réparations sont ouverts et gratuits, dans une sauvegarde à part (`carnage-progres-beta`, `lireProgres`). Le remettre à 0 par défaut à la fin des essais.
 
+**Routes secondaires, à sa demande :** des pistes de terre (`CHEMINS_…` dans `monde.js`, `baliser`) traversent le milieu du circuit ou en font le tour par l'extérieur : fanions et arceau turquoise (il compte pour le tour), caisses, zombies, sablier, parfois un tremplin. Une piste court aussi sous chaque passerelle, pour qui en tombe. Les passerelles ont des bords relevés (`LARGEUR`, `REBORD`, `PENCHE` dans `regles.js`).
+
 **Atelier :** par voiture, trois niveaux de moteur, de pare-chocs et de blindage (`ATELIER` dans `monde.js` : prix et effets) ; chaque niveau se voit sur la voiture (`attirail`).
 
 **Chefs :** un par circuit (Broyeuse, Brasier, Corbillard : les lignes de `VEHICULES` avec `trophee`, `chef` donnant sa masse, sa solidité et son allure d'adversaire). Il fonce sur le joueur, sa vie s'affiche sous les buts, il ne revient pas une fois détruit, et sa voiture, qui n'est pas à vendre, est alors gagnée.

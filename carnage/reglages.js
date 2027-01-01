@@ -102,6 +102,7 @@ export const REGLAGES = {
     freinage: [24, 5, 60, 1, 'Freinage'],
   },
   Terrain: {
+    piste: [10, 0, 70, 1, 'Vitesse perdue sur une piste (%)'],
     terre: [30, 0, 70, 1, 'Vitesse perdue sur la terre (%)'],
     sable: [55, 0, 70, 1, 'Vitesse perdue dans le sable (%)'],
   },

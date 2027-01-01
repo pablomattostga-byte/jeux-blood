@@ -4,7 +4,7 @@
 import { Vector3, Quaternion, Euler, Matrix4, Color, CatmullRomCurve3, CubicBezierCurve3, MathUtils } from 'three';
 import * as C from 'cannon-es';
 import { REGLAGES } from './reglages.js';
-import { PORTES, VEHICULES, CARACTERES, RIVAUX, TYPES, POUVOIRS, ZOMBIES, CIRCUITS, ATELIER } from './monde.js';
+import { PORTES, VEHICULES, CARACTERES, RIVAUX, TYPES, POUVOIRS, BUTIN, ZOMBIES, CIRCUITS, ATELIER } from './monde.js';
 
 const borne = (x, a, b) => Math.min(b, Math.max(a, x));
 const vers = (vitesse, dt) => 1 - Math.exp(-vitesse * dt); // rapprochement indépendant de la cadence
@@ -42,6 +42,7 @@ const etat = { lenteur: 0, secousse: 0, chocs: 0, brume: 0 }; // secondes de ral
 // ---------- Monde ----------
 const PAS = 1 / 120, CASE = 5, N = 160, DEMI = CASE * N / 2, BORD = DEMI - 55;
 const monde = new C.World();
+monde.collisionMatrix = new C.ObjectCollisionMatrix(); monde.collisionMatrixPrevious = new C.ObjectCollisionMatrix(); // celles d'origine se vident case par case : un tiers du temps de calcul
 monde.broadphase.collisionPairs = function (w, un, deux) { // d'origine, tout est comparé à tout ; ici, seulement ce qui bouge
   for (const a of w.bodies) {
     if (a.type !== C.Body.DYNAMIC || a.sleepState === C.Body.SLEEPING) continue;
@@ -87,6 +88,37 @@ function pointRoute(x, z) { // point de route le plus proche : [indice, distance
   for (let i = 0; i < route.length; i++) { const d = (route[i].x - x) ** 2 + (route[i].z - z) ** 2; if (d < m) { m = d; k = i; } }
   return [k, Math.sqrt(m)];
 }
+// ---------- Routes secondaires : des pistes de terre battue, et une sous chaque passerelle ----------
+const PISTE = 5.5; // demi-largeur
+const pistes = []; // chacune : points tous les 2,5 m, zone qui l'entoure, chemin (sa ligne de monde.js) ou rien si elle suit une passerelle
+function courber(l) { // le tracé d'une passerelle vu du ciel, et le pied de sa rampe
+  const b = surRoute(l.de), f = surRoute(l.a), cap = capRoute(l.de) - l.cote * 0.1, fin = capRoute(l.a), rampe = TYPES.envol.rampe;
+  const x0 = b.x + Math.sin(capRoute(l.de)) * l.cote * 5.5, z0 = b.z + Math.cos(capRoute(l.de)) * l.cote * 5.5;
+  const A = [x0 + Math.cos(cap) * (rampe + 7), z0 - Math.sin(cap) * (rampe + 7)], D = [f.x + Math.sin(fin) * l.cote * 6, f.z + Math.cos(fin) * l.cote * 6];
+  const k = 0.36 * Math.hypot(D[0] - A[0], D[1] - A[1]);
+  return { x0, z0, cap, courbe: new CubicBezierCurve3(new Vector3(A[0], 0, A[1]), new Vector3(A[0] + Math.cos(cap) * k, 0, A[1] - Math.sin(cap) * k), new Vector3(D[0] - Math.cos(fin) * k, 0, D[1] + Math.sin(fin) * k), new Vector3(D[0], 0, D[1])) };
+}
+function baliser() {
+  pistes.length = 0;
+  const ajouter = (courbe, chemin) => {
+    const points = courbe.getSpacedPoints(Math.round(courbe.getLength() / 2.5));
+    if (chemin) for (let n = 0; n < 160; n++) { let a = points[0].clone(); for (let i = 1; i < points.length - 1; i++) { const b = points[i].clone(), c = points[i + 1]; points[i].set((a.x + 2 * b.x + c.x) / 4, 0, (a.z + 2 * b.z + c.z) / 4); a = b; } } // arrondit les crochets
+    const xs = points.map(p => p.x), zs = points.map(p => p.z);
+    pistes.push({ points, chemin, zone: [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)] });
+  };
+  for (const l of carte.chemins) { // elle quitte la route en biais et la rejoint de même, dans le sens de la course
+    const [de, a] = [l.par[0], l.par.at(-1)].map(([x, z]) => pointRoute(x, z)[0]);
+    const biais = (i, [x, z]) => { const q = surRoute(i), c = capRoute(i), s = Math.sign((x - q.x) * Math.sin(c) + (z - q.z) * Math.cos(c)); return new Vector3(q.x + Math.sin(c) * s * 9, 0, q.z + Math.cos(c) * s * 9); };
+    ajouter(new CatmullRomCurve3([surRoute(de), biais(de + 10, l.par[1]), ...l.par.slice(1, -1).map(([x, z]) => new Vector3(x, 0, z)), biais(a - 10, l.par.at(-2)), surRoute(a)], false, 'centripetal'), l);
+  }
+  for (const l of carte.passerelles) ajouter(courber(l).courbe);
+}
+function distPiste(x, z) { // à la piste la plus proche ; au-delà de 45 m, peu importe
+  let m = 45 * 45;
+  for (const { points, zone: [a, b, c, d] } of pistes) if (x > a - 45 && x < b + 45 && z > c - 45 && z < d + 45)
+    for (const p of points) { const e = (p.x - x) ** 2 + (p.z - z) ** 2; if (e < m) m = e; }
+  return Math.sqrt(m);
+}
 const niveaux = [];
 function relever() { // la route suit un sol doux ; les bosses n'apparaissent qu'à l'écart
   const h = niveaux, a = hasardFixe(carte.graine), [p, q, r, s, t, u] = Array.from({ length: 6 }, () => a() * 7);
@@ -97,8 +129,8 @@ function relever() { // la route suit un sol doux ; les bosses n'apparaissent qu
       const doux = 5 * (1 + Math.sin(x / 120 + p) * Math.cos(z / 140 + q));
       const bosses = Math.max(0, 11 * Math.sin(x / 42 + r) * Math.sin(z / 47 + s) + 4 * Math.sin(x / 24 + z / 31 + t) + 2 * Math.sin(z / 17 + u));
       const bord = Math.max(0, Math.abs(x) - BORD) ** 2 + Math.max(0, Math.abs(z) - BORD) ** 2; // les bords ramènent la voiture
-      const k = borne((d - 10) / 40, 0, 1);
-      h[i].push(doux + carte.relief * bosses * k * k * (3 - 2 * k) + bord / 60);
+      const k = borne((d - 10) / 40, 0, 1), e = borne((distPiste(x, z) - 6) / 34, 0, 1); // une piste garde le quart des bosses
+      h[i].push(doux + carte.relief * bosses * k * k * (3 - 2 * k) * (0.25 + 0.75 * e * e * (3 - 2 * e)) + bord / 60);
     }
   }
 }
@@ -110,19 +142,17 @@ function hauteur(x, z) { // lue sur les mêmes triangles que la physique et l'im
 const LARGE = 8.4; // demi-largeur de la route, bords compris
 function nature(x, z, d = pointRoute(x, z)[1]) { // sur quoi roule-t-on ?
   if (d < LARGE) return 'route';
+  if (distPiste(x, z) < PISTE) return 'piste';
   return d > 14 && Math.sin(x / 38 + 1) * Math.sin(z / 33 + 2) + 0.35 * Math.sin(x / 15 - z / 19) > 0.3 ? 'sable' : 'terre';
 }
 // ---------- Passerelles : des dalles posées bout à bout le long d'une courbe ----------
-const DALLE = 6, LARGEUR = 13, EPAISSEUR = 0.5, grille = new Map(); // grille : quelles dalles au-dessus de chaque case de 8 m
+const DALLE = 6, LARGEUR = 15, EPAISSEUR = 0.5, REBORD = 4.5, PENCHE = 0.7; // le plat, puis de chaque côté un bord relevé de 4,5 m, à 40°
+const DEMIE = LARGEUR / 2 + REBORD * Math.cos(PENCHE), grille = new Map(); // grille : quelles dalles au-dessus de chaque case de 8 m
 const case8 = (x, z) => Math.floor(x / 8) * 1000 + Math.floor(z / 8);
 const passerelles = [];
 function dresser() { grille.clear(); passerelles.length = 0; passerelles.push(...carte.passerelles.map(l => {
-  const b = surRoute(l.de), f = surRoute(l.a), cap = capRoute(l.de) - l.cote * 0.1, fin = capRoute(l.a), rampe = TYPES.envol.rampe;
-  const x0 = b.x + Math.sin(capRoute(l.de)) * l.cote * 5.5, z0 = b.z + Math.cos(capRoute(l.de)) * l.cote * 5.5; // le pied de la rampe
+  const { x0, z0, cap, courbe } = courber(l), rampe = TYPES.envol.rampe;
   const pente = (hauteur(x0 + Math.cos(cap) * 13, z0 - Math.sin(cap) * 13) - hauteur(x0, z0)) / 13;
-  const A = [x0 + Math.cos(cap) * (rampe + 7), z0 - Math.sin(cap) * (rampe + 7)], D = [f.x + Math.sin(fin) * l.cote * 6, f.z + Math.cos(fin) * l.cote * 6];
-  const k = 0.36 * Math.hypot(D[0] - A[0], D[1] - A[1]);
-  const courbe = new CubicBezierCurve3(new Vector3(A[0], 0, A[1]), new Vector3(A[0] + Math.cos(cap) * k, 0, A[1] - Math.sin(cap) * k), new Vector3(D[0] - Math.cos(fin) * k, 0, D[1] + Math.sin(fin) * k), new Vector3(D[0], 0, D[1]));
   const n = Math.round(courbe.getLength() / DALLE), points = courbe.getSpacedPoints(n), haut0 = hauteur(x0, z0) + rampe * pente + 0.01075 * rampe * rampe;
   // assez haut pour passer dessous, sans jamais monter trop raide
   const besoin = points.map(p => { let m = 0; for (const [u, w] of [[0, 0], [6, 0], [-6, 0], [0, 6], [0, -6]]) m = Math.max(m, hauteur(p.x + u, p.z + w)); return m + 3.6; });
@@ -137,7 +167,7 @@ function dresser() { grille.clear(); passerelles.length = 0; passerelles.push(..
     const a = points[i], c = points[i + 1], long = Math.hypot(c.x - a.x, c.z - a.z), d = { rang: i / n, x: a.x, y: y[i], z: a.z, cap: Math.atan2(-(c.z - a.z), c.x - a.x), long, pente: (y[i + 1] - y[i]) / long };
     d.passerelle = l; dalles.push(d);
     const vues = new Set();
-    for (let u = -1; u <= long + 1; u += 1.5) for (let w = -LARGEUR / 2; w <= LARGEUR / 2; w += 1.625) vues.add(case8(d.x + Math.cos(d.cap) * u + Math.sin(d.cap) * w, d.z - Math.sin(d.cap) * u + Math.cos(d.cap) * w));
+    for (let u = -1; u <= long + 1; u += 1.5) for (let w = -DEMIE; w <= DEMIE; w += 1.5) vues.add(case8(d.x + Math.cos(d.cap) * u + Math.sin(d.cap) * w, d.z - Math.sin(d.cap) * u + Math.cos(d.cap) * w));
     for (const v of vues) grille.set(v, [...grille.get(v) ?? [], d]);
   }
   const lieu = (e, voie = 0) => { // un point du tablier : e de 0 à 1
@@ -148,9 +178,9 @@ function dresser() { grille.clear(); passerelles.length = 0; passerelles.push(..
 })); }
 function tablier(x, z, y, dessous = false) { // la dalle sous ce point (ou au-dessus de lui), avec sa hauteur ici
   for (const d of grille.get(case8(x, z)) ?? []) {
-    const dx = x - d.x, dz = z - d.z, c = Math.cos(d.cap), s = Math.sin(d.cap), u = dx * c - dz * s;
-    if (u < -0.3 || u > d.long + 0.3 || Math.abs(dx * s + dz * c) > LARGEUR / 2) continue;
-    const ici = d.y + u * d.pente;
+    const dx = x - d.x, dz = z - d.z, c = Math.cos(d.cap), s = Math.sin(d.cap), u = dx * c - dz * s, w = Math.abs(dx * s + dz * c);
+    if (u < -0.3 || u > d.long + 0.3 || w > DEMIE) continue;
+    const ici = d.y + u * d.pente + Math.max(0, w - LARGEUR / 2) * Math.tan(PENCHE);
     if (dessous ? y < ici - 1 : y > ici - 1) { d.ici = ici; return d; }
   }
   return null;
@@ -174,21 +204,32 @@ function terrasser() { // le sol
   corps.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
   fixer(corps);
 }
-function daller() { // les passerelles : un corps fixe par dalle, et un pilier de loin en loin ; le dessin reprend les mêmes places
-  const P = new Vector3(), Q = new Quaternion(), Q2 = new Quaternion(), un = new Vector3(1, 1, 1), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
-  const fixe = (place, l, h, e, x, y) => {
-    const c = new C.Body({ mass: 0, shape: new C.Box(new C.Vec3(l / 2, h / 2, e / 2)) });
-    c.position.copy(P.set(x, y, 0).applyMatrix4(place)); c.quaternion.copy(Q); c.aabbNeedsUpdate = true; c.dalle = true; fixer(c); // ignoré tant qu'aucune voiture n'est près
-  };
+function daller() { // les passerelles : un corps fixe par dalle, avec ses bords, et deux piliers de loin en loin ; le dessin reprend les mêmes places
+  const P = new Vector3(), Q = new Quaternion(), Q2 = new Quaternion(), un = new Vector3(1, 1, 1), X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
+  const boite = (l, h, e) => new C.Box(new C.Vec3(l / 2, h / 2, e / 2));
+  const fixe = place => { const c = new C.Body({ mass: 0 }); c.position.copy(P.setFromMatrixPosition(place)); c.quaternion.copy(Q2.setFromRotationMatrix(place)); c.dalle = true; return c; }; // ignoré tant qu'aucune voiture n'est près
   for (const l of passerelles) l.dalles.forEach((d, i) => {
     Q.setFromAxisAngle(Y, d.cap).multiply(Q2.setFromAxisAngle(Z, Math.atan(d.pente)));
     d.place = new Matrix4().compose(P.set(d.x, d.y, d.z), Q, un);
     d.portee = Math.hypot(d.long, d.long * d.pente) + 0.5;
-    fixe(d.place, d.portee, EPAISSEUR, LARGEUR, d.portee / 2 - 0.25, -EPAISSEUR / 2);
-    if (i % 4 !== 2 || pointRoute(d.x, d.z)[1] < 14) return;
-    d.pilier = d.y - EPAISSEUR - hauteur(d.x, d.z) + 1; // jamais sur la route
-    Q.identity(); d.pied = new Matrix4().compose(P.set(d.x, d.y - EPAISSEUR, d.z), Q, un);
-    fixe(d.pied, 1.3, d.pilier, 1.3, 0, -d.pilier / 2);
+    const suite = l.dalles[i + 1] ?? l.dalles[i - 1], tourne = suite.cap - d.cap, milieu = d.portee / 2 - 0.25;
+    d.bord = d.portee + Math.abs(Math.atan2(Math.sin(tourne), Math.cos(tourne))) * DEMIE; // de quoi fermer les joints dans les virages
+    const c = fixe(d.place);
+    c.addShape(boite(d.portee, EPAISSEUR, LARGEUR), new C.Vec3(milieu, -EPAISSEUR / 2, 0));
+    d.bords = [-1, 1].map(s => {
+      const m = new Matrix4().compose(P.set(milieu, 0, s * LARGEUR / 2), Q2.setFromAxisAngle(X, -s * PENCHE), un), q = new C.Quaternion().copy(Q2);
+      P.set(0, -EPAISSEUR / 2, s * REBORD / 2).applyMatrix4(m); c.addShape(boite(d.bord, EPAISSEUR, REBORD), new C.Vec3(P.x, P.y, P.z), q);
+      return m.premultiply(d.place);
+    });
+    c.aabbNeedsUpdate = true; fixer(c);
+    d.piliers = [];
+    if (i % 4 === 2) for (const s of [-1, 1]) { // deux par deux, la piste passe entre
+      const x = d.x + Math.sin(d.cap) * s * 7.5, z = d.z + Math.cos(d.cap) * s * 7.5, haut = d.y - EPAISSEUR - hauteur(x, z) + 1;
+      if (pointRoute(x, z)[1] < 11 || pistes.some(p => p.chemin && p.points.some(q => Math.hypot(q.x - x, q.z - z) < 7))) continue; // jamais sur une route
+      const pied = new Matrix4().makeTranslation(x, d.y - EPAISSEUR, z), b = fixe(pied);
+      b.addShape(boite(1, haut, 1), new C.Vec3(0, -haut / 2, 0)); b.aabbNeedsUpdate = true; fixer(b);
+      d.piliers.push([pied, haut]);
+    }
   });
 }
 
@@ -976,7 +1017,7 @@ let remplissage = [], surPasserelles = [];
 function semer() { // arbres, caisses et barils semés par la graine, jamais sur la route ni sur un objet posé
   const a = hasardFixe(carte.graine * 31), l = [], arrondi = x => Math.round(x * 10) / 10;
   const degage = (x, z) => passerelles.every(l => l.points.every(p => Math.hypot(p.x - x, p.z - z) > 9) && Math.hypot(l.rampe.x + Math.cos(l.rampe.cap) * 9 - x, l.rampe.z - Math.sin(l.rampe.cap) * 9 - z) > 14);
-  const libre = (x, z, d) => degage(x, z) && pointRoute(x, z)[1] > d && Math.abs(x) < BORD - 5 && Math.abs(z) < BORD - 5 && carte.objets.every(o => Math.hypot(o[1] - x, o[2] - z) > (TYPES[o[0]].masse === 0 ? 20 : 7));
+  const libre = (x, z, d) => degage(x, z) && distPiste(x, z) > PISTE + 2.5 && pointRoute(x, z)[1] > d && Math.abs(x) < BORD - 5 && Math.abs(z) < BORD - 5 && carte.objets.every(o => Math.hypot(o[1] - x, o[2] - z) > (TYPES[o[0]].masse === 0 ? 20 : 7));
   const poser = (type, x, z, d, cap = 0, haut) => libre(x, z, d) && l.push([type, arrondi(x), arrondi(z), arrondi(cap), ...haut ? [haut] : []]);
   for (let i = 0; i < route.length; i += 9) for (const cote of [-1, 1]) {
     const p = route[i], c = capRoute(i), e = cote * (12 + a() * 14), x = p.x + Math.sin(c) * e, z = p.z + Math.cos(c) * e, t = a();
@@ -988,6 +1029,10 @@ function semer() { // arbres, caisses et barils semés par la graine, jamais sur
     }
   }
   for (let i = 0; i < 45; i++) poser('arbre', (a() * 2 - 1) * BORD, (a() * 2 - 1) * BORD, 25);
+  for (const { points, chemin } of pistes) if (chemin) for (const [nom, e, voie = 0] of chemin.butin ?? BUTIN) { // de quoi donner envie d'y aller
+    const i = Math.round(e * (points.length - 2)), p = points[i], q = points[i + 1], c = Math.atan2(p.z - q.z, q.x - p.x);
+    l.push([nom, arrondi(p.x + Math.sin(c) * voie), arrondi(p.z + Math.cos(c) * voie), Math.round(c * 100) / 100]);
+  }
   remplissage = l;
 
   surPasserelles = passerelles.flatMap(l => [l.depart, ...l.bonus.map(([nom, e, voie, haut = 0]) => {
@@ -998,7 +1043,7 @@ function semer() { // arbres, caisses et barils semés par la graine, jamais sur
 function charger(k) { // tout le monde change : route, relief, passerelles, objets
   for (const corps of decor.splice(0)) monde.removeBody(corps);
   carte = CIRCUITS[k];
-  tracer(); relever(); dresser(); terrasser(); daller();
+  tracer(); baliser(); relever(); dresser(); planter(); terrasser(); daller();
   chef.type = typeChef(); habiller(chef, chef.type);
   ajouts = []; retraits = [];
   try { ({ ajouts, retraits } = JSON.parse(memoire.lire(cleMonde())) ?? { ajouts, retraits }); } catch {}
@@ -1123,6 +1168,12 @@ function animerPouvoirs(dt) {
 
 // ---------- La course : tout arceau passé compte, et un tour se valide au nombre ----------
 const indicePorte = k => Math.round((k % PORTES) * route.length / PORTES);
+const portes = []; // les arceaux de la route, puis un au milieu de chaque piste : { x, z, cap, large }
+function planter() {
+  portes.length = 0;
+  for (let k = 0; k < PORTES; k++) { const i = indicePorte(k), q = surRoute(i); portes.push({ x: q.x, z: q.z, cap: capRoute(i) }); }
+  for (const { points, chemin } of pistes) if (chemin) { const i = points.length >> 1, p = points[i - 1], q = points[i + 1]; portes.push({ x: points[i].x, z: points[i].z, cap: Math.atan2(p.z - q.z, q.x - p.x), large: 20 }); }
+}
 function franchir(k, discret = false) {
   const p = partie;
   p.recents.unshift(k); p.recents.length = Math.min(p.recents.length, 3); // tourner autour du même arceau ne paie pas
@@ -1132,10 +1183,10 @@ function franchir(k, discret = false) {
 }
 function animerCourse() {
   const enJeu = !partie.finie && !partie.edition && !partie.garage;
-  if (enJeu) for (let k = 0; k < PORTES; k++) {
-    const i = indicePorte(k), g = surRoute(i), c = capRoute(i), dx = corps.position.x - g.x, dz = corps.position.z - g.z;
-    if (Math.abs(dx * Math.cos(c) - dz * Math.sin(c)) < 8 && Math.abs(dx * Math.sin(c) + dz * Math.cos(c)) < R.largeurPorte / 2 + 2 && !partie.recents.includes(k)) franchir(k);
-  }
+  if (enJeu) portes.forEach(({ x, z, cap: c, large = R.largeurPorte }, k) => {
+    const dx = corps.position.x - x, dz = corps.position.z - z;
+    if (Math.abs(dx * Math.cos(c) - dz * Math.sin(c)) < 8 && Math.abs(dx * Math.sin(c) + dz * Math.cos(c)) < large / 2 + 2 && !partie.recents.includes(k)) franchir(k);
+  });
   partie.prochaine = Math.ceil(moi.etape * PORTES / route.length) % PORTES; // la flèche vise le premier arceau devant : un raté est oublié
   while (partie.recents.includes(partie.prochaine)) partie.prochaine = (partie.prochaine + 1) % PORTES;
   const d = moi.auSol && enJeu && tablier(corps.position.x, corps.position.z, corps.position.y);
@@ -1296,7 +1347,7 @@ function tater() { // le sol sous mes roues, une fois par image ; un toit ou un 
   const p = corps.position, u = corps.velocity, [ici, d] = pointRoute(p.x, p.z), ou = p.y - hauteur(p.x, p.z) > 1.5 ? 'route' : nature(p.x, p.z, d);
   const c = capRoute(ici), q = surRoute(ici);
   moi.etape = ici; moi.loin = d; moi.voie = (p.x - q.x) * Math.sin(c) + (p.z - q.z) * Math.cos(c);
-  moi.perte = ou === 'route' ? 0 : borne((ou === 'sable' ? R.sable : R.terre) / 100 * moi.profil.terrain, 0, 0.75);
+  moi.perte = ou === 'route' ? 0 : borne(R[ou] / 100 * moi.profil.terrain, 0, 0.75);
   if (moi.mordue) moi.perte = Math.min(0.85, moi.perte + moi.mordue * R.poidsMort / 100);
   if (ou !== 'route' && moi.perte && moi.auSol && moi.allure > 8 && Math.random() < (ou === 'sable' ? 0.7 : 0.25)) // la poussière le montre
     jeter(p.vsub(avant.scale(1.5)).vadd(moi.droite.scale(hasard(0.9))).vsub(moi.haut.scale(0.4)), [u.x * 0.4 + hasard(1), 1 + Math.random(), u.z * 0.4 + hasard(1)], ou === 'sable' ? '#e6cb8f' : '#a89e90', 0.28, 0.5, 0.2, 2);
@@ -1319,7 +1370,7 @@ function pas(reel) { // rend le temps écoulé dans le jeu
 }
 
 export {
-  brancher, borne, vers, hasard, memoire, R, origine, base, pouvoirs, pesanteur, etat, monde, CASE, N, DEMI, carte, route, surRoute, capRoute, pointRoute, niveaux, hauteur, nature, LARGEUR, EPAISSEUR, passerelles, tablier, sol,
+  brancher, borne, vers, hasard, memoire, R, origine, base, pouvoirs, pesanteur, etat, monde, CASE, N, DEMI, carte, route, surRoute, capRoute, pointRoute, niveaux, hauteur, nature, LARGEUR, EPAISSEUR, REBORD, pistes, distPiste, portes, passerelles, tablier, sol,
   RAYON, NEUTRE, moi, chef, rivaux, voitures, placer, remettre, surLaRoute, renaitre, TAILLE, MILIEU, TROUPE, zombies, hausse, toucher, abimer, GEANT, PORTEE, ECRASE, colosses, MORCEAUX, morceaux,
   objets, murs, charger, asseoir, batir, ajouts, retraits, poserObjet, oterObjet, repousser, indicePorte, partie, progres, beta, garderProgres, BUTS, viser3, commencer, gagner,
   prixReparation, reparable, payerReparation, cloturer, aMoi, niveau, amelioree, voiture, choisirVoiture, acheter, prixPiece, ameliorable, ameliorer, changerMode, changerCircuit, rentrer, pas,

@@ -1,10 +1,10 @@
 // Tout ce qui se voit dans la scène : circuit, voitures, zombies, éclats, caméra. Lit les règles, ne décide de rien.
 import * as THREE from 'three';
-import { PORTES, TYPES, ZOMBIES, attirail } from './monde.js';
+import { TYPES, ZOMBIES, attirail } from './monde.js';
 import MODELES from './modeles.js';
 import {
-  brancher, borne, vers, hasard, R, pesanteur, etat, monde, CASE, N, DEMI, carte, route, surRoute, capRoute, niveaux, hauteur, nature, LARGEUR, EPAISSEUR, passerelles,
-  tablier, sol, RAYON, moi, rivaux, voitures, TAILLE, MILIEU, TROUPE, zombies, hausse, GEANT, PORTEE, ECRASE, colosses, MORCEAUX, morceaux, murs, repousser, indicePorte,
+  brancher, borne, vers, hasard, R, pesanteur, etat, monde, CASE, N, DEMI, carte, route, pointRoute, niveaux, hauteur, nature, LARGEUR, EPAISSEUR, REBORD, pistes, portes, passerelles,
+  tablier, sol, RAYON, moi, rivaux, voitures, TAILLE, MILIEU, TROUPE, zombies, hausse, GEANT, PORTEE, ECRASE, colosses, MORCEAUX, morceaux, murs, repousser,
   partie,
 } from './regles.js';
 
@@ -22,7 +22,7 @@ scene.add(soleil, soleil.target);
 const decor = []; // les images que le circuit suivant remplacera
 function paysage() {
   for (const x of decor.splice(0)) { scene.remove(x); x.geometry.dispose(); x.material.map?.dispose(); x.material.dispose(); }
-  terrasser(); daller();
+  terrasser(); daller(); signaler();
   modeles.arbre.geometry.dispose(); modeles.arbre.geometry = modele([carte.plante]);
 }
 function terrasser() { // le sol
@@ -41,6 +41,12 @@ function terrasser() { // le sol
   d.fillStyle = carte.sol[1];
   for (let x = -DEMI; x < DEMI; x += 8) for (let z = -DEMI; z < DEMI; z += 8) if ((x + z) / 8 & 1) d.fillRect(x, z, 8, 8);
   for (let x = -DEMI; x < DEMI; x += 4) for (let z = -DEMI; z < DEMI; z += 4) if (nature(x + 2, z + 2) === 'sable') { d.fillStyle = carte.sol[(x + z) / 4 & 1 ? 2 : 3]; d.fillRect(x, z, 4.1, 4.1); }
+  d.lineCap = d.lineJoin = 'round';
+  const battre = (couleur, l, voie = 0) => { // les pistes : terre tassée et deux ornières
+    d.strokeStyle = couleur; d.lineWidth = l;
+    for (const { points: p } of pistes) { d.beginPath(); p.forEach((q, i) => { const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], n = Math.hypot(b.x - a.x, b.z - a.z); d.lineTo(q.x - (b.z - a.z) / n * voie, q.z + (b.x - a.x) / n * voie); }); d.stroke(); }
+  };
+  battre(carte.piste[0], 12.5); battre(carte.piste[1], 10.5); for (const s of [-1.9, 1.9]) battre(carte.piste[0], 1.2, s);
   const trait = (couleur, l, pointille = []) => {
     d.beginPath(); route.forEach(p => d.lineTo(p.x, p.z)); d.closePath();
     d.strokeStyle = couleur; d.lineWidth = l; d.setLineDash(pointille); d.lineJoin = 'round'; d.stroke();
@@ -128,14 +134,28 @@ function daller() { // les passerelles : tout en une seule forme
     const long = d.portee, x = long / 2 - 0.25;
     bloc(d.place, long, EPAISSEUR, LARGEUR, x, -EPAISSEUR / 2, 0, i % 2 ? '#6b6570' : '#5b5661');
     bloc(d.place, 2, 0.04, 0.5, x, 0.01, 0, '#e8dfc8');
-    for (const s of [-1, 1]) bloc(d.place, long, 0.3, 0.45, x, 0.02, s * (LARGEUR / 2 - 0.22), i % 2 ? '#ff5a2b' : '#f2e6d0'); // les bords se voient de loin
-    if (!d.pilier) return;
-    bloc(d.pied, 1.3, d.pilier, 1.3, 0, -d.pilier / 2, 0, '#8a4a26'); bloc(d.pied, 3, 0.5, 3, 0, -0.25, 0, '#3a3532');
+    d.bords.forEach((m, k) => { // les bords relevés se voient de loin
+      const s = k ? 1 : -1;
+      bloc(m, d.bord, EPAISSEUR, REBORD - 0.7, 0, -EPAISSEUR / 2, s * (REBORD - 0.7) / 2, i % 2 ? '#7d7680' : '#6d6772');
+      bloc(m, d.bord, EPAISSEUR + 0.1, 0.7, 0, -EPAISSEUR / 2, s * (REBORD - 0.35), i % 2 ? '#ff5a2b' : '#f2e6d0');
+    });
+    for (const [pied, haut] of d.piliers) { bloc(pied, 1, haut, 1, 0, -haut / 2, 0, '#8a4a26'); bloc(pied, 2.2, 0.5, 2.2, 0, -0.25, 0, '#3a3532'); }
   });
   const geo = new THREE.BufferGeometry();
   for (const [nom, t] of [['position', pos], ['normal', nor], ['color', col]]) geo.setAttribute(nom, new THREE.Float32BufferAttribute(t, 3));
   const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
   m.castShadow = m.receiveShadow = true; scene.add(m); decor.push(m);
+}
+
+// ---------- Entrées des pistes : deux grands fanions de la couleur de leur arceau ----------
+const PISTES = '#1fc7b6', fanions = troupeau([[0.22, 7, 0.22, 0, 3.5, 0, '#3a3532'], [0.1, 1.9, 2.6, 0, 5.9, 1.4, PISTES]], 48);
+function signaler() {
+  let n = 0;
+  for (const { points, chemin } of pistes) if (chemin) for (const l of [points, points.toReversed()]) {
+    const i = l.findIndex(p => pointRoute(p.x, p.z)[1] > 13), p = l[i], q = l[i + 1], c = Math.atan2(p.z - q.z, q.x - p.x);
+    for (const s of [-1, 1]) { const x = p.x + Math.sin(c) * s * 7, z = p.z + Math.cos(c) * s * 7; fanions.setMatrixAt(n++, pose.compose(pied.set(x, hauteur(x, z), z), giration.setFromAxisAngle(moule.up, c + (s < 0 ? Math.PI : 0)), grandeur.set(1, 1, 1))); }
+  }
+  fanions.count = n; fanions.instanceMatrix.needsUpdate = true;
 }
 
 // ---------- Voitures ----------
@@ -326,16 +346,16 @@ function montrer(o) {
 function garnir(compte) { for (const nom in modeles) { modeles[nom].count = (compte[nom] ?? -1) + 1; modeles[nom].instanceMatrix.needsUpdate = true; } }
 
 // ---------- Les arceaux : le prochain est vif, les autres sont ternes ----------
-const arceaux = troupeau([[0.8, 16, 0.025, 0, 1, -0.5, '#fff'], [0.8, 16, 0.025, 0, 1, 0.5, '#fff'], [0.9, 1.8, 1.025, 0, 9, 0, '#fff']], PORTES, new THREE.MeshBasicMaterial({ vertexColors: true })); // larges d'un mètre, étirés ensuite ; les pieds s'enfoncent dans les pentes
+const arceaux = troupeau([[0.8, 16, 0.025, 0, 1, -0.5, '#fff'], [0.8, 16, 0.025, 0, 1, 0.5, '#fff'], [0.9, 1.8, 1.025, 0, 9, 0, '#fff']], 30, new THREE.MeshBasicMaterial({ vertexColors: true })); // larges d'un mètre, étirés ensuite ; les pieds s'enfoncent dans les pentes
 arceaux.castShadow = arceaux.receiveShadow = false;
 const porte = new THREE.Vector3(); // le prochain
 function dessinerPortes() {
-  for (let k = 0; k < PORTES; k++) {
-    const i = indicePorte(k), g = surRoute(i), vise = k === partie.prochaine;
+  portes.forEach((g, k) => {
+    const vise = k === partie.prochaine;
     pied.set(g.x, hauteur(g.x, g.z), g.z); if (vise) porte.copy(pied);
-    arceaux.setMatrixAt(k, pose.compose(pied, giration.setFromAxisAngle(moule.up, capRoute(i)), grandeur.set(1, 1, R.largeurPorte))); arceaux.setColorAt(k, teinte(vise ? '#ff5a2b' : '#8a5a48'));
-  }
-  arceaux.count = PORTES; arceaux.instanceMatrix.needsUpdate = arceaux.instanceColor.needsUpdate = true;
+    arceaux.setMatrixAt(k, pose.compose(pied, giration.setFromAxisAngle(moule.up, g.cap), grandeur.set(1, 1, g.large ?? R.largeurPorte))); arceaux.setColorAt(k, teinte(vise ? '#ff5a2b' : g.large ? PISTES : '#8a5a48'));
+  });
+  arceaux.count = portes.length; arceaux.instanceMatrix.needsUpdate = arceaux.instanceColor.needsUpdate = true;
 }
 
 // ---------- L'éditeur : l'objet flotte devant la voiture ----------

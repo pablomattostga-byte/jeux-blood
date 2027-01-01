@@ -234,16 +234,45 @@ const OBJETS_CANYON = [
   ...[[-250, -240], [-115, 190], [140, -125], [255, -245], [275, 80], [280, 315], [50, -230], [-5, 65], [205, 350], [-350, -20]].flatMap(([x, z]) => depot(x, z)),
 ];
 
+// Les routes secondaires : par = les points à suivre, du départ de la route au retour, dans le sens de la course.
+// Chacune porte un arceau en son milieu, qui compte pour le tour. butin : [type, position entre 0 et 1, décalage vers la droite].
+export const BUTIN = [['caisse', 0.28, -1.3], ['caisse', 0.28, 1.3], ['horde', 0.42], ['sablier', 0.66]];
+const SAUT = [['tremplin', 0.25], ['horde', 0.42], ['caisse', 0.6, -2.5], ['caisse', 0.6, 2.5], ['sablier', 0.7]];
+const CHEMINS_DUNES = [
+  { par: [[-250, -60], [-190, -75], [-115, -75], [-45, -45], [-25, 15], [50, 30], [125, 0], [205, 30]] }, // d'ouest en est, devant le village
+  { par: [[50, -170], [60, -60], [75, 20], [70, 90], [25, 140], [5, 185]] },
+  { par: [[-90, -275], [-88, -335], [0, -345], [104, -345], [192, -330], [215, -262]], butin: SAUT },
+  { par: [[300, 170], [345, 215], [330, 300], [240, 342], [165, 335], [140, 288]] },
+  { par: [[-120, 288], [-125, 328], [-220, 342], [-325, 318], [-345, 250], [-305, 165]], butin: SAUT },
+];
+const CHEMINS_SALINE = [
+  { par: [[-318, 10], [-240, -15], [-160, -30], [-90, 0], [-20, -50], [45, -100], [95, -125]] },
+  { par: [[0, -215], [-30, -180], [-70, -90], [-85, -5], [-60, 60]] },
+  { par: [[-275, -270], [-265, -338], [-205, -345], [-100, -345], [0, -345], [60, -338], [95, -260], [70, -155]], butin: SAUT },
+  { par: [[265, -180], [295, -215], [345, -180], [350, -55], [350, 60], [345, 140], [290, 185]] },
+  { par: [[290, 185], [342, 265], [250, 335], [150, 318], [60, 335], [-30, 340], [-80, 298]], butin: SAUT },
+  { par: [[312, 110], [250, 105], [200, 60], [130, 60], [60, 100]] },
+];
+const CHEMINS_CANYON = [
+  { par: [[-60, -180], [-15, -110], [5, -30], [25, 60], [40, 130], [60, 200]] },
+  { par: [[-215, -120], [-160, -125], [-115, -65], [-90, -20], [0, -30], [80, -60], [150, -88], [240, -108]] },
+  { par: [[-180, 288], [-270, 335], [-345, 230], [-345, 95], [-290, 50]] },
+  { par: [[-308, -15], [-340, -75], [-345, -160], [-312, -245]] },
+  { par: [[-195, -308], [-120, -345], [95, -345], [215, -342], [340, -325], [340, -200], [345, -90], [305, -50]], butin: SAUT },
+  { par: [[225, 298], [150, 340], [85, 343], [0, 340], [-60, 305]] },
+  { par: [[195, 60], [180, 130], [160, 210], [110, 240]] },
+  { par: [[315, -62], [345, 15], [345, 135], [310, 195]] },
+];
 // Les circuits, dans l'ordre où ils se débloquent. relief multiplie les bosses ; sol : [terre, terre, sable, sable] ; allure : celle des adversaires.
 // but : en gagner un seul suffit. Tours et épaves sont pour le mode Chrono, le mode Survie en demande davantage.
 export const CIRCUITS = [
-  { nom: 'Les Dunes', plante: { m: 'cactus', dim: [2.3, 5, 2.3], peint: '#6f8f4a' }, graine: 7, relief: 1, allure: 1, ciel: '#dca36c', sol: ['#a88763', '#9c7b58', '#e3b765', '#d9ab59'], but: { tour: 3, explosion: 25, zombie: 80 },
+  { nom: 'Les Dunes', plante: { m: 'cactus', dim: [2.3, 5, 2.3], peint: '#6f8f4a' }, graine: 7, relief: 1, allure: 1, ciel: '#dca36c', sol: ['#a88763', '#9c7b58', '#e3b765', '#d9ab59'], piste: ['#7d5f42', '#8f7050'], but: { tour: 3, explosion: 25, zombie: 80 },
     route: [
   [-250, -40], [-235, -215], [-70, -275], [50, -170], [205, -265], [310, -120],
   [215, 15], [300, 175], [150, 290], [5, 185], [-130, 285], [-295, 180],
-], passerelles: PASSERELLES_DUNES, objets: OBJETS_DUNES },
-  { nom: 'La Saline', plante: { m: 'arbreMort', dim: [3, 5.4, 3], peint: '#8d8478' }, graine: 23, relief: 0.8, allure: 1.08, ciel: '#b4c4cc', sol: ['#b9b0a4', '#ada498', '#efeae0', '#e2dccf'], but: { tour: 3, explosion: 32, zombie: 110 },
-    route: [[-300, -100], [-270, -280], [-100, -310], [10, -200], [130, -100], [260, -180], [325, -20], [295, 180], [165, 215], [60, 100], [-60, 60], [-130, 170], [-70, 290], [-250, 305], [-320, 110]], passerelles: PASSERELLES_SALINE, objets: OBJETS_SALINE },
-  { nom: 'Le Canyon', plante: { m: 'arbreMort', dim: [3, 5.6, 3] }, graine: 41, relief: 1.35, allure: 1.15, ciel: '#d9825a', sol: ['#8e4f38', '#824732', '#c97c49', '#bd7141'], but: { tour: 3, explosion: 40, zombie: 140 },
-    route: [[-310, 0], [-215, -120], [-310, -250], [-160, -315], [-60, -180], [60, -300], [215, -300], [180, -150], [315, -60], [195, 60], [315, 190], [200, 310], [60, 200], [-60, 305], [-210, 285], [-150, 130], [-240, 110]], passerelles: PASSERELLES_CANYON, objets: OBJETS_CANYON },
+], chemins: CHEMINS_DUNES, passerelles: PASSERELLES_DUNES, objets: OBJETS_DUNES },
+  { nom: 'La Saline', plante: { m: 'arbreMort', dim: [3, 5.4, 3], peint: '#8d8478' }, graine: 23, relief: 0.8, allure: 1.08, ciel: '#b4c4cc', sol: ['#b9b0a4', '#ada498', '#efeae0', '#e2dccf'], piste: ['#857b70', '#978d80'], but: { tour: 3, explosion: 32, zombie: 110 },
+    route: [[-300, -100], [-270, -280], [-100, -310], [10, -200], [130, -100], [260, -180], [325, -20], [295, 180], [165, 215], [60, 100], [-60, 60], [-130, 170], [-70, 290], [-250, 305], [-320, 110]], chemins: CHEMINS_SALINE, passerelles: PASSERELLES_SALINE, objets: OBJETS_SALINE },
+  { nom: 'Le Canyon', plante: { m: 'arbreMort', dim: [3, 5.6, 3] }, graine: 41, relief: 1.35, allure: 1.15, ciel: '#d9825a', sol: ['#8e4f38', '#824732', '#c97c49', '#bd7141'], piste: ['#5f3325', '#70402e'], but: { tour: 3, explosion: 40, zombie: 140 },
+    route: [[-310, 0], [-215, -120], [-310, -250], [-160, -315], [-60, -180], [60, -300], [215, -300], [180, -150], [315, -60], [195, 60], [315, 190], [200, 310], [60, 200], [-60, 305], [-210, 285], [-150, 130], [-240, 110]], chemins: CHEMINS_CANYON, passerelles: PASSERELLES_CANYON, objets: OBJETS_CANYON },
 ];
