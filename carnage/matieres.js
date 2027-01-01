@@ -113,7 +113,7 @@ export function grener(materiau, { echelle = 0.35, force = 0.5, bosse = 0.02, tr
   return materiau;
 }
 
-// ---------- Le sol : la carte dit la distance à la route (rouge), aux pistes (vert), le sable et les traits (bleu) ; le reste se calcule au point près ----------
+// ---------- Le sol : la carte dit la distance à la route (rouge), aux pistes (vert), le sable et les traits (bleu) ; en ville, à toutes les rues (rouge), à celles de la course (vert), le béton (bleu) ; le reste se calcule au point près ----------
 const LOIN = 16;
 export function plan(taille, dessiner) { // dessiner(d, LOIN) trace des bandes de plus en plus étroites et claires
   const toile = Object.assign(document.createElement('canvas'), { width: taille, height: taille }), d = toile.getContext('2d', { alpha: false });
@@ -123,7 +123,7 @@ export function plan(taille, dessiner) { // dessiner(d, LOIN) trace des bandes d
 }
 export function terrain(map, carte, riche) { // riche : avec reflets (route mouillée, glace)
   const r = REVETEMENTS[carte.revetement], c = x => ({ value: new THREE.Color(x) }), materiau = riche ? new THREE.MeshStandardMaterial({ map, metalness: 0 }) : new THREE.MeshLambertMaterial({ map });
-  sable.value.set(carte.sol[1]);
+  sable.value.set(carte.sol[1]); if (carte.ville) materiau.defines = { ...materiau.defines, VILLE: '' };
   const propres = { bruit, sol1: c(carte.sol[0]), sol2: c(carte.sol[1]), sable1: c(carte.sol[2]), sable2: c(carte.sol[3]), piste1: c(carte.piste[0]), piste2: c(carte.piste[1]), route1: c(r.teintes[0]), route2: c(r.teintes[1]), route: { value: new THREE.Vector4(r.rugosite, r.fissures, r.grain, r.poussiere) }, translucide: { value: 1 } };
   materiau.onBeforeCompile = s => {
     Object.assign(s.uniforms, communs, propres);
@@ -145,13 +145,27 @@ export function terrain(map, carte, riche) { // riche : avec reflets (route moui
         terre = mix( terre, mix( sable1, sable2, clamp( 0.5 + moyen * 1.6, 0., 1. ) ) * ( 1. + menu * 0.14 ), estSable );
         // les pistes : bords mangés, deux ornières
         float surPiste = ( 1. - smoothstep( 5., 6.4, dPiste + moyen * 2.6 ) ), orniere = ( 1. - smoothstep( 0.3, 0.75, abs( dPiste - 1.9 + large * 0.5 ) ) ) * surPiste;
+        #ifdef VILLE // trottoirs de dalles, bordure claire ; aux carrefours, les passages pour piétons
+          surPiste = 0.; orniere = 0.;
+          vec2 joint = abs( fract( m / 2.4 ) - 0.5 ); float trottoir = 1. - smoothstep( - fin, fin, dRoute - 12. );
+          terre = mix( terre, vec3( 0.43, 0.42, 0.4 ) * ( 1. + menu * 0.25 + moyen * 0.3 ) * ( 1. - 0.3 * smoothstep( 0.475, 0.49, max( joint.x, joint.y ) ) ), trottoir );
+          terre = mix( terre, vec3( 0.62, 0.6, 0.56 ), trottoir * ( 1. - smoothstep( - fin, fin, dRoute - 8.9 ) ) );
+          float dCourse = ( 1. - lu.g ) * 16.; vec2 rue = abs( mod( m + 360., 120. ) - 60. ); float auBout = max( rue.x, rue.y ), auBord = min( rue.x, rue.y ), horsCarrefour = smoothstep( 9.4, 9.6, auBout );
+          float zebre = step( 10.4, auBout ) * step( auBout, 13.4 ) * step( auBord, 7.4 ) * step( 0.5, fract( auBord / 1.5 + 0.25 ) ), axe = ( 1. - smoothstep( - fin, fin, dCourse - 0.5 ) );
+        #endif
         terre = mix( terre, mix( piste2, piste1, clamp( 0.35 + moyen + orniere, 0., 1. ) ) * ( 1. + menu * 0.4 ), surPiste * 0.92 ); estSable *= 1. - surPiste;
         // la route
         float surRoute = ( 1. - smoothstep( - fin, fin, dRoute - 8.45 ) ), poussiere = route.w * smoothstep( 5.2, 8.6, dRoute + moyen * 5. + large * 3. ) * 0.75;
         float fente = route.y * smoothstep( 0.3, 0.9, veine ) * smoothstep( 0.42, 0.62, n1.b + moyen * 0.4 ), passage = ( 1. - smoothstep( 0.2, 1.3, abs( dRoute - 2.6 ) ) );
         vec3 chaussee = mix( route1, route2, clamp( 0.45 + large * 0.9 + moyen * 0.5 + passage * 0.3, 0., 1. ) ) * ( 1. + menu * 0.5 * route.z ) * ( 1. - 0.65 * fente );
         float trait = max( ( 1. - smoothstep( - fin, fin, abs( dRoute - 8.05 ) - 0.32 ) ), ( 1. - smoothstep( - fin, fin, dRoute - 0.3 ) ) * smoothstep( 0.35, 0.65, lu.b ) ) * smoothstep( 0.1, 0.34, n2.b + menu * 0.5 ) * ( 1. - fente );
+        #ifdef VILLE // la course suit la ligne jaune, les rues libres ont des tirets blancs
+          trait = max( max( trait * step( 7., dRoute ), ( 1. - smoothstep( - fin, fin, dRoute - 0.5 ) ) * step( 0.5, lu.b ) * step( 1., dCourse ) ) * horsCarrefour * step( 13.8, auBout ), zebre * smoothstep( 0.1, 0.3, n2.b + menu * 0.5 ) ); poussiere *= 0.25;
+        #endif
         chaussee = mix( mix( chaussee, vec3( 0.78, 0.74, 0.64 ), trait * 0.85 ), terre, poussiere );
+        #ifdef VILLE
+          chaussee = mix( chaussee, vec3( 0.85, 0.55, 0.08 ), axe * 0.9 );
+        #endif
         diffuseColor.rgb = mix( terre, chaussee, surRoute );
         // ce que le temps dépose : neige en couche, eau dans les creux
         float depot = manteau * mix( smoothstep( 0.15, 0.4, n2.b + large * 0.6 + 0.35 ), smoothstep( 0.35, 0.75, poussiere * 1.5 + moyen + 0.18 - passage * 0.3 ), surRoute );
@@ -163,7 +177,9 @@ export function terrain(map, carte, riche) { // riche : avec reflets (route moui
         #ifdef RELIEF
           float pres = clamp( 1. - length( vViewPosition ) / 70., 0., 1. );
           vec2 bosse = ( n3.rg - 0.5 ) * mix( 1.1, 0.75 * route.z, surRoute ) + ( n2.rg - 0.5 ) * mix( 1.5, 0.35, surRoute );
+          #ifndef VILLE
           bosse += estSable * pres * vec2( 0.8, 0.5 ) * 0.28 * cos( dot( m, vec2( 4.2, 2.6 ) ) + n2.b * 9. + n1.b * 14. ); // rides du sable
+          #endif
           bosse *= ( 1. - flaque ) * mix( 1., 0.45, depot );
           normal = normalize( normal + ( viewMatrix * vec4( bosse.x, 0., bosse.y, 0. ) ).xyz * relief );
         #endif`],

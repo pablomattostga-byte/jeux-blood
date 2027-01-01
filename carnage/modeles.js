@@ -184,6 +184,30 @@ export const OBJETS = {
     }
     return o;
   },
+  pavillon: fin => { // une maison de banlieue, treize mètres sur neuf : bardage, perron, garage, toit à deux pentes ; la façade regarde +z
+    const M = '#e9e4d8', B = '#f7f3ea', T = '#4f4a4c', r = fin ? 0.05 : 0, o = [pave([13, 5.2, 9, 0, 0.5, 0, M], 0), pave([13.2, 1.4, 9.2, 0, -0.5, 0, '#8a857d'], 0)];
+    const pan = (x0, x1, y0, y1, d, z = 0) => [[[x0, y0, z + d], [x0, y1, z], [x0, y0, z - d]], [[x1, y0, z + d], [x1, y1, z], [x1, y0, z - d]]];
+    o.push(nappe(pan(-7.1, 7.1, 2.85, 5.7, 5.2), T, { teint: (i, j) => j === 1 ? '#6a6265' : T }), nappe(pan(-7.1, 7.1, 2.8, 5.6, 5.2), '#2f2b2c', { envers: true }), deux(s => nappe([[[s * 6.5, 3, 4.4], [s * 6.5, 3, -4.4]], [[s * 6.5, 5.5, 0], [s * 6.5, 5.5, 0]]], M, { envers: s > 0 })));
+    const baie = (x, y, l, h, z = 4.5, s = 1) => [pave([l + 0.3, h + 0.3, 0.1, x, y, s * z, B], 0), pave([l, h, 0.16, x, y, s * z, alea(x * 3 + y + s) > 0.6 ? '#e8c06a' : '#2c3a44'], 0)];
+    o.push(baie(-5, 1.5, 1.5, 1.3), baie(-2.7, 1.5, 1.5, 1.3), baie(-3, 1.5, 2.4, 1.3, 4.5, -1), baie(3, 1.5, 1.6, 1.3, 4.5, -1), pave([1.1, 2.2, 0.16, -0.4, 1, 4.52, '#8c3f34'], 0)); // fenêtres, porte
+    o.push(pave([4.2, 2.5, 0.16, 4, 1.1, 4.52, B], 0), pave([5, 0.25, 0.2, 4, 2.5, 4.55, '#c9c2b2'], 0)); // le garage
+    o.push(pave([4.6, 0.25, 1.9, -1.2, 0, 5.3, '#a8a39a'], r), pave([5, 0.18, 2.2, -1.2, 2.7, 5.4, T], r), [-3.3, 0.9].map(x => pave([0.18, 2.6, 0.18, x, 1.35, 6.2, B], 0)), pave([0.9, 2.6, 0.9, 4.2, 5.4, -1.6, '#8f5a48'], r)); // perron, cheminée
+    if (fin) o.push(suite(4, i => pave([4.1, 0.05, 0.05, 4, 0.2 + i * 0.6, 4.62, '#c2bcae'], 0)), suite(9, i => deux(s => pave([13.04, 0.03, 0.03, 0, 0.1 + i * 0.32, s * 4.51, '#c9c3b6'], 0))), pave([1.5, 0.1, 1, 0.1, -0.1, 6.6, '#a8a39a']), boule(-5, 0.2, 5.2, 0.9, 0.55, 0.5, '#5f7a3c', { n: 8, m: 5 }), boule(2, 0.2, 5, 0.5, 0.5, 0.5, '#6d8844', { n: 7, m: 5 }), pave([1, 0.15, 1, 4.2, 6.8, -1.6, '#6d6966']));
+    return o;
+  },
+  feuillu: fin => { const f = (x, y, z, r, c, k) => boule(x, y, z, r, r * 0.86, r, c, { n: fin ? 11 : 6, m: fin ? 7 : 4, creux: (b, a) => 0.84 + 0.3 * alea(Math.round(b * 2.5) * 5 + Math.round(a * 3) * 11 + k) }); // un arbre de jardin
+    return [tube([[0, -0.3, 0, 0.3], [0.05, 1, 0, 0.2], [0, 3, 0.05, 0.15]], '#6b4a33', { n: fin ? 8 : 4 }), f(0, 4, 0, 1.75, '#6c8541', 1), f(0.9, 3.4, 0.6, 1.15, '#5b7338', 4), f(-0.8, 3.5, -0.6, 1.2, '#7a914a', 7), fin && f(0.1, 5, -0.2, 1.1, '#82994e', 9)]; },
+  muret: fin => { // un séparateur de voies en béton, cinq mètres, rayé orange et blanc, déjà cogné
+    const P = [[0.45, -0.6], [0.45, 0.25], [0.2, 0.55], [0.14, 1.3], [-0.14, 1.3], [-0.2, 0.55], [-0.45, 0.25], [-0.45, -0.6]], L = suite(6, i => -2.5 + i);
+    return [nappe(L.map(x => P.map(([z, y]) => [x, y, z])), '#aaa59c', { teint: (i, j) => j > 1 && j < 6 ? (i % 2 ? '#c8c2b6' : '#a19c93') : '#8d8880' }), deux(s => nappe([P.slice(0, 4).map(([z, y]) => [s * 2.5, y, z]), P.slice(4).reverse().map(([z, y]) => [s * 2.5, y, z])], '#8d8880', { envers: s < 0 })),
+      suite(5, i => deux(s => i % 2 ? [] : pave([1, 0.34, 0.03, i - 2, 0.98, s * 0.185, '#e0592a'], 0))), fin && [pave([0.35, 0.16, 0.3, -1.3, 1.34, 0, '#3a3532']), boule(1.7, 1.4, 0, 0.12, 0.12, 0.12, '#ffb02e', { n: 8, m: 5 })]];
+  },
+  rocher: fin => [rocher(0, 0.55, 0, 2.35, 3, '#ffffff', fin ? 15 : 8, fin ? 10 : 5), rocher(1.5, 0.1, 1.2, 1.05, 8, '#dcd6d0', fin ? 10 : 6, fin ? 7 : 4), rocher(-1.3, 0, -1.3, 0.9, 5, '#e8e2da', fin ? 9 : 5, fin ? 6 : 4)],
+  conteneur: fin => { // neuf mètres de tôle ondulée ; sa couleur change d'un exemplaire à l'autre
+    const r = fin ? 0.04 : 0, o = [pave([8.9, 2.5, 2.3, 0, 1.3, 0, '#d9d4cc'], 0), deux(s => deux(t => [pave([0.2, 2.8, 0.2, s * 4.4, 1.2, t * 1.15, '#b8b2a8'], r), pave([9, 0.18, 0.16, 0, 1.3 + s * 1.28, t * 1.17, '#b8b2a8'], r)])), deux(s => deux(t => pave([0.06, 2.2, 0.06, 4.5, 1.3, s * (0.15 + 0.35 * (t > 0)), '#8f8a82'], 0)))];
+    if (fin) o.push(suite(20, i => deux(s => pave([0.2, 2.4, 0.08, -4 + i * 0.42, 1.3, s * 1.17, i % 2 ? '#cfc9c0' : '#e2ddd5'], 0))), deux(s => pave([0.1, 2.2, 1, -4.5, 1.3, s * 0.55, '#c9c3ba'])));
+    return o;
+  },
   hangar: fin => { // tôle ondulée ; le toit reste plat, on atterrit dessus
     const T = '#a39a90', onde = (L, n, f) => { const q = []; for (let i = 0; i <= n; i++) q.push(f(-L / 2 + L * i / n, i % 2 ? 0.07 : 0)); return q; }, mur = (L, D, t) => place(nappe(onde(L, fin ? L * 2.5 : L, (u, e) => [[u, -3.5, D - e], [u, 3.3, D - e]]), T, { envers: false, teint: (i, j) => i % 2 ? '#857c73' : j ? '#aea59b' : '#8f6b50' }), t), r = fin ? 0.06 : 0;
     return [mur(24, 9, {}), mur(24, 9, { cap: PI }), mur(18, 12, { cap: PI / 2 }), mur(18, 12, { cap: -PI / 2 }), nappe(onde(24.6, fin ? 60 : 24, (u, e) => [[u, 3.5 - e * 0.6, 9.3], [u, 3.5 - e * 0.6, -9.3]]), '#8a8178', { teint: i => i % 2 ? '#7b726a' : '#978e84' }),
@@ -202,6 +226,5 @@ export const fanion = couleur => { // la toile ondule, l'envers se voit aussi
   const toile = suite(9, i => { const t = i / 8; return suite(4, j => [0.22 * sin(t * 6) * t, 6.9 - j * (0.6 - 0.12 * t) - 0.25 * t * t, 0.1 + t * 2.6]); });
   return [tour([[0.15, -0.5], [0.13, 3], [0.1, 7]], FER, { n: 8 }), boule(0, 7.1, 0, 0.17, 0.17, 0.17, '#ffb02e', { n: 8, m: 5 }), nappe(toile, couleur), nappe(toile, couleur, { envers: true }), [1.2, 2].map(y => tour([[0.17, y], [0.2, y + 0.1], [0.17, y + 0.2]], ROUILLE, { n: 8 }))];
 };
-export const montant = fin => { const ombre = (x, y, z) => x + z > 0.1 ? '#ffffff' : x + z > -0.3 ? '#d8d8d8' : '#9c9c9c'; return [deux(s => deux(t => tube([[s * 0.32, -7, t * 0.32, 0.09], [s * 0.32, 9.6, t * 0.32, 0.09]], ombre, { n: fin ? 6 : 3, bouts: 0 }))), suite(fin ? 13 : 0, i => { const y = -2.8 + i, s = i % 2 ? 1 : -1; return [tube([[-s * 0.32, y, 0.32, 0.045], [s * 0.32, y + 1, 0.32, 0.045]], ombre, { n: 4, bouts: 0 }), tube([[s * 0.32, y, -0.32, 0.045], [-s * 0.32, y + 1, -0.32, 0.045]], ombre, { n: 4, bouts: 0 }), tube([[0.32, y, s * 0.32, 0.045], [0.32, y + 1, -s * 0.32, 0.045]], ombre, { n: 4, bouts: 0 }), tube([[-0.32, y, -s * 0.32, 0.045], [-0.32, y + 1, s * 0.32, 0.045]], ombre, { n: 4, bouts: 0 })]; }), boule(0, 10, 0, 0.5, 0.5, 0.5, ombre, { n: 10, m: 7 })]; };
 export const eclat = () => [boule(0, 0, 0, 0.55, 0.55, 0.55, '#ffffff', { n: 6, m: 4, creux: (b, a) => 0.78 + 0.4 * alea(Math.round(b * 3) + Math.round(a * 3) * 5) })];
 export const chair = () => [nappe(suite(9, i => { const a = -PI / 2 + PI * i / 8, e = v => Math.sign(v) * abs(v) ** 0.6; return suite(12, j => { const b = j / 12 * 2 * PI; return [e(cos(a)) * e(cos(b)) * 0.52, e(sin(a)) * 0.52, -e(cos(a)) * e(sin(b)) * 0.52]; }); }), '#ffffff', { tourne: true, envers: true })];

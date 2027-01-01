@@ -68,6 +68,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
 #chrono.urgent{color:#ff3b1f}
 #score{font-size:14px;line-height:1}
 #gain{position:absolute;top:40px;left:80px;right:80px;text-align:center;font-size:17px;line-height:1.15;font-weight:800;opacity:0;white-space:pre-wrap;pointer-events:none;text-shadow:0 1px 5px #000c}
+#compte{position:absolute;top:18%;left:0;right:0;text-align:center;font-size:72px;line-height:1;font-weight:800;opacity:0;pointer-events:none;text-shadow:0 2px 10px #000c}
 #fin{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:10px;padding:20px;text-align:center;background:#1c1a19c9;box-shadow:0 0 0 100vmax #1c1a19c9;overflow-y:auto}
 #fin h1{margin:0;font-size:36px;line-height:1.05}
 #fin p{margin:0;max-width:30ch;font-weight:500}
@@ -83,12 +84,13 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
 #choix{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 #pieces{display:grid;gap:6px}#pieces[hidden],#notes[hidden]{display:none}#pieces button{display:flex;justify-content:space-between;align-items:center;background:#3a3634;font-size:15px}#pieces .non{color:#a59d96}#atelier:disabled{opacity:.4}
 #choix button{padding:0 4px;font-size:14px;background:#3a3634}
+#pieces .vue{outline:2px solid #ffd23f;color:#fff}#garage:not(.apercu) #confirmer,.apercu :is(#mode,#circuit,#niveau,#partir){display:none}.apercu #confirmer{grid-column:span 3;font-weight:700}#confirmer:not(.non){background:#ff5a2b!important;color:#1c0d06}
 #partir.non{background:#4a4542;color:#cfc8c2}
 #notes div{display:grid;grid-template-columns:90px 1fr;align-items:center}
 #notes i{height:10px;border-radius:5px;background:#ffffff24;overflow:hidden}
 #notes b{display:block;height:100%;background:#ff7a4d;transition:width .2s}
 #partir{min-height:60px;font-size:22px;background:#ff5a2b;color:#1c0d06}
-.au-garage :is(#haut,#info,#etat,#buts,#reparer,#pouvoirs,#droite,#direction,#gain){display:none}
+.au-garage :is(#haut,#info,#etat,#buts,#reparer,#pouvoirs,#droite,#direction,#gain,#compte){display:none}
 @media (max-height:480px){ /* téléphone couché, parfois à peine 260 px de haut */
 #saut{right:100px;bottom:112px}#special{right:108px;bottom:166px}
 #panneau{max-height:calc(100% - 56px)}
@@ -125,6 +127,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
   <div id="porte"><svg width="34" height="34" viewBox="-17 -17 34 34" aria-hidden="true"><path d="M0-15 11 12 0 6-11 12Z" fill="#ff5a2b" stroke="#1c1a19" stroke-width="2"/></svg><span></span></div>
 </div>
 <div id="gain"></div>
+<div id="compte" role="status"></div>
 <div id="buts"></div>
 <div id="pouvoirs"></div>
 <button id="reparer" hidden></button>
@@ -149,7 +152,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
   <p id="mot"></p>
   <div id="notes"></div>
   <div id="pieces" hidden></div>
-  <div id="choix"><button id="mode"></button><button id="circuit"></button><button id="niveau"></button><button id="atelier"></button></div>
+  <div id="choix"><button id="mode"></button><button id="circuit"></button><button id="niveau"></button><button id="atelier"></button><button id="confirmer"></button></div>
   <p id="but"></p>
   <button id="partir">Partir</button>
 </div>

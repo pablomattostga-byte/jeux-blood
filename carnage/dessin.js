@@ -2,10 +2,10 @@
 import * as THREE from 'three';
 import { TYPES, ZOMBIES } from './monde.js';
 import { fondre, pave, tube, tour } from './formes.js';
-import { zombie, PLUS, YEUX, colosse, brasColosse, PLANTES, TRAINE, OBJETS, fanion, montant, chair } from './modeles.js';
+import { zombie, PLUS, YEUX, colosse, brasColosse, PLANTES, TRAINE, OBJETS, fanion, chair } from './modeles.js';
 import { voiture, garee, marteau, PIVOT, eclair, ELECTRODE, mobiles, livreur, pneu, GROSSEUR, VITRE } from './carrosseries.js';
 import {
-  brancher, borne, vers, R, pouvoirs, etat, monde, CASE, N, DEMI, carte, route, pointRoute, niveaux, hauteur, nature, LARGEUR, EPAISSEUR, REBORD, pistes, portes, passerelles,
+  brancher, borne, vers, R, pouvoirs, etat, monde, CASE, N, DEMI, carte, route, pointRoute, niveaux, hauteur, nature, dalle, LARGEUR, EPAISSEUR, REBORD, pistes, portes, passerelles,
   tablier, sol, RAYON, moi, rivaux, voitures, troupe, lieuPrise, TAILLE, MILIEU, TROUPE, zombies, hausse, GEANT, PORTEE, ECRASE, colosses, MORCEAUX, morceaux, murs, repousser,
   partie,
 } from './regles.js';
@@ -17,6 +17,7 @@ const decor = []; // les images que le circuit suivant remplacera
 function paysage() {
   for (const x of decor.splice(0)) { scene.remove(x); x.geometry.dispose(); x.material.map?.dispose(); x.material.dispose(); }
   terrasser(); daller(); signaler();
+  modeles.rocher.teintes = [0, 1, 2].map(k => new THREE.Color(carte.sol[k]).multiplyScalar(0.95 + k * 0.12));
   modeles.arbre.changer(PLANTES[carte.plante]); semer();
 }
 function terrasser() { // le sol
@@ -30,12 +31,13 @@ function terrasser() { // le sol
   // une seule grande image, vue du ciel : distances à la route et aux pistes, sable, tirets ; la matière se calcule à l'écran
   const T = 2048, map = plan(T, (d, loin) => {
     d.fillStyle = '#000'; d.fillRect(0, 0, T, T); d.scale(T / (2 * DEMI), T / (2 * DEMI)); d.translate(DEMI, DEMI);
-    d.fillStyle = '#00f'; for (let x = -DEMI; x < DEMI; x += 4) for (let z = -DEMI; z < DEMI; z += 4) if (nature(x + 2, z + 2) === 'sable') d.fillRect(x, z, 4.1, 4.1);
+    d.fillStyle = '#00f'; for (let x = -DEMI; x < DEMI; x += 4) for (let z = -DEMI; z < DEMI; z += 4) if (carte.ville ? dalle(x + 2, z + 2) : nature(x + 2, z + 2) === 'sable') d.fillRect(x, z, 4.1, 4.1);
     d.lineCap = d.lineJoin = 'round';
-    const tour = new Path2D(), traces = new Path2D(); route.forEach(p => tour.lineTo(p.x, p.z)); tour.closePath();
+    // en ville, toutes les rues sont de la route (rouge), et le vert suit celles de la course
+    const V = carte.ville, tour = new Path2D(), traces = new Path2D(); route.forEach(p => tour.lineTo(p.x, p.z)); tour.closePath();
     for (const { points: p } of pistes) p.forEach((q, i) => i ? traces.lineTo(q.x, q.z) : traces.moveTo(q.x, q.z));
-    for (let e = loin; e > 0; e -= 0.4) { const k = Math.round(255 * (1 - e / loin)); d.lineWidth = 2 * e; d.strokeStyle = `rgb(${k},0,0)`; d.stroke(tour); d.strokeStyle = `rgb(0,${k},0)`; d.stroke(traces); }
-    d.lineCap = 'butt'; d.lineWidth = 3; d.strokeStyle = '#00f'; d.setLineDash([4, 6]); d.stroke(tour);
+    for (let e = loin; e > 0; e -= 0.4) { const k = Math.round(255 * (1 - e / loin)); d.lineWidth = 2 * e; d.strokeStyle = `rgb(${k},${V ? k : 0},0)`; d.stroke(tour); d.strokeStyle = V ? `rgb(${k},0,0)` : `rgb(0,${k},0)`; d.stroke(traces); }
+    d.lineCap = 'butt'; d.lineWidth = 3; d.strokeStyle = '#00f'; d.setLineDash([4, 6]); d.stroke(V ? traces : tour);
   });
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
@@ -109,11 +111,11 @@ function daller() { // les passerelles : tout en une seule forme
   m.castShadow = m.receiveShadow = true; scene.add(m); decor.push(m);
 }
 
-// ---------- Entrées des pistes : deux grands fanions de la couleur de leur arceau ----------
+// ---------- Entrées des pistes : deux grands fanions turquoise ----------
 const PISTES = '#1fc7b6', fanions = troupeau(fanion(PISTES), 48);
 function signaler() {
   let n = 0;
-  for (const { points, chemin } of pistes) if (chemin) for (const l of [points, points.toReversed()]) {
+  if (!carte.ville) for (const { points, chemin } of pistes) if (chemin) for (const l of [points, points.toReversed()]) {
     const i = l.findIndex(p => pointRoute(p.x, p.z)[1] > 13), p = l[i], q = l[i + 1], c = Math.atan2(p.z - q.z, q.x - p.x);
     for (const s of [-1, 1]) { const x = p.x + Math.sin(c) * s * 7, z = p.z + Math.cos(c) * s * 7; fanions.setMatrixAt(n++, pose.compose(pied.set(x, hauteur(x, z), z), giration.setFromAxisAngle(moule.up, c + (s < 0 ? Math.PI : 0)), grandeur.set(1, 1, 1))); }
   }
@@ -351,15 +353,16 @@ function dessinerMorceaux() { // la chair est ronde, le bois et la tôle ont des
 }
 
 // ---------- Objets ----------
-const modeles = {}, NET = { immeuble: [36, 15], tour: [55, 26], boutique: [45, 15], garee: [30, 3], hangar: [80, 17], rampe: [60, 14], camion: [45, 6] };
+const modeles = {}, NET = { immeuble: [36, 15], tour: [55, 26], boutique: [45, 15], garee: [30, 3], pavillon: [42, 9], feuillu: [30, 5], muret: [35, 3], rocher: [45, 3.5], conteneur: [40, 5.5], hangar: [80, 17], rampe: [60, 14], camion: [45, 6] };
 const FORMES = { ...OBJETS, tremplin: OBJETS.rampe, envol: OBJETS.rampe, bus: livreur, garee, arbre: PLANTES.cactus };
 for (const [nom, t] of Object.entries(TYPES)) {
   const f = FORMES[nom] ?? (() => [[0, 0, 0, 0, 0, 0, '#000']]), [net, rayon] = NET[nom] ?? (nom === 'tremplin' || nom === 'envol' ? NET.rampe : nom === 'bus' ? NET.camion : nom === 'sablier' ? [25, 60] : [32, nom === 'arbre' ? 5 : 1.6]);
   modeles[nom] = deuxFinesses(fin => f(fin, t), 200, net, rayon, 420, nom === 'arbre' ? sec({ translucide: 0.9 }) : undefined);
 }
 const FACADES = ['#ffffff', '#d9a58c', '#c9c0a8', '#a9b7c4', '#e6d3b0', '#b9a3a0'].map(c => new THREE.Color(c)); for (const nom of ['immeuble', 'tour', 'boutique']) modeles[nom].teintes = FACADES;
+modeles.pavillon.teintes = ['#f4efe2', '#b4cad6', '#ecca8c', '#b7c995', '#e0a68c', '#c3b2c9'].map(c => new THREE.Color(c)); modeles.conteneur.teintes = ['#a8492f', '#3f6a8c', '#5d7a4a', '#c08a35', '#8d8a86', '#7a4f74'].map(c => new THREE.Color(c));
 modeles.garee.teintes = ['#b04a3a', '#4f7f9c', '#d8d2c4', '#5f7a55', '#c9a24f', '#55535c'].map(c => new THREE.Color(c));
-for (const m of [modeles.immeuble, modeles.tour, modeles.boutique, modeles.hangar, modeles.tremplin, modeles.envol]) m.simple.castShadow = true;
+for (const m of [modeles.pavillon, modeles.conteneur, modeles.rocher, modeles.immeuble, modeles.tour, modeles.boutique, modeles.hangar, modeles.tremplin, modeles.envol]) m.simple.castShadow = true;
 modeles.sablier.pres.castShadow = modeles.caisson.pres.castShadow = false;
 
 // ---------- Ce qui traîne par terre : pierres, touffes, crânes. Tiré une fois par circuit, montré seulement près de la caméra, sans choc ----------
@@ -394,24 +397,8 @@ function montrer(o) {
 }
 function garnir(compte) { for (const nom in modeles) modeles[nom].rangs.length = (compte[nom] ?? -1) + 1; }
 
-// ---------- Les arceaux : le prochain est vif, les autres sont ternes ----------
-const plat = () => new THREE.MeshBasicMaterial({ vertexColors: true });
-const arceaux = troupeau([[0.9, 1.8, 1, 0, 9, 0, '#ffffff'], [0.5, 0.25, 1, 0, 10.05, 0, '#b0b0b0'], [0.5, 0.25, 1, 0, 7.95, 0, '#8a8a8a']].map(b => pave(b, 0)), 30, plat()), montants = [1, 0].map(fin => troupeau(montant(fin), 60, arceaux.material)); // la banderole s'étire à la largeur de la porte ; les pieds s'enfoncent dans les pentes
-for (const m of montants) m.castShadow = m.receiveShadow = false;
-arceaux.castShadow = arceaux.receiveShadow = false;
-const porte = new THREE.Vector3(); // le prochain
-function dessinerPortes() {
-  montants[0].count = montants[1].count = 0;
-  portes.forEach((g, k) => {
-    const vise = k === partie.prochaine;
-    pied.set(g.x, hauteur(g.x, g.z), g.z); if (vise) porte.copy(pied);
-    const large = g.large ?? R.largeurPorte, c = teinte(vise ? '#ff5a2b' : g.large ? PISTES : '#8a5a48');
-    arceaux.setMatrixAt(k, pose.compose(pied, giration.setFromAxisAngle(moule.up, g.cap), grandeur.set(1, 1, large))); arceaux.setColorAt(k, c);
-    for (const s of [0, 1]) { const e = (s - 0.5) * large; cible3.set(pied.x + Math.sin(g.cap) * e, pied.y, pied.z + Math.cos(g.cap) * e); if (!visible(cible3.x, cible3.y + 4, cible3.z, 8)) continue; const m = montants[cible3.distanceTo(lieux) < 70 ? 0 : 1]; m.setMatrixAt(m.count, pose.compose(cible3, giration, grandeur.set(1, 1, 1))); m.setColorAt(m.count++, c); }
-  });
-  for (const m of montants) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
-  arceaux.count = portes.length; arceaux.instanceMatrix.needsUpdate = arceaux.instanceColor.needsUpdate = true;
-}
+const porte = new THREE.Vector3(); // le prochain check-point, pour la flèche du tableau de bord
+function viserPorte() { const g = portes[partie.prochaine]; porte.set(g.x, hauteur(g.x, g.z), g.z); }
 
 // ---------- L'éditeur : l'objet flotte devant la voiture ----------
 const fantome = new THREE.Mesh(undefined, new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.55 }));
@@ -423,18 +410,20 @@ function placerFantome(a) { fantome.visible = !!a; if (a) { fantome.position.set
 document.body.prepend(rendu.domElement);
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 700);
 const regard = new THREE.Vector3(1, 0, 0), voulu = new THREE.Vector3(), cible3 = new THREE.Vector3();
-let camY = 3, champ = 60, horloge = 0;
+let camY = 3, champ = 60, horloge = 0, orbite = 0.7;
+const ecartAngle = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
 const regarder = cap => regard.set(Math.cos(cap), 0, -Math.sin(cap));
 function cadrer(dt) {
   const p = moi.auto.position, v = moi.corps.velocity, avant = moi.avant, part = borne(v.length() / (R.vitesseMax / 3.6), 0, 1.2);
   if (partie.garage) { // on tourne autour de la voiture, au-dessus du panneau
-    horloge += dt;
-    const a = horloge * 0.5 + 0.7, k = Math.max(1, moi.profil.caisse[0] / 4.2), loin = 7.6 * k * k;
+    const face = { parechocs: 0.45, moteur: 0.75, blindage: 1.25, special: 2.4 }[partie.vue]; // à l'atelier, elle présente la pièce que l'on regarde
+    horloge += dt; orbite += face === undefined ? dt * 0.5 : ecartAngle(Math.atan2(avant.z, avant.x) + face + 0.3 * Math.sin(horloge * 0.8), orbite) * Math.min(1, dt * 4);
+    const a = orbite, k = Math.max(1, moi.profil.caisse[0] / 4.2), loin = 7.6 * k * k * (partie.essai ? 1.5 : face === undefined ? 1 : 0.85);
     camera.position.set(p.x + Math.cos(a) * loin, 0, p.z + Math.sin(a) * loin);
-    camera.position.y = Math.max(p.y + 1.9 * k, hauteur(camera.position.x, camera.position.z) + 0.8);
+    camera.position.y = Math.max(p.y + (partie.essai ? 4.5 : 1.9) * k, hauteur(camera.position.x, camera.position.z) + 0.8);
     const debout = camera.aspect < 1;
-    camera.lookAt(cible3.set(p.x, p.y - (debout ? 1.8 * k * k : 0), p.z)); camera.fov = debout ? 66 : 50;
+    camera.lookAt(cible3.set(p.x, p.y - (debout ? loin * (partie.vue ? 0.38 : 0.24) : 0), p.z)); camera.fov = debout ? 66 : 50;
     if (!debout) camera.rotateY(-0.42); // téléphone couché : le panneau est à droite
     camera.updateProjectionMatrix();
     camY = p.y;
@@ -481,7 +470,7 @@ function dessiner(dt, reel) { // dt : temps du jeu, ralenti par les gros chocs ;
   lieux.copy(camera.position); camera.updateMatrixWorld(); champVu.setFromProjectionMatrix(vue.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); // ce que la caméra voyait à l'image d'avant : les marges suffisent
   for (const nom in modeles) modeles[nom].trier(); trainer();
   heure += dt; marteler(dt); gresiller(dt); for (const v of voitures) actionner(v, dt); rouler();
-  dessinerZombies(dt); dessinerColosses(); dessinerMorceaux(); dessinerPortes(); cadrer(reel); eclairer(regard, reel, rhabiller); animerParticules(dt, camera);
+  dessinerZombies(dt); dessinerColosses(); dessinerMorceaux(); viserPorte(); cadrer(reel); eclairer(regard, reel, rhabiller); animerParticules(dt, camera);
 }
 const rendre = () => composer(camera);
 

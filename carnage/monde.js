@@ -1,5 +1,5 @@
 // Le monde en données. Chaque circuit (en bas) : une boucle de points, une graine pour le relief et le remplissage, des objets posés.
-export const PORTES = 10; // arceaux le long de la route
+export const PORTES = 10; // check-points le long de la route
 
 // caisse [longueur, hauteur, largeur], cabine [longueur, hauteur, largeur, position] : ce qui cogne ; modele : ce qu'on voit (carrosseries.js) ; capot : où le moteur dépasse
 const FORMES = {
@@ -113,6 +113,10 @@ export const TYPES = {
   immeuble: { libelle: 'Immeuble', masse: 0, blocs: [[14, 20, 14, 0, 7, 0, '#8d8a94']] },
   tour: { libelle: 'Grande tour', masse: 0, blocs: [[16, 42, 16, 0, 16, 0, '#7d7a86']] },
   boutique: { libelle: 'Boutiques', masse: 0, blocs: [[26, 9, 12, 0, 1.5, 0, '#a08a78']] },
+  pavillon: { libelle: 'Maison', masse: 0, blocs: [[13, 7, 9, 0, 1.5, 0, '#d8d2c4']] },
+  muret: { libelle: 'Muret de béton', masse: 0, blocs: [[5, 1.9, 0.9, 0, 0.35, 0, '#a5a09a']] },
+  rocher: { libelle: 'Rocher', masse: 0, blocs: [[3.9, 3.6, 3.3, 0, 0.5, 0, '#a08c72']] },
+  conteneur: { libelle: 'Conteneur', masse: 0, blocs: [[9, 3.2, 2.5, 0, 1, 0, '#8a4a26']] },
   garee: { libelle: 'Voiture garée', masse: 800, blocs: [[4, 1.15, 1.8, 0, 0.72, 0, '#8d8a94']] },
   bus: { libelle: 'Camion en travers', masse: 2500, blocs: [[10, 2.9, 2.6, 0, 1.55, 0, '#c98f2b']] },
   caisse: { libelle: 'Caisse', masse: 50, casse: 4, prime: [0.3, 5], blocs: [[1.4, 1.4, 1.4, 0, 0.7, 0]], eclats: [
@@ -122,6 +126,8 @@ export const TYPES = {
     [1.6, 0.7, 1.6, 0, 0.35, 0, '#d42a1e'], [1.64, 0.6, 1.64, 0, 1, 0, '#f2e6d0'], [1.6, 0.7, 1.6, 0, 1.65, 0, '#d42a1e'], [1.2, 0.2, 1.2, 0, 2.1, 0, '#2b2827'], [0.5, 0.34, 1.7, 0, 1, 0, '#1d1b1a']] },
   arbre: { libelle: 'Arbre', masse: 70, casse: 6, prime: [0, 2], blocs: [[0.6, 5, 0.6, 0, 2.5, 0]], eclats: [
     [0.45, 1.6, 0.45, 0, 0.8, 0, '#6b4a33'], [0.45, 1.4, 0.45, 0, 2.3, 0, '#6b4a33'], [2.4, 1.6, 2.4, 0, 3.7, 0, '#8f7c45'], [1.5, 1.2, 1.5, 0, 5, 0, '#a08a50']] }, // chaque circuit a le sien : « plante »
+  feuillu: { libelle: 'Arbre de jardin', masse: 70, casse: 6, prime: [0, 2], blocs: [[0.6, 5, 0.6, 0, 2.5, 0]], eclats: [
+    [0.45, 1.6, 0.45, 0, 0.8, 0, '#6b4a33'], [0.45, 1.4, 0.45, 0, 2.3, 0, '#6b4a33'], [2.2, 1.6, 2.2, 0, 3.7, 0, '#5f7a3c'], [1.5, 1.2, 1.5, 0, 5, 0, '#708a45']] },
   horde: { libelle: 'Horde de zombies', blocs: [], eclats: [], fantome: [[1, 2, 1, 0, 1, 0, '#8fd14a'], [1, 2, 1, 3, 1, 2, '#8fd14a'], [1, 2, 1, 2, 1, -3, '#8fd14a']] },
   sablier: { libelle: 'Sablier', blocs: [], prime: [0, 100], eclats: [
     [1.7, 0.25, 1.7, 0, 0.9, 0, '#ffd23f'], [1, 0.6, 1, 0, 1.3, 0, '#fff3c0'], [0.4, 0.4, 0.4, 0, 1.75, 0, '#ffd23f'], [1, 0.6, 1, 0, 2.2, 0, '#fff3c0'], [1.7, 0.25, 1.7, 0, 2.65, 0, '#ffd23f'],
@@ -259,9 +265,9 @@ const OBJETS_CANYON = [
 ];
 
 // Les routes secondaires : par = les points à suivre, du départ de la route au retour, dans le sens de la course.
-// Chacune porte un arceau en son milieu, qui compte pour le tour. butin : [type, position entre 0 et 1, décalage vers la droite].
+// Chacune porte un check-point en son milieu, qui compte pour le tour. butin : [type, position entre 0 et 1, décalage vers la droite].
 export const BUTIN = [['caisse', 0.28, -1.3], ['caisse', 0.28, 1.3], ['horde', 0.42], ['sablier', 0.66]];
-const SAUT = [['tremplin', 0.25], ['horde', 0.42], ['caisse', 0.6, -2.5], ['caisse', 0.6, 2.5], ['sablier', 0.7]];
+export const SAUT = [['tremplin', 0.25], ['horde', 0.42], ['caisse', 0.6, -2.5], ['caisse', 0.6, 2.5], ['sablier', 0.7]];
 const CHEMINS_DUNES = [
   { par: [[-250, -60], [-190, -75], [-115, -75], [-45, -45], [-25, 15], [50, 30], [125, 0], [205, 30]] }, // d'ouest en est, devant le village
   { par: [[50, -170], [60, -60], [75, 20], [70, 90], [25, 140], [5, 185]] },
@@ -287,44 +293,40 @@ const CHEMINS_CANYON = [
   { par: [[195, 60], [180, 130], [160, 210], [110, 240]] },
   { par: [[315, -62], [345, 15], [345, 135], [310, 195]] },
 ];
-// La ville : des rues droites, des coins arrondis, des immeubles semés le long (ville, voir « loger » dans regles.js).
-const rues = (coins, r = 42) => coins.flatMap((c, i) => {
+// La ville : un quadrillage à l'américaine. « mailles » : les x et les z des rues ; « plan » : ce que contient chaque pâté de maisons, vu du ciel, le nord en haut :
+// T tours, M maisons et jardins, B boutiques et parking, C chantier, P parc (voir « loger » dans regles.js). La course suit certaines rues, les autres sont libres.
+const MAILLES = [-300, -180, -60, 60, 180, 300], PLAN_CITE = ['MMBMM', 'MTTTM', 'BTPTC', 'MTTCM', 'CMBMM'];
+const rues = (coins, r = 30) => coins.flatMap((c, i) => { // des lignes droites et des coins arrondis
   const vers = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; }, a = vers(coins.at(i - 1), c), b = vers(c, coins[(i + 1) % coins.length]);
   return [[-r - 26, 0], [-r, 0], [-r * 0.293, r * 0.293], [0, r], [0, r + 26]].map(([k, q]) => [c[0] + a[0] * k + b[0] * q, c[1] + a[1] * k + b[1] * q]);
 });
 const PASSERELLES_CITE = [
-  { de: 128, a: 226, cote: 1, trou: 0.55, bonus: [['horde', 0.36, 0], ['sablier', 0.575, 0, 1.2], ['baril', 0.75, 3]] },
-  { de: 432, a: 532, cote: 1, trou: 0, bonus: [['caisse', 0.4, -3], ['baril', 0.42, 3], ['horde', 0.62, 0], ['caisson', 0.8, 3.5]] },
-  { de: 690, a: 792, cote: -1, trou: 0.5, bonus: [['caisse', 0.35, 2], ['sablier', 0.525, 0, 1.2], ['baril', 0.72, 0], ['horde', 0.8, 0]] },
+  { de: 112, a: 212, cote: 1, trou: 0.55, bonus: [['horde', 0.36, 0], ['sablier', 0.575, 0, 1.2], ['baril', 0.75, 3]] },
+  { de: 510, a: 610, cote: 1, trou: 0, bonus: [['caisse', 0.4, -3], ['baril', 0.42, 3], ['horde', 0.62, 0], ['caisson', 0.8, 3.5]] },
+  { de: 790, a: 880, cote: 1, trou: 0.5, bonus: [['caisse', 0.35, 2], ['sablier', 0.525, 0, 1.2], ['baril', 0.72, 0], ['horde', 0.8, 0]] },
 ];
 const OBJETS_CITE = [
-  ['tremplin', -296, -40, 1.57], ['tremplin', 303, -60, -1.57], ['tremplin', -100, 287, 3.14],
-  ...toitCache(-110, 110),
-  ...poser('sablier', [350, -250], [-350, 180], [160, -130], [60, 200]),
-  ...poser('horde', [-200, -120], [-250, 150], [-90, 40], [-90, 220], [80, 60], [140, 0], [200, -230], [60, 160], [-160, -240], [-30, -130]), ['bus', -60, 60, 2], ['bus', 110, 20, 1], ['bus', -240, 200, 0.4],
-  ...poser('caisson', [350, 350], [-350, 350], [-350, -350], [350, -350], [0, -130], [-350, 20], [350, 60], [-130, -250], [150, -60], [70, -20], [-60, 180], [-250, 110], [200, 200], [-200, -60], [60, 250]),
-  ...[[-130, -40], [-230, -230], [140, -210], [250, -60], [150, 60], [70, 120], [-60, 0], [-250, 250], [200, 300], [-350, -150]].flatMap(([x, z]) => depot(x, z)),
+  ['tremplin', -297, -20, 1.57], ['tremplin', 303, -90, -1.57], ['tremplin', 20, 297, 3.14],
+  ...toitCache(240, 0),
+  ...poser('sablier', [-120, -128], [0, 128], [-240, -160], [120, 8]),
+  ...poser('horde', [0, 0], [-120, 0], [120, -120], [-120, 120], [0, -120], [-180, -10], [60, 0], [180, -100], [-60, 120], [-240, 60], [240, 110], [100, 120], [-240, 240], [0, -210]),
+  ['bus', -180, -100, 2], ['bus', 180, -210, 1], ['bus', -60, 20, 0.4], ['bus', 60, 130, 2.3],
+  ...poser('caisson', [335, 335], [-335, 335], [-335, -335], [335, -335], [-120, -108], [0, -135], [120, -135], [-135, 0], [135, -8], [-120, 135], [15, 118], [-240, -120], [240, -120], [-120, 240], [240, 240], [25, -215]),
+  ...[[-105, -120], [14, -112], [105, -112], [-112, 14], [105, 0], [-106, 112], [-14, 112], [-240, 105], [240, 150], [120, 245], [0, 25]].flatMap(([x, z]) => depot(x, z)),
 ];
-const CHEMINS_CITE = [
-  { par: [[-300, -110], [-240, -130], [-200, -180], [-150, -200], [-90, -200]] },
-  { par: [[-90, -160], [-40, -190], [0, -190], [40, -190], [90, -170]], butin: SAUT },
-  { par: [[300, -170], [240, -150], [215, -90], [200, -20], [210, 75]] },
-  { par: [[20, -70], [10, 0], [25, 80], [0, 170], [-20, 290]] },
-  { par: [[-170, 290], [-185, 200], [-170, 110], [-205, 40], [-300, 0]], butin: SAUT },
-];
-// Les circuits, dans l'ordre où ils se débloquent. relief multiplie les bosses ; sol : [terre, terre, sable, sable] ; ville : des rues bâties plutôt que des arbres au hasard ; debris : ce que laisse sa plante une fois cassée ; allure : celle des adversaires ; musique : pas par minute et demi-tons autour du mi.
+// Les circuits, dans l'ordre où ils se débloquent. relief multiplie les bosses ; sol : [terre, terre, sable, sable] ; ville : un plan de pâtés de maisons plutôt que des arbres au hasard ; obstacles : ce qui borde la route, pour y écraser les rivaux ; debris : ce que laisse sa plante une fois cassée ; allure : celle des adversaires ; musique : pas par minute et demi-tons autour du mi.
 // but : en gagner un seul suffit. Tours et épaves sont pour le mode Chrono, le mode Survie en demande davantage.
 export const CIRCUITS = [
-  { nom: 'Les Dunes', plante: 'cactus', graine: 7, relief: 1, allure: 1, ambiance: 'desert', revetement: 'asphalte', sol: ['#a88763', '#9c7b58', '#e3b765', '#d9ab59'], piste: ['#7d5f42', '#8f7050'], but: { tour: 3, explosion: 25, zombie: 80 },
+  { nom: 'Les Dunes', plante: 'cactus', graine: 7, relief: 1, allure: 1, ambiance: 'desert', revetement: 'asphalte', obstacles: ['rocher', 'muret'], sol: ['#a88763', '#9c7b58', '#e3b765', '#d9ab59'], piste: ['#7d5f42', '#8f7050'], but: { tour: 3, explosion: 25, zombie: 80 },
     route: [
   [-250, -40], [-235, -215], [-70, -275], [50, -170], [205, -265], [310, -120],
   [215, 15], [300, 175], [150, 290], [5, 185], [-130, 285], [-295, 180],
 ], musique: { tempo: 126, ton: 0 }, chemins: CHEMINS_DUNES, passerelles: PASSERELLES_DUNES, objets: OBJETS_DUNES },
-  { nom: 'La Saline', plante: 'arbreMort', graine: 23, relief: 0.8, allure: 1.08, ambiance: 'plein', revetement: 'beton', eau: 0.55, sol: ['#b9b0a4', '#ada498', '#efeae0', '#e2dccf'], piste: ['#857b70', '#978d80'], but: { tour: 3, explosion: 32, zombie: 110 },
+  { nom: 'La Saline', plante: 'arbreMort', graine: 23, relief: 0.8, allure: 1.08, ambiance: 'plein', revetement: 'beton', eau: 0.55, obstacles: ['conteneur', 'muret'], sol: ['#b9b0a4', '#ada498', '#efeae0', '#e2dccf'], piste: ['#857b70', '#978d80'], but: { tour: 3, explosion: 32, zombie: 110 },
     route: [[-300, -100], [-270, -280], [-100, -310], [10, -200], [130, -100], [260, -180], [325, -20], [295, 180], [165, 215], [60, 100], [-60, 60], [-130, 170], [-70, 290], [-250, 305], [-320, 110]], musique: { tempo: 116, ton: -3 }, chemins: CHEMINS_SALINE, passerelles: PASSERELLES_SALINE, objets: OBJETS_SALINE },
-  { nom: 'Le Canyon', plante: 'arbreMort', graine: 41, relief: 1.35, allure: 1.15, ambiance: 'crepuscule', revetement: 'asphalte', sol: ['#8e4f38', '#824732', '#c97c49', '#bd7141'], piste: ['#5f3325', '#70402e'], but: { tour: 3, explosion: 40, zombie: 140 },
+  { nom: 'Le Canyon', plante: 'arbreMort', graine: 41, relief: 1.35, allure: 1.15, ambiance: 'crepuscule', revetement: 'asphalte', obstacles: ['rocher', 'rocher', 'muret'], sol: ['#8e4f38', '#824732', '#c97c49', '#bd7141'], piste: ['#5f3325', '#70402e'], but: { tour: 3, explosion: 40, zombie: 140 },
     route: [[-310, 0], [-215, -120], [-310, -250], [-160, -315], [-60, -180], [60, -300], [215, -300], [180, -150], [315, -60], [195, 60], [315, 190], [200, 310], [60, 200], [-60, 305], [-210, 285], [-150, 130], [-240, 110]], musique: { tempo: 134, ton: -2 }, chemins: CHEMINS_CANYON, passerelles: PASSERELLES_CANYON, objets: OBJETS_CANYON },
-  { nom: 'La Cité', plante: 'lampadaire', graine: 58, relief: 0.15, allure: 1.15, ambiance: 'couvert', revetement: 'asphalte', ville: true, sol: ['#77746f', '#6a6764', '#8f8674', '#857b69'], piste: ['#4f4b4a', '#5c5855'], but: { tour: 3, explosion: 45, zombie: 160 },
+  { nom: 'La Cité', plante: 'lampadaire', graine: 58, relief: 0.15, allure: 1.15, ambiance: 'couvert', revetement: 'asphalte', ville: PLAN_CITE, mailles: MAILLES, obstacles: ['muret', 'conteneur'], sol: ['#6f7a4c', '#5d6a43', '#85827c', '#77746f'], piste: ['#4f4b4a', '#5c5855'], but: { tour: 3, explosion: 45, zombie: 160 },
     debris: [[0.24, 1.6, 0.24, 0, 0.8, 0, '#4c5157'], [0.2, 1.8, 0.2, 0, 2.5, 0, '#5a6067'], [1.6, 0.16, 0.16, 0.6, 5, 0, '#4c5157'], [0.7, 0.2, 0.4, 1.3, 4.9, 0, '#fff1c4']],
-    route: rues([[-300, 80], [-300, -290], [-90, -290], [-90, -70], [90, -70], [90, -290], [300, -290], [300, 40], [110, 120], [110, 290], [-300, 290]]), musique: { tempo: 142, ton: 2 }, chemins: CHEMINS_CITE, passerelles: PASSERELLES_CITE, objets: OBJETS_CITE },
+    route: rues([[-300, 60], [-300, -300], [-60, -300], [-60, -60], [60, -60], [60, -300], [300, -300], [300, 60], [180, 60], [180, 300], [-60, 300], [-60, 180], [-300, 180]]), musique: { tempo: 142, ton: 2 }, chemins: [], passerelles: PASSERELLES_CITE, objets: OBJETS_CITE },
 ];

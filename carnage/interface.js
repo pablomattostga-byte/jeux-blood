@@ -3,7 +3,7 @@ import { REGLAGES } from './reglages.js';
 import { VEHICULES, CARACTERES, TYPES, POUVOIRS, SPECIAUX, CIRCUITS, ATELIER, NIVEAUX, CHEF_DES, ZOMBIES } from './monde.js';
 import {
   brancher, borne, memoire, R, origine, base, pouvoirs, etat, capRoute, NEUTRE, moi, chef, rivaux, remettre, objets, asseoir, ajouts, retraits, poserObjet, oterObjet,
-  partie, progres, beta, BUTS, viser3, commencer, prixReparation, reparable, payerReparation, cloturer, aMoi, niveau, voiture, choisirVoiture, acheter, prixPiece,
+  partie, progres, beta, BUTS, viser3, commencer, prixReparation, reparable, payerReparation, cloturer, aMoi, niveau, niveauSuivant, essayer, voiture, choisirVoiture, acheter, prixPiece,
   ameliorable, ameliorer, auMaximum, aSpecial, specialAchetable, acheterSpecial, chargee, utiliser, changerMode, changerStade, rentrer,
 } from './regles.js';
 import { regard, regarder, porte, debosseler, formerFantome, placerFantome, dimensionner } from './dessin.js';
@@ -21,6 +21,11 @@ function annoncer(texte, taille = 1.2) {
   annonce?.cancel();
   annonce = $('gain').animate([{ opacity: 1, transform: `scale(${taille})` }, { opacity: 1, transform: 'scale(1)', offset: 0.3 }, { opacity: 0, transform: 'translateY(-8px)' }], 1100);
 }
+function decompter(mot) { // le compte à rebours du départ, en grand, puis il disparaît
+  if (partie.garage) return;
+  $('compte').textContent = mot;
+  $('compte').animate([{ opacity: 1, transform: 'scale(1.5)' }, { opacity: 1, transform: 'scale(1)', offset: 0.25 }, { opacity: 0, transform: 'scale(.9)' }], 950);
+}
 function viser(id, p, mot = '') { // flèche et distance vers un point
   const dx = p ? p.x - moi.lieu.x : 0, dz = p ? p.z - moi.lieu.z : 0;
   $(id).style.visibility = p ? '' : 'hidden';
@@ -31,7 +36,7 @@ function tableau() {
   const p = partie;
   const jauge = Math.round(borne(moi.vie, 0, 1) * 100); // la jauge n'apparaît qu'entamée
   if (ecrits.vie !== jauge) { ecrits.vie = jauge; $('etat').hidden = jauge > 99; $('vie').style.width = jauge + '%'; $('vie').style.background = jauge < 35 ? '#ff3b1f' : jauge < 65 ? '#ffb02e' : '#8fd14a'; }
-  ecrire('buts', Object.keys(BUTS).map(k => `${BUTS[k][0]} ${p[k]}/${viser3(k)}` + (k === 'tour' ? `, arceaux ${p.arceaux}/${R.arceaux}` : '')).join('\n') + (chef.absente ? '' : `\n${chef.type.nom} ${chef.vaincu ? 'hors jeu' : Math.ceil(chef.vie * 100) + ' %'}`));
+  ecrire('buts', Object.keys(BUTS).map(k => `${BUTS[k][0]} ${p[k]}/${viser3(k)}` + (k === 'tour' ? `, check-points ${p.arceaux}/${R.arceaux}` : '')).join('\n') + (chef.absente ? '' : `\n${chef.type.nom} ${chef.vaincu ? 'hors jeu' : Math.ceil(chef.vie * 100) + ' %'}`));
   if (p.finie) { if (p.finie > 1.2 && $('fin').hidden) bilan(); return; } // le bilan arrive un peu après, pour ne pas le toucher par erreur
   ecrire('chrono', p.survie ? '♥'.repeat(Math.min(p.vies, 6)) || '0' : R.depart ? Math.ceil(p.chrono) : '∞');
   $('chrono').classList.toggle('urgent', p.survie ? p.vies < 2 : !!R.depart && p.chrono < 10);
@@ -82,9 +87,10 @@ const enPause = () => !$('panneau').hidden;
 
 // ---------- Garage : la voiture tourne à l'écran, on choisit, on part ----------
 const NOTES = { Vitesse: p => p.vitesse, Reprise: p => p.acceleration, Chocs: p => p.coup, Dérapage: p => p.controle * p.courbe / p.charge, 'Hors route': p => -p.terrain };
-let etabli = false; // l'atelier est ouvert
-function prendre(k) {
-  choisirVoiture(k);
+let etabli = false, apercu = null; // l'atelier est ouvert ; la pièce que l'on regarde avant de l'acheter
+function prendre(k, vue = null) {
+  apercu = vue;
+  if (vue === 'special') essayer(k); else choisirVoiture(k, vue ?? (etabli ? 'atelier' : null));
   const v = VEHICULES[voiture]; etabli &&= aMoi(v);
   $('nom-voiture').textContent = v.nom; $('mot').textContent = v.mot;
   $('notes').replaceChildren(...Object.entries(NOTES).map(([nom, lire]) => { // chaque barre compare aux autres véhicules
@@ -106,34 +112,49 @@ function afficherChoix() {
   $('circuit').textContent = `${vu + 1}. ${c.nom}`;
   $('niveau').textContent = NIVEAUX[vuN].nom;
   const s = SPECIAUX[v.special];
-  $('but').textContent = etabli ? `${s.nom} : ${s.mot}` : ferme ? `Fermé : gagne d'abord ${vuN ? `${c.nom} en ${NIVEAUX[vuN - 1].nom}` : CIRCUITS[vu - 1].nom}.` : `Pour gagner : ${viser3('tour')} tours, ou ${viser3('explosion')} épaves, ou ${viser3('zombie')} zombies.${arrivent.length ? ` Nouveau : ${arrivent.join(', ')}.` : ''}${vuN ? ` Crédits ×${String(NIVEAUX[vuN].gain).replace('.', ',')}.` : ''}`;
+  $('but').textContent = ATELIER[apercu] ? effet(v, apercu) : etabli ? `${s.nom} : ${s.mot}` : ferme ? `Fermé : gagne d'abord ${vuN ? `${c.nom} en ${NIVEAUX[vuN - 1].nom}` : CIRCUITS[vu - 1].nom}.` : `Pour gagner : ${viser3('tour')} tours, ou ${viser3('explosion')} épaves, ou ${viser3('zombie')} zombies.${arrivent.length ? ` Nouveau : ${arrivent.join(', ')}.` : ''}${vuN ? ` Crédits ×${String(NIVEAUX[vuN].gain).replace('.', ',')}.` : ''}`;
   const trophee = !aMoi(v) && v.trophee !== undefined;
   $('partir').textContent = trophee ? `Chef : ${CIRCUITS[v.trophee].nom}` : ferme ? 'Circuit fermé' : aMoi(v) ? 'Partir' : progres.credits >= v.prix ? `Acheter, ${v.prix} crédits` : `Il faut ${v.prix} crédits`;
   $('partir').classList.toggle('non', trophee || ferme || (!aMoi(v) && progres.credits < v.prix));
   if (trophee) $('mot').textContent = `Pas à vendre. Détruis son pilote dans ${c === CIRCUITS[v.trophee] ? 'ce circuit' : `« ${CIRCUITS[v.trophee].nom} »`}${v.trophee < CHEF_DES ? ', à partir de Normal,' : ''} et ce véhicule est à toi.`;
-  $('atelier').textContent = etabli ? 'Retour' : 'Atelier'; $('atelier').disabled = !aMoi(v);
+  $('atelier').textContent = apercu ? 'Annuler' : etabli ? 'Retour' : 'Atelier'; $('atelier').disabled = !aMoi(v);
   $('notes').hidden = etabli; $('pieces').hidden = !etabli;
   $('pieces').replaceChildren(...Object.entries(ATELIER).map(([piece, a]) => {
     const n = niveau(v, piece), prix = prixPiece(piece), non = !ameliorable(piece), b = document.createElement('button');
     b.id = 'piece-' + piece; b.append(`${a.nom} ${'●'.repeat(n)}${'○'.repeat(a.prix.length - n)}`, Object.assign(document.createElement('span'), { textContent: prix ? `${prix} cr` : beta ? (n < 3 ? 'gratuit' : 'remettre à zéro') : 'au maximum' }));
-    b.classList.toggle('non', non);
-    b.onclick = () => {
-      if (non) { note(160, 0.2, 0.2, 'square'); return; }
-      ameliorer(piece); prendre(voiture);
-      note(196, 0.1, 0.3, 'square'); note(294, 0.1, 0.3, 'square', 0.12); note(587, 0.25, 0.2, 'square', 0.24);
-    };
+    b.classList.toggle('non', non); b.classList.toggle('vue', piece === apercu);
+    b.onclick = () => { if (prix || beta) prendre(voiture, piece); note(prix || beta ? 392 : 160, 0.1, 0.15); };
     return b;
   }));
   const b = document.createElement('button'), acquis = aSpecial(v), peut = specialAchetable(v); // le pouvoir, une fois tout au maximum
   b.id = 'piece-special'; b.append(`★ ${s.nom}`, Object.assign(document.createElement('span'), { textContent: acquis ? 'acquis' : auMaximum(v) ? `${R.prixSpecial} cr` : 'tout à ●●● d’abord' }));
-  b.classList.toggle('non', !acquis && !peut);
-  b.onclick = () => {
-    if (acquis || !acheterSpecial()) { note(160, 0.2, 0.2, 'square'); return; }
-    prendre(voiture); [392, 523, 659, 784, 1047].forEach((hz, i) => note(hz, 0.35, 0.25, 'square', i * 0.1));
-  };
+  b.classList.toggle('non', !acquis && !peut); b.classList.toggle('vue', apercu === 'special');
+  b.onclick = () => prendre(voiture, 'special'); // le pouvoir se regarde toujours, acheté ou non
   $('pieces').append(b);
+  $('garage').classList.toggle('apercu', !!apercu);
+  if (!apercu) return;
+  const prix = apercu === 'special' ? R.prixSpecial : prixPiece(apercu), peux = apercu === 'special' ? peut : ameliorable(apercu);
+  $('confirmer').textContent = apercu === 'special' && acquis ? 'Revoir' : apercu === 'special' && !auMaximum(v) ? 'D’abord tout à ●●●' : !prix ? 'Installer' : peux ? `Acheter, ${prix} crédits` : `Il faut ${prix} crédits`;
+  $('confirmer').classList.toggle('non', !peux && !(apercu === 'special' && acquis));
 }
-$('atelier').onclick = e => { etabli = !etabli; afficherChoix(); note(392, 0.08, 0.12); e.currentTarget.blur(); };
+const EFFETS = { vitesse: 'vitesse', acceleration: 'reprise', coup: 'force des chocs', degats: 'dégâts reçus' };
+function effet(v, piece) { // « Moteur ●○○ → ●●○ : vitesse +4 %, reprise +8 % »
+  const a = ATELIER[piece], n = niveau(v, piece), m = niveauSuivant(v, piece), points = k => '●'.repeat(k) + '○'.repeat(a.prix.length - k);
+  return `${a.nom} ${points(n)} → ${points(m)}\u00a0: ${Object.entries(a.par).map(([k, x]) => { const d = Math.round((x ** (m - n) - 1) * 100); return `${EFFETS[k]} ${d < 0 ? '−' : '+'}${Math.abs(d)} %`; }).join(', ')}.`;
+}
+$('confirmer').onclick = e => {
+  const v = VEHICULES[voiture]; e.currentTarget.blur();
+  if (apercu === 'special') {
+    if (aSpecial(v)) { prendre(voiture, 'special'); return; }
+    if (!acheterSpecial()) { note(160, 0.2, 0.2, 'square'); return; }
+    [392, 523, 659, 784, 1047].forEach((hz, i) => note(hz, 0.35, 0.25, 'square', i * 0.1));
+  } else {
+    if (!ameliorable(apercu)) { note(160, 0.2, 0.2, 'square'); return; }
+    ameliorer(apercu); note(196, 0.1, 0.3, 'square'); note(294, 0.1, 0.3, 'square', 0.12); note(587, 0.25, 0.2, 'square', 0.24);
+  }
+  prendre(voiture);
+};
+$('atelier').onclick = e => { if (apercu) prendre(voiture); else { etabli = !etabli; prendre(voiture); } note(392, 0.08, 0.12); e.currentTarget.blur(); };
 $('mode').onclick = e => { changerMode(); afficherChoix(); note(587, 0.08, 0.12); e.currentTarget.blur(); };
 $('circuit').onclick = e => {
   vu = (vu + 1) % CIRCUITS.length; note(523, 0.08, 0.12); e.currentTarget.blur();
@@ -278,5 +299,5 @@ $('effacer').onclick = () => { // le plus proche de l'emplacement montré
 $('copier-monde').onclick = () => copier($('copier-monde'), 'Monde Carnage ' + JSON.stringify({ ajouts, retraits }));
 $('fini').onclick = () => { $('editeur').hidden = true; $('info').hidden = false; demarrer(); };
 
-brancher({ annoncer, relire: lireCommandes });
+brancher({ annoncer, decompter, relire: lireCommandes });
 export { $, garer, prendre, demarrer, afficher, enPause };
