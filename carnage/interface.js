@@ -1,0 +1,256 @@
+// Ce qui se lit et se touche : compteurs, garage, commandes, réglages, éditeur. Aucune règle ici.
+import { REGLAGES } from './reglages.js';
+import { VEHICULES, CARACTERES, TYPES, POUVOIRS, CIRCUITS, ATELIER } from './monde.js';
+import {
+  brancher, borne, memoire, R, origine, base, pouvoirs, etat, capRoute, NEUTRE, moi, chef, rivaux, remettre, objets, asseoir, ajouts, retraits, poserObjet, oterObjet,
+  partie, progres, beta, BUTS, viser3, commencer, prixReparation, reparable, payerReparation, cloturer, aMoi, niveau, voiture, choisirVoiture, acheter, prixPiece,
+  ameliorable, ameliorer, changerMode, changerCircuit, rentrer,
+} from './regles.js';
+import { regard, regarder, porte, debosseler, formerFantome, placerFantome, dimensionner } from './dessin.js';
+import { note } from './sons.js';
+
+const $ = id => document.getElementById(id);
+const ecrits = {};
+function ecrire(id, texte, ou = $(id)) { if (ecrits[id] !== texte) ou.textContent = ecrits[id] = texte; } // réécrire à chaque image coûte cher
+
+// ---------- Tableau de bord ----------
+let annonce = null;
+function annoncer(texte, taille = 1.2) {
+  if (partie.garage) return;
+  $('gain').textContent = texte;
+  annonce?.cancel();
+  annonce = $('gain').animate([{ opacity: 1, transform: `scale(${taille})` }, { opacity: 1, transform: 'scale(1)', offset: 0.3 }, { opacity: 0, transform: 'translateY(-8px)' }], 1100);
+}
+function viser(id, p, mot = '') { // flèche et distance vers un point
+  const dx = p ? p.x - moi.lieu.x : 0, dz = p ? p.z - moi.lieu.z : 0;
+  $(id).style.visibility = p ? '' : 'hidden';
+  $(id).firstElementChild.style.transform = `rotate(${Math.atan2(dz * regard.x - dx * regard.z, dx * regard.x + dz * regard.z)}rad)`;
+  ecrire(id, mot + Math.round(Math.hypot(dx, dz)) + ' m', $(id).lastElementChild);
+}
+function tableau() {
+  const p = partie;
+  const jauge = Math.round(borne(moi.vie, 0, 1) * 100); // la jauge n'apparaît qu'entamée
+  if (ecrits.vie !== jauge) { ecrits.vie = jauge; $('etat').hidden = jauge > 99; $('vie').style.width = jauge + '%'; $('vie').style.background = jauge < 35 ? '#ff3b1f' : jauge < 65 ? '#ffb02e' : '#8fd14a'; }
+  if (p.finie) { if (p.finie > 1.2 && $('fin').hidden) bilan(); return; } // le bilan arrive un peu après, pour ne pas le toucher par erreur
+  ecrire('chrono', p.survie ? '♥'.repeat(Math.min(p.vies, 6)) || '0' : R.depart ? Math.ceil(p.chrono) : '∞');
+  $('chrono').classList.toggle('urgent', p.survie ? p.vies < 2 : !!R.depart && p.chrono < 10);
+  ecrire('buts', Object.keys(BUTS).map(k => `${BUTS[k][0]} ${p[k]}/${viser3(k)}`).join('\n') + `\n${chef.type.nom} ${chef.vaincu ? 'hors jeu' : Math.ceil(chef.vie * 100) + ' %'}`);
+  const prix = prixReparation(), peut = reparable();
+  if ($('reparer').hidden === peut) $('reparer').hidden = !peut;
+  if (peut) ecrire('reparer', prix ? `Réparer ${prix} cr` : 'Réparer');
+  ecrire('score', p.score);
+}
+function bilan() {
+  const p = partie, { credits, record } = cloturer();
+  const min = Math.floor(p.duree / 60), sec = String(Math.floor(p.duree % 60)).padStart(2, '0');
+  $('bilan-titre').textContent = p.titre;
+  $('bilan-score').textContent = p.score;
+  $('bilan-record').textContent = `${p.nouveau ? `${CIRCUITS[progres.ouvert].nom} débloqué. ` : ''}${p.score > record ? 'Nouveau record. ' : `Record : ${record}. `}+${credits} crédits`;
+  $('changer').textContent = p.nouveau ? 'Circuit suivant' : 'Garage';
+  const n = (k, mot) => `${k} ${mot}${k > 1 ? 's' : ''}`, total = objets.filter(o => o.nom === 'sablier').length;
+  $('bilan-detail').textContent = `${n(p.zombie, 'zombie')}, ${n(p.explosion, 'voiture')}, ${n(p.colosse, 'colosse')}, ${n(p.tour, 'tour')}, ${p.sablier} sablier${p.sablier > 1 ? 's' : ''} sur ${total}, ${n(p.caisson, 'caisson')}, ${n(p.passerelle, 'passerelle')}, ${n(p.derapage, 'turbo')}, ${n(p.figure, 'acrobatie')}, vol le plus long ${p.volMax.toFixed(1).replace('.', ',')} s, enchaînement ×${p.meilleur}, tenu ${min}:${sec}`;
+  $('fin').hidden = false;
+}
+$('reparer').onclick = e => {
+  e.currentTarget.blur(); if (!payerReparation()) return;
+  annoncer('Réparée'); note(784, 0.12, 0.2); note(1047, 0.2, 0.2, 'triangle', 0.1);
+};
+function demarrer() {
+  commencer();
+  $('fin').hidden = $('garage').hidden = true; document.body.classList.remove('au-garage');
+}
+$('rejouer').onclick = e => { pleinEcran(); demarrer(); lireCommandes(); e.currentTarget.blur(); };
+function afficher() { // à chaque image
+  if (!partie.garage) tableau();
+  ecrire('pouvoirs', Object.keys(pouvoirs).map(k => `${POUVOIRS[k].nom} ${Math.ceil(pouvoirs[k])}`).join('\n'));
+  const voile = Math.round(Math.min(1, etat.brume) * 20) / 20;
+  if (ecrits.brume !== voile) { ecrits.brume = voile; $('brume').style.opacity = voile; }
+  ecrire('saut', moi.tempsAir > 0.1 ? 'Figure' : 'Saut');
+  ecrire('vitesse', Math.round(moi.corps.velocity.length() * 3.6));
+  viser('porte', porte.position);
+  const v = rivaux.filter(v => !v.morte).sort((a, b) => a.lieu.distanceTo(moi.lieu) - b.lieu.distanceTo(moi.lieu))[0];
+  viser('rival', v?.lieu, v ? (v === chef ? v.type.nom : CARACTERES[v.type.caractere].nom) + (v.attaque ? '\u00a0! ' : ' ') : '');
+  if (v) { $('jauge').style.width = v.vie * 100 + '%'; $('jauge').style.background = $('rival').firstElementChild.firstElementChild.style.fill = v.type.couleur; }
+  editer();
+}
+const enPause = () => !$('panneau').hidden;
+
+// ---------- Garage : la voiture tourne à l'écran, on choisit, on part ----------
+const NOTES = { Vitesse: p => p.vitesse, Reprise: p => p.acceleration, Chocs: p => p.coup, Dérapage: p => p.controle * p.courbe / p.charge, 'Hors route': p => -p.terrain };
+let etabli = false; // l'atelier est ouvert
+function prendre(k) {
+  choisirVoiture(k);
+  const v = VEHICULES[voiture]; etabli &&= aMoi(v);
+  $('nom-voiture').textContent = v.nom; $('mot').textContent = v.mot;
+  $('notes').replaceChildren(...Object.entries(NOTES).map(([nom, lire]) => { // chaque barre compare aux autres véhicules
+    const tous = VEHICULES.map(l => lire({ ...NEUTRE, ...l })), min = Math.min(...tous), max = Math.max(...tous);
+    const ligne = document.createElement('div'), barre = document.createElement('i'), plein = document.createElement('b');
+    plein.style.width = borne(20 + 80 * (lire(moi.profil) - min) / (max - min), 8, 100) + '%';
+    barre.append(plein); ligne.append(nom, barre);
+    return ligne;
+  }));
+  afficherChoix();
+}
+let vu = progres.circuit; // le circuit montré ; un circuit fermé se regarde mais ne se joue pas
+function afficherChoix() {
+  const v = VEHICULES[voiture], c = CIRCUITS[vu], ferme = vu > progres.ouvert;
+  $('credits').textContent = beta ? 'Bêta : tout est ouvert' : `${progres.credits} crédits`;
+  $('mode').textContent = progres.survie ? `Survie : ${R.vies} vies` : 'Contre la montre';
+  $('circuit').textContent = `${vu + 1}. ${c.nom}`;
+  $('but').textContent = ferme ? `Fermé : gagne d'abord ${CIRCUITS[vu - 1].nom}.` : `Pour gagner : ${viser3('tour')} tours, ou ${viser3('explosion')} épaves, ou ${viser3('zombie')} zombies.`;
+  const trophee = !aMoi(v) && v.trophee !== undefined;
+  $('partir').textContent = trophee ? `Chef : ${CIRCUITS[v.trophee].nom}` : ferme ? 'Circuit fermé' : aMoi(v) ? 'Partir' : progres.credits >= v.prix ? `Acheter, ${v.prix} crédits` : `Il faut ${v.prix} crédits`;
+  $('partir').classList.toggle('non', trophee || ferme || (!aMoi(v) && progres.credits < v.prix));
+  if (trophee) $('mot').textContent = `Pas à vendre. Détruis son pilote dans ${c === CIRCUITS[v.trophee] ? 'ce circuit' : `« ${CIRCUITS[v.trophee].nom} »`} et ce véhicule est à toi.`;
+  $('atelier').textContent = etabli ? 'Retour' : 'Atelier'; $('atelier').disabled = !aMoi(v);
+  $('notes').hidden = etabli; $('pieces').hidden = !etabli;
+  $('pieces').replaceChildren(...Object.entries(ATELIER).map(([piece, a]) => {
+    const n = niveau(v, piece), prix = prixPiece(piece), non = !ameliorable(piece), b = document.createElement('button');
+    b.id = 'piece-' + piece; b.append(`${a.nom} ${'●'.repeat(n)}${'○'.repeat(a.prix.length - n)}`, Object.assign(document.createElement('span'), { textContent: prix ? `${prix} cr` : beta ? (n < 3 ? 'gratuit' : 'remettre à zéro') : 'au maximum' }));
+    b.classList.toggle('non', non);
+    b.onclick = () => {
+      if (non) { note(160, 0.2, 0.2, 'square'); return; }
+      ameliorer(piece); prendre(voiture);
+      note(196, 0.1, 0.3, 'square'); note(294, 0.1, 0.3, 'square', 0.12); note(587, 0.25, 0.2, 'square', 0.24);
+    };
+    return b;
+  }));
+}
+$('atelier').onclick = e => { etabli = !etabli; afficherChoix(); note(392, 0.08, 0.12); e.currentTarget.blur(); };
+$('mode').onclick = e => { changerMode(); afficherChoix(); note(587, 0.08, 0.12); e.currentTarget.blur(); };
+$('circuit').onclick = e => {
+  vu = (vu + 1) % CIRCUITS.length; note(523, 0.08, 0.12); e.currentTarget.blur();
+  if (vu <= progres.ouvert && vu !== progres.circuit) { changerCircuit(vu); garer(); } else afficherChoix();
+};
+function garer() {
+  const avant = [beta, progres.circuit];
+  rentrer();
+  if (beta !== avant[0]) etabli = false; // le curseur a changé : l'autre sauvegarde
+  if (beta !== avant[0] || progres.circuit !== avant[1]) vu = progres.circuit;
+  prendre(voiture); $('fin').hidden = true;
+  $('panneau').hidden = true; $('ouvrir').textContent = '☰';
+  $('garage').hidden = false; document.body.classList.add('au-garage');
+}
+$('precedente').onclick = () => { prendre(voiture - 1); note(440, 0.08, 0.12); };
+$('suivante').onclick = () => { prendre(voiture + 1); note(494, 0.08, 0.12); };
+$('partir').onclick = e => {
+  const v = VEHICULES[voiture];
+  e.currentTarget.blur();
+  if (vu > progres.ouvert) { note(160, 0.2, 0.2, 'square'); return; }
+  if (!aMoi(v)) { // acheter d'abord, partir ensuite
+    if (!acheter()) { note(160, 0.2, 0.2, 'square'); return; }
+    prendre(voiture);
+    [523, 784, 1047].forEach((hz, i) => note(hz, 0.2, 0.2, 'square', i * 0.08)); return;
+  }
+  pleinEcran(); demarrer(); regarder(capRoute(0)); lireCommandes(); note(660, 0.15, 0.15); };
+$('changer').onclick = $('garer').onclick = garer;
+
+// ---------- Commandes : pouce gauche = volant, pouce droit = pédales ----------
+const { cmd } = moi, touches = new Set(), doigts = new Map();
+let doigtVolant = null, x0 = 0, y0 = 0, volantDoigt = 0, hautDoigt = 0;
+function lireCommandes() {
+  const pads = new Set(doigts.values());
+  for (const id of ['gaz', 'frein', 'derapage', 'saut']) $(id).classList.toggle('actif', pads.has(id));
+  const t = (...noms) => noms.some(n => touches.has(n)) ? 1 : 0;
+  cmd.volant = borne(volantDoigt + t('ArrowRight', 'KeyD') - t('ArrowLeft', 'KeyA'), -1, 1);
+  cmd.gaz = +(pads.has('gaz') || pads.has('derapage') || pads.has('saut') || t('ArrowUp', 'KeyW'));
+  cmd.frein = +(pads.has('frein') || t('ArrowDown', 'KeyS'));
+  cmd.main = +(pads.has('derapage') || t('Space'));
+  cmd.saut = +(pads.has('saut') || t('KeyE'));
+  cmd.haut = borne(hautDoigt + t('ArrowUp', 'KeyW') - t('ArrowDown', 'KeyS'), -1, 1); // vers le haut de l'écran : piquer du nez
+  $('pouce').style.transform = `translate(${volantDoigt * 42}px,${hautDoigt * -14}px)`;
+}
+$('direction').addEventListener('pointerdown', e => {
+  if (doigtVolant !== null) return;
+  doigtVolant = e.pointerId; x0 = e.clientX; y0 = e.clientY; e.currentTarget.setPointerCapture(e.pointerId);
+});
+$('direction').addEventListener('pointermove', e => {
+  if (e.pointerId !== doigtVolant) return;
+  volantDoigt = borne((e.clientX - x0) / R.courseDoigt, -1, 1); hautDoigt = borne((y0 - e.clientY) / R.courseDoigt, -1, 1); lireCommandes();
+});
+function pedale(e) { // le pouce peut glisser d'une pédale à l'autre
+  if (e.type !== 'pointerdown' && !doigts.has(e.pointerId)) return;
+  const id = document.elementFromPoint(e.clientX, e.clientY)?.closest('.pad')?.id;
+  doigts.set(e.pointerId, id || doigts.get(e.pointerId)); lireCommandes();
+}
+$('droite').addEventListener('pointerdown', e => { e.currentTarget.setPointerCapture(e.pointerId); pedale(e); });
+$('droite').addEventListener('pointermove', pedale);
+for (const type of ['pointerup', 'pointercancel']) addEventListener(type, e => {
+  if (e.pointerId === doigtVolant) { doigtVolant = null; volantDoigt = hautDoigt = 0; }
+  doigts.delete(e.pointerId); lireCommandes();
+});
+addEventListener('keydown', e => {
+  if (e.target.matches('input,textarea,button')) return;
+  if (/^(Arrow|Space)/.test(e.code)) e.preventDefault();
+  if (e.code === 'KeyR') { remettre(); debosseler(moi); }
+  touches.add(e.code); lireCommandes();
+});
+addEventListener('keyup', e => { touches.delete(e.code); lireCommandes(); });
+addEventListener('blur', () => { touches.clear(); doigts.clear(); doigtVolant = null; volantDoigt = hautDoigt = 0; lireCommandes(); });
+addEventListener('contextmenu', e => e.preventDefault());
+// Plein écran : cache la barre de l'application ou du navigateur. Certains téléphones le refusent, le jeu continue alors tel quel.
+function pleinEcran() {
+  if (document.fullscreenElement) return;
+  try { document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.catch(() => {}); } catch {}
+}
+const montrerPlein = () => { $('plein').hidden = !document.fullscreenEnabled || !!document.fullscreenElement; };
+$('plein').onclick = e => { pleinEcran(); e.currentTarget.blur(); };
+document.addEventListener('fullscreenchange', () => { montrerPlein(); dimensionner(); }); montrerPlein();
+$('remettre').onclick = e => { remettre(); debosseler(moi); e.currentTarget.blur(); };
+
+// ---------- Curseurs ----------
+const curseurs = {};
+const noter = () => memoire.ecrire('carnage', JSON.stringify({ base, valeurs: R }));
+for (const [titre, groupe] of Object.entries(REGLAGES)) {
+  $('curseurs').append(Object.assign(document.createElement('h2'), { textContent: titre }));
+  for (const [nom, [, min, max, step, libelle]] of Object.entries(groupe)) {
+    const label = document.createElement('label'), valeur = document.createElement('output');
+    const c = Object.assign(document.createElement('input'), { type: 'range', id: 'r-' + nom, min, max, step });
+    const montrer = () => { c.value = R[nom]; valeur.textContent = R[nom]; };
+    c.oninput = () => { R[nom] = +c.value; valeur.textContent = R[nom]; noter(); };
+    label.append(libelle, valeur, c); $('curseurs').append(label);
+    curseurs[nom] = montrer; montrer();
+  }
+}
+$('ouvrir').onclick = e => { $('panneau').hidden = !$('panneau').hidden; e.currentTarget.textContent = $('panneau').hidden ? '☰' : '✕'; e.currentTarget.blur(); };
+$('defaut').onclick = () => { Object.assign(R, origine); Object.values(curseurs).forEach(f => f()); noter(); };
+async function copier(b, texte) {
+  const nom = b.textContent;
+  try { await navigator.clipboard.writeText(texte); b.textContent = 'Copié'; }
+  catch { $('panneau').hidden = false; $('texte').hidden = false; $('texte').value = texte; $('texte').select(); b.textContent = 'À copier'; }
+  setTimeout(() => { b.textContent = nom; }, 2000);
+}
+$('copier').onclick = () => copier($('copier'), 'Réglages Carnage ' + JSON.stringify(R));
+
+// ---------- Éditeur : on roule, l'objet flotte devant la voiture, on le pose ----------
+const posables = Object.keys(TYPES);
+let choix = 0, quart = 0, futur = null;
+function choisir(k) {
+  choix = (k + posables.length) % posables.length;
+  formerFantome(posables[choix]);
+  $('objet').textContent = TYPES[posables[choix]].libelle;
+}
+function editer() {
+  if (!partie.edition) { placerFantome(null); return; }
+  const nom = posables[choix], t = TYPES[nom], loin = 7 + (t.rampe ? 0 : (t.blocs[0]?.[0] ?? 2) / 2), { avant, corps } = moi, cap = Math.atan2(-avant.z, avant.x), rond = x => Math.round(x * 10) / 10;
+  futur = [nom, rond(corps.position.x + Math.cos(cap) * loin), rond(corps.position.z - Math.sin(cap) * loin), Math.round((cap + quart * Math.PI / 4) * 100) / 100];
+  placerFantome(asseoir(...futur));
+}
+$('editer').onclick = () => {
+  demarrer(); partie.edition = true; choisir(choix);
+  $('panneau').hidden = true; $('ouvrir').textContent = '☰'; $('editeur').hidden = false; $('info').hidden = true;
+};
+$('avant').onclick = () => choisir(choix - 1);
+$('apres').onclick = () => choisir(choix + 1);
+$('tourner').onclick = () => { quart = (quart + 1) % 8; };
+$('poser').onclick = () => { if (futur) { poserObjet(futur); note(660, 0.1, 0.12); } };
+$('effacer').onclick = () => { // le plus proche de l'emplacement montré
+  const d = o => Math.hypot(o.x - futur[1], o.z - futur[2]), o = objets.filter(o => d(o) < 14).sort((a, b) => d(a) - d(b))[0];
+  if (!o) return;
+  oterObjet(o); note(660, 0.1, 0.12);
+};
+$('copier-monde').onclick = () => copier($('copier-monde'), 'Monde Carnage ' + JSON.stringify({ ajouts, retraits }));
+$('fini').onclick = () => { $('editeur').hidden = true; $('info').hidden = false; demarrer(); };
+
+brancher({ annoncer, relire: lireCommandes });
+export { $, garer, prendre, demarrer, afficher, enPause };

@@ -21,7 +21,7 @@ Moche, mais pas mou : caméra, secousses et son des chocs existent en version si
 
 Étapes 1, 2 et 3 : validées par le joueur. Étape 4 : construite, conduite et dérapage réglés avec lui. Ajoutés à sa demande, à juger : le choix entre quatre véhicules, une grille de départ de treize voitures, un style désert et ferraille (attirail en blocs, formes originales), des sols qui ralentissent hors de la route, sept caractères d'adversaires (`CARACTERES` dans `monde.js`, leur conduite dans `decider`), un bouton Saut qui devient Figure en l'air (`voltiger`), sept sortes de zombies (`ZOMBIES` : errants, enragés, gonflés, hurleurs, porteurs, kamikazes, colosses), de gros barils en dépôts loin de la route et une jauge que seuls les zombies entament, cinq passerelles qui coupent les virages (`PASSERELLES`), quinze caissons cachés qui donnent sept pouvoirs (`POUVOIRS`, `ouvrir`).
 
-**Progression, à sa demande :** deux modes, « Contre la montre » et « Survie » (cinq vies, pas de chrono). Un circuit se gagne de trois façons, une seule suffit : tours, épaves ou zombies (`but` dans `CIRCUITS`) ; il ouvre le suivant. Le score devient des crédits, pour acheter des voitures au garage ou réparer en roulant. Les chocs, les zombies dangereux et les kamikazes usent la voiture ; à zéro elle explose et renaît ailleurs. Sauvegarde : `carnage-progres` (`progres` dans `jeu.js`).
+**Progression, à sa demande :** deux modes, « Contre la montre » et « Survie » (cinq vies, pas de chrono). Un circuit se gagne de trois façons, une seule suffit : tours, épaves ou zombies (`but` dans `CIRCUITS`) ; il ouvre le suivant. Le score devient des crédits, pour acheter des voitures au garage ou réparer en roulant. Les chocs, les zombies dangereux et les kamikazes usent la voiture ; à zéro elle explose et renaît ailleurs. Sauvegarde : `carnage-progres` (`progres` dans `regles.js`).
 
 **Mode bêta :** curseur `beta` de `reglages.js`, à 1 pour l'instant. Voitures, circuits, atelier et réparations sont ouverts et gratuits, dans une sauvegarde à part (`carnage-progres-beta`, `lireProgres`). Le remettre à 0 par défaut à la fin des essais.
 
@@ -35,7 +35,11 @@ Moche, mais pas mou : caméra, secousses et son des chocs existent en version si
 
 ## Technique
 - JavaScript, sans Blood et sans étape de construction. Three.js pour l'image, cannon-es (`RaycastVehicle`) pour la physique, chargés depuis cdn.jsdelivr.net en versions fixées.
-- Tout dans `carnage/` : `reglages.js` (toutes les valeurs à régler, rien d'autre), `monde.js` (circuits, types d'objets, objets posés, véhicules à choisir, adversaires : des données, rien d'autre), `modeles.js` (modèles 3D convertis, fichier fabriqué), `jeu.js`, `index.html`.
+- Tout dans `carnage/` : `reglages.js` (toutes les valeurs à régler, rien d'autre), `monde.js` (circuits, types d'objets, objets posés, véhicules à choisir, adversaires : des données, rien d'autre), `modeles.js` (modèles 3D convertis, fichier fabriqué), `index.html`, et le code en cinq fichiers :
+  - `regles.js` : toutes les règles (circuit, physique, conduite, adversaires, zombies, dégâts, score, garage). Ni scène, ni page, ni son : il tourne aussi sous Node. De three, seulement le calcul (vecteurs, rotations, courbes, teintes).
+  - `dessin.js` (scène, modèles, éclats, caméra), `sons.js`, `interface.js` (compteurs, garage, commandes, curseurs, éditeur) : ils lisent les règles et n'en contiennent aucune.
+  - `jeu.js` : la boucle. À chaque image : `pas` (règles), `dessiner`, `sonContinu`, `afficher`.
+  - Les règles n'appellent jamais l'écran : elles annoncent (`note`, `jeter`, `bosseler`, `annoncer`…) et chaque fichier s'y branche avec `brancher({ … })`. Sans branchement, l'annonce se perd sans erreur.
 - **Monde reçu de l'éditeur** (`ajouts`, `retraits`) : ajouter les `ajouts` à la liste d'objets du circuit concerné (`OBJETS_DUNES`, …) ; un retrait vise soit une ligne de cette liste, à supprimer, soit un objet semé par la graine, à exclure du remplissage.
 - **Curseurs dans le jeu** pour chaque valeur de `reglages.js`, et un bouton qui copie les valeurs. Le joueur règle lui-même et colle le résultat.
 - Blood : à rediscuter seulement si le prototype plaît.
