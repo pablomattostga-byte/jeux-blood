@@ -267,7 +267,7 @@ function creerVoiture(ligne, type) {
   const v = { // lieu et tourne : là où on la voit, entre deux pas de physique
     corps, vehicule, lieu: corps.interpolatedPosition, tourne: corps.interpolatedQuaternion, avant: new C.Vec3(), haut: new C.Vec3(), droite: new C.Vec3(), avantDV: new C.Vec3(),
     cmd: { volant: 0, gaz: 0, frein: 0, main: 0, saut: 0, haut: 0 }, volant: 0, auSol: 0, tempsAir: 0, tempsSol: 0, figure: null, figures: [], saute: false, touche: -1, tenu: 0, demande: 0, tempsDos: 0, cogne: -9, glisse: 0, allure: 0, vie: 1, morte: 0,
-    type, heurte: -9, charge: 0, palier: 0, turbo: 0, sortie: 0, sens: 0, cap: 0, lance: 0, perte: 0, travers: 0, etape: 0, voie: 0, loin: 0, bloquee: 0, recule: 0, colle: 0, sensRoute: 1, attaque: false, piste: null, rang: 0, sensPiste: 1, guet: 0, calee: 0, feu: 0, actif: 0, repit: 0, humeur: 0, rancune: 0,
+    type, heurte: -9, charge: 0, palier: 0, turbo: 0, sortie: 0, sens: 0, cap: 0, lance: 0, perte: 0, travers: 0, etape: 0, voie: 0, loin: 0, bloquee: 0, recule: 0, colle: 0, sensRoute: 1, attaque: false, piste: null, rang: 0, sensPiste: 1, guet: 0, calee: 0, feu: 0, actif: 0, repit: 0, humeur: 0, rancune: 0, remise: { t: -99, x: 0, z: 0 },
   };
   corps.addEventListener('collide', e => { // premier contact, avant que la physique ne réponde
     const k = e.contact, force = Math.abs(k.getImpactVelocityAlongNormal());
@@ -292,10 +292,39 @@ function placer(v, x, z, cap, y = -Infinity) {
   v.avantDV.setZero(); v.tempsAir = v.tempsDos = v.charge = v.palier = v.turbo = v.sortie = v.sens = v.travers = v.tempsSol = v.demande = 0;
   v.figure = null; v.figures.length = 0; v.saute = false; v.touche = -1;
 }
-function remettre(v = moi) {
-  const p = v.corps.position;
+// Y a-t-il la place de poser cette voiture ici ? Rien de dur autour, pas de passerelle basse au-dessus, pas trop de pente.
+const zone = new C.AABB();
+function libre(v, x, z, y, cap) {
+  const [l, , e] = v.profil.caisse, c = Math.abs(Math.cos(cap)), s = Math.abs(Math.sin(cap)), dx = c * l / 2 + s * e / 2 + 0.4, dz = s * l / 2 + c * e / 2 + 0.4;
+  for (let i = -1; i <= 1; i += 0.5) for (let j = -1; j <= 1; j += 0.5) {
+    const a = x + i * dx, b = z + j * dz;
+    if (Math.abs(hauteur(a, b) - y) > 1.1 && hauteur(a, b) > y - 1.1 || Math.abs(sol(a, b, y + 1) - y) > 1.1) return false;
+    for (const d of grille.get(case8(a, b)) ?? []) { // chaque dalle est soit celle où l'on se pose, soit loin au-dessus, soit en dessous
+      const c = Math.cos(d.cap), s = Math.sin(d.cap), u = (a - d.x) * c - (b - d.z) * s, w = Math.abs((a - d.x) * s + (b - d.z) * c), ecart = d.y + u * d.pente + Math.max(0, w - LARGEUR / 2) * Math.tan(PENCHE) - y;
+      if (u > -1 && u < d.long + 1 && w < DEMIE + 0.5 && ecart > 0.4 && ecart < 3.6) return false;
+    }
+  }
+  zone.lowerBound.set(x - dx, y + 0.5, z - dz); zone.upperBound.set(x + dx, y + 2.6, z + dz);
+  return !monde.bodies.some(b => {
+    if (b === v.corps || b.mass && b.mass < 300 || b.shapes[0] instanceof C.Heightfield || b.shapes[0]?.collisionFilterGroup === DALLES) return false;
+    if (b.aabbNeedsUpdate) b.updateAABB();
+    return b.aabb.overlaps(zone);
+  });
+}
+function surRouteLibre(v, i) { // jamais dans un tremplin ni dans une autre voiture : elle serait éjectée vers le ciel
+  let k = 0; while (k < 80 && !libre(v, surRoute(i - k).x, surRoute(i - k).z, sol(surRoute(i - k).x, surRoute(i - k).z), capRoute(i - k))) k++;
+  surLaRoute(v, k < 80 ? i - k : i); noter(v);
+}
+const noter = v => Object.assign(v.remise, { t: monde.time, x: v.corps.position.x, z: v.corps.position.z });
+function remettre(v = moi) { // au sol, sur la place libre la plus proche ; sur la route si l'on n'a pas bougé depuis la dernière fois
+  const p = v.corps.position, { x, y: alt, z } = p, depuis = monde.time - v.remise.t, encore = depuis >= 0 && depuis < 10 && Math.hypot(x - v.remise.x, z - v.remise.z) < 5;
+  if (encore && depuis < 0.8) return; // appuis répétés
   v.corps.vectorToWorldFrame(AVANT, v.avant);
-  placer(v, p.x, p.z, Math.atan2(-v.avant.z, v.avant.x), p.y);
+  const cap = Math.atan2(-v.avant.z, v.avant.x), essayer = (x, z, cap, alt) => { const y = sol(x, z, alt); return libre(v, x, z, y, cap) && (placer(v, x, z, cap, y), true); };
+  let fait = false;
+  if (!encore) for (let r = 0; r <= 12 && !fait; r += 3) for (let k = 0; k < (r ? 12 : 1) && !fait; k++) fait = essayer(x + r * Math.cos(k * Math.PI / 6), z + r * Math.sin(k * Math.PI / 6), cap, alt);
+  if (!fait) surRouteLibre(v, pointRoute(x, z)[0]);
+  noter(v);
 }
 
 function piloter(v, dt) { // avant chaque pas de physique
@@ -492,7 +521,8 @@ function constater(v) { // après chaque pas : chocs et réceptions
   v.tempsDos = v.haut.y < 0.3 && u.length() < 2 ? v.tempsDos + PAS : 0;
   if (v.tempsDos > (v === moi ? 1.5 : R.tempsToit) && !v.morte) remettre(v);
   for (const axe of ['x', 'z']) if (Math.abs(p[axe]) > DEMI - 12 && p[axe] * u[axe] > 0) u[axe] *= -0.3; // mur invisible
-  if (p.y < -10 || Math.max(Math.abs(p.x), Math.abs(p.z)) > DEMI - 3) surLaRoute(v, pointRoute(p.x, p.z)[0]);
+  if (p.y < -10 || Math.max(Math.abs(p.x), Math.abs(p.z)) > DEMI - 3) surRouteLibre(v, pointRoute(p.x, p.z)[0]);
+  if (u.y > 2 && monde.time - v.remise.t < 0.5) u.y = 2; // vient d'être reposée : rien ne la lance en l'air
   v.avantDV.copy(u);
 }
 monde.addEventListener('preStep', () => { rivaux.forEach(v => conduire(v, PAS)); voitures.forEach(v => piloter(v, PAS)); });
@@ -694,7 +724,7 @@ function souffler(p, mien, taille) { // voiture ou baril : le feu, le bruit, et 
 function renaitre(v, i, voie = hasard(4)) { // une neuve, sur la route, devant le joueur
   for (let k = 0; i === undefined && k < 12; k++) { // là où il n'y a personne
     const e = moi.etape + 70 + Math.round(Math.random() * 40), q = surRoute(e);
-    if (k === 11 || rivaux.every(a => a === v || Math.hypot(a.corps.position.x - q.x, a.corps.position.z - q.z) > 14)) i = e;
+    if (k === 11 || rivaux.every(a => a === v || Math.hypot(a.corps.position.x - q.x, a.corps.position.z - q.z) > 14) && libre(v, q.x, q.z, sol(q.x, q.z), capRoute(e))) i = e;
   }
   surLaRoute(v, i, voie);
   v.vie = 1; v.morte = 0; v.vaincu = false; v.heurte = -9; v.attaque = false; v.sensRoute = 1; v.rancune = v.calee = v.feu = v.actif = 0; v.repit = R.pouvoirChef / 2; v.humeur = Math.random() * 4;
@@ -891,8 +921,8 @@ function renaitreAilleurs() { // en Survie, au calme, loin des adversaires mais 
     const calme = Math.min(150, Math.hypot(q.x - corps.position.x, q.z - corps.position.z), ...rivaux.filter(v => !v.morte).map(v => Math.hypot(v.corps.position.x - q.x, v.corps.position.z - q.z)));
     if (calme > mieux) { mieux = calme; ou = e; }
   }
-  reparer(); surLaRoute(moi, ou); moi.etape = (ou + route.length) % route.length;
-  regarder(capRoute(ou)); relire(); note(440, 0.15, 0.2); note(660, 0.3, 0.2, 'triangle', 0.12);
+  reparer(); surRouteLibre(moi, ou);
+  regarder(capRoute(moi.etape)); relire(); note(440, 0.15, 0.2); note(660, 0.3, 0.2, 'triangle', 0.12);
 }
 let chocVu = 0;
 function mordre(z, dt) { // accroché à ma voiture : il l'alourdit et l'abîme ; une glissade, un vol, une figure ou un gros choc le décroche
