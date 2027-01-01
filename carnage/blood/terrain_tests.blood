@@ -1,0 +1,99 @@
+namespace terrain
+
+const RIEN_PISTE: Piste = Piste { debut: 0, nombre: 0, x0: 0.0, x1: 0.0, z0: 0.0, z1: 0.0 }
+const RIEN_RAMPE: Rampe = Rampe { x: 0.0, z: 0.0, cosinus: 0.0, sinus: 0.0, long: 0.0, y: 0.0, pente: 0.0 }
+const RIEN_DALLE: Dalle = Dalle { x: 0.0, y: 0.0, z: 0.0, long: 0.0, pente: 0.0, rang: 0.0, cosinus: 0.0, sinus: 0.0 }
+
+priv fn vide() -> Terrain {
+    Terrain {
+        nb_route: 0, route: [0.0; 4000], nb_pistes: 0, pistes: [RIEN_PISTE; 24], nb_points: 0, points: [0.0; 8192],
+        niveaux: [0.0; 25921], nb_dalles: 0, dalles: [RIEN_DALLE; 256], nb_rampes: 0, rampes: [RIEN_RAMPE; 64],
+        nb_noeuds: 0, cases: [0; 10000], noeuds: [0; 8192], suivants: [0; 8192],
+    }
+}
+
+/// Une boucle carrée, une passerelle sur un côté et sa piste dessous, sur un relief plat.
+priv fn carre() -> Terrain {
+    let t = vide()
+    tracer(mut t, [-200.0, -200.0, 0.0, -200.0, 200.0, -200.0, 200.0, 200.0, -200.0, 200.0])
+    piste_sous(mut t, 20, 90, 1.0, 16.0)
+    let _ = dresser(mut t, 20, 90, 1.0, 16.0, 0.0, 0.0)
+    quadriller(mut t)
+    t
+}
+
+priv fn presque(a: f64, b: f64, marge: f64) -> bool { std.f64.abs(a - b) <= marge }
+
+priv fn distance(t: Terrain, i: u64, j: u64) -> f64 { std.f64.hypot(t.route[i * 2] - t.route[j * 2], t.route[i * 2 + 1] - t.route[j * 2 + 1]) }
+
+test "la route est une boucle, un point tous les 2,5 m" {
+    let t = carre()
+    assert t.nb_route > 400 && t.nb_route < 800
+    for i in 0..t.nb_route { assert presque(distance(t, i, (i + 1) % t.nb_route), 2.5, 0.1) }
+}
+
+test "le hasard fixe suit la même suite que l'ancien calcul" {
+    let g: u32 = 7
+    assert presque(tirer(mut g), 0.011704753153026104, 0.000000000000001)
+    assert presque(tirer(mut g), 0.06195825757458806, 0.000000000000001)
+}
+
+/// La recherche saute des points quand elle est loin : elle doit quand même trouver le meilleur.
+test "où que l'on soit, le point trouvé est bien le plus proche" (seed: u64, mut random: std.Tape) {
+    let t = carre()
+    for _ in 0..40 {
+        let x = random.pick(8000).to_f64() / 10.0 - 400.0
+        let z = random.pick(8000).to_f64() / 10.0 - 400.0
+        let mieux = std.f64.INFINITY
+        for i in 0..t.nb_route {
+            let dx = t.route[i * 2] - x
+            let dz = t.route[i * 2 + 1] - z
+            mieux = std.f64.min(mieux, dx * dx + dz * dz)
+        }
+        assert sur_route(t, x, z).d == mieux
+        let p = sur_piste(t, x, z, RIEN)
+        for i in 0..t.nb_points {
+            let dx = t.points[i * 2] - x
+            let dz = t.points[i * 2 + 1] - z
+            assert dx * dx + dz * dz >= p.d
+        }
+    }
+}
+
+test "le sol n'a ni trou ni marche, bords compris" (seed: u64, mut random: std.Tape) {
+    let t = vide()
+    let g = random.pick(1000).to_u32()
+    for i in 0..t.niveaux.len() { t.niveaux[i] = tirer(mut g) * 3.0 }
+    for _ in 0..200 {
+        let x = random.pick(9000).to_f64() / 10.0 - 450.0
+        let z = random.pick(9000).to_f64() / 10.0 - 450.0
+        let h = sol(t, x, z, 0.0)
+        assert h >= 0.0 && h <= 3.0
+        assert presque(h, sol(t, x + 0.01, z, 0.0), 0.02) && presque(h, sol(t, x, z + 0.01, 0.0), 0.02)
+    }
+}
+
+test "on roule sur la passerelle, et l'on passe dessous" {
+    let t = carre()
+    assert t.nb_dalles > 10
+    for i in 0..t.nb_dalles {
+        let x = t.dalles[i].x + t.dalles[i].cosinus * t.dalles[i].long / 2.0
+        let z = t.dalles[i].z - t.dalles[i].sinus * t.dalles[i].long / 2.0
+        let haut = t.dalles[i].y + t.dalles[i].pente * t.dalles[i].long / 2.0
+        assert haut > 2.0
+        assert presque(sol(t, x, z, haut + 0.5), haut, 0.3)
+        assert tablier(t, x, z, haut + 0.5, true) == RIEN
+        assert tablier(t, x, z, haut - 3.0, true) != RIEN
+        assert sol(t, x, z, haut - 3.0) == hauteur(t, x, z)
+    }
+}
+
+test "un tremplin soulève le sol, et seulement chez lui" {
+    let t = vide()
+    rampe(mut t, 10.0, 20.0, 0.0, 8.0, 1.0, 0.1)
+    assert presque(sol(t, 15.0, 20.0, 0.0), 1.0 + 0.5 + 0.0108 * 25.0, 0.000001)
+    assert sol(t, 9.0, 20.0, 0.0) == 0.0
+    assert sol(t, 15.0, 26.0, 0.0) == 0.0
+    sans_rampes(mut t)
+    assert sol(t, 15.0, 20.0, 0.0) == 0.0
+}

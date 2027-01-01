@@ -1,0 +1,110 @@
+/// Ce que le jeu en JavaScript demande aux règles en Blood. Il garde l'adresse d'un `Terrain` par circuit,
+/// et une place où échanger des listes de nombres.
+namespace jeux_blood.carnage
+
+@export("carnage_taille")
+pub fn carnage_taille() -> u32 { std.mem.size_of<terrain.Terrain>().to_u32() }
+
+// ---------- Bâtir un circuit, dans cet ordre ----------
+
+@export("carnage_tracer")
+pub fn carnage_tracer(mut t: terrain.Terrain, points: [f64]) { terrain.tracer(mut t, points) }
+
+@export("carnage_rue")
+pub fn carnage_rue(mut t: terrain.Terrain, debout: u32, g: f64, a: f64, b: f64) { terrain.rue(mut t, debout != 0, g, a, b) }
+
+@export("carnage_chemin")
+pub fn carnage_chemin(mut t: terrain.Terrain, points: [f64]) { terrain.chemin(mut t, points) }
+
+@export("carnage_piste_sous")
+pub fn carnage_piste_sous(mut t: terrain.Terrain, de: i32, a: i32, cote: f64, rampe: f64) {
+    terrain.piste_sous(mut t, de.to_i64(), a.to_i64(), cote, rampe)
+}
+
+@export("carnage_relever")
+pub fn carnage_relever(mut t: terrain.Terrain, graine: u32, relief: f64) { terrain.relever(mut t, graine, relief) }
+
+/// Écrit le départ de la passerelle (x, z, cap), puis x, z et hauteur de chaque point. Rend le nombre de points.
+@export("carnage_dresser")
+pub fn carnage_dresser(mut t: terrain.Terrain, de: i32, a: i32, cote: f64, rampe: f64, trou: f64, elan: f64, mut s: [f64]) -> u32 {
+    let p = terrain.dresser(mut t, de.to_i64(), a.to_i64(), cote, rampe, trou, elan)
+    s[0] = p.x
+    s[1] = p.z
+    s[2] = p.cap
+    for i in 0..=p.nombre {
+        s[3 + i * 3] = p.points[i * 2]
+        s[4 + i * 3] = p.points[i * 2 + 1]
+        s[5 + i * 3] = p.y[i]
+    }
+    p.nombre.to_u32() + 1
+}
+
+@export("carnage_quadriller")
+pub fn carnage_quadriller(mut t: terrain.Terrain) { terrain.quadriller(mut t) }
+
+@export("carnage_sans_rampes")
+pub fn carnage_sans_rampes(mut t: terrain.Terrain) { terrain.sans_rampes(mut t) }
+
+@export("carnage_rampe")
+pub fn carnage_rampe(mut t: terrain.Terrain, x: f64, z: f64, cap: f64, long: f64, y: f64, pente: f64) {
+    terrain.rampe(mut t, x, z, cap, long, y, pente)
+}
+
+// ---------- Relire ce qui est bâti ----------
+
+/// Les points de la route : x, z. Rend leur nombre.
+@export("carnage_lire_route")
+pub fn carnage_lire_route(t: terrain.Terrain, mut s: [f64]) -> u32 {
+    for i in 0..(t.nb_route * 2) { s[i] = t.route[i] }
+    t.nb_route.to_u32()
+}
+
+/// Les points d'une piste : x, z. Rend leur nombre.
+@export("carnage_lire_piste")
+pub fn carnage_lire_piste(t: terrain.Terrain, k: u32, mut s: [f64]) -> u32 {
+    let p = t.pistes[k]
+    for i in 0..(p.nombre * 2) { s[i] = t.points[p.debut * 2 + i] }
+    p.nombre
+}
+
+@export("carnage_lire_niveaux")
+pub fn carnage_lire_niveaux(t: terrain.Terrain, mut s: [f64]) {
+    for i in 0..(t.niveaux.len()) { s[i] = t.niveaux[i] }
+}
+
+/// Les dalles, sept nombres chacune : x, y, z, cap, longueur, pente, rang. Rend leur nombre.
+@export("carnage_lire_dalles")
+pub fn carnage_lire_dalles(t: terrain.Terrain, mut s: [f64]) -> u32 {
+    for i in 0..t.nb_dalles {
+        let d = t.dalles[i]
+        let l: [f64; 7] = [d.x, d.y, d.z, std.f64.atan2(d.sinus, d.cosinus), d.long, d.pente, d.rang]
+        for k in 0..7 { s[i * 7 + k] = l[k] }
+    }
+    t.nb_dalles.to_u32()
+}
+
+// ---------- Interroger ----------
+
+@export("carnage_hauteur")
+pub fn carnage_hauteur(t: terrain.Terrain, x: f64, z: f64) -> f64 { terrain.hauteur(t, x, z) }
+
+@export("carnage_sol")
+pub fn carnage_sol(t: terrain.Terrain, x: f64, z: f64, alt: f64) -> f64 { terrain.sol(t, x, z, alt) }
+
+@export("carnage_sur_route")
+pub fn carnage_sur_route(t: terrain.Terrain, x: f64, z: f64) -> u32 { terrain.sur_route(t, x, z).i.to_u32() }
+
+@export("carnage_sur_piste")
+pub fn carnage_sur_piste(t: terrain.Terrain, x: f64, z: f64, seule: u32) -> u32 { terrain.sur_piste(t, x, z, seule).i.to_u32() }
+
+@export("carnage_sable")
+pub fn carnage_sable(x: f64, z: f64) -> u32 { if terrain.sable(x, z) { 1 } else { 0 } }
+
+@export("carnage_tablier")
+pub fn carnage_tablier(t: terrain.Terrain, x: f64, z: f64, y: f64, sous: u32) -> u32 { terrain.tablier(t, x, z, y, sous != 0) }
+
+@export("carnage_haut_dalle")
+pub fn carnage_haut_dalle(t: terrain.Terrain, k: u32, x: f64, z: f64) -> f64 { terrain.haut_dalle(t, k.to_u64(), x, z) }
+
+@export("carnage_coince")
+pub fn carnage_coince(t: terrain.Terrain, x: f64, z: f64, y: f64) -> u32 { if terrain.coince(t, x, z, y) { 1 } else { 0 } }

@@ -1,0 +1,479 @@
+/// Le terrain d'un circuit : la route, les pistes, le relief, les passerelles et les tremplins ;
+/// et ce qu'on lui demande des milliers de fois par image : à quelle hauteur est le sol, où est la route.
+/// Mètres et radians ; x et z à plat, y vers le haut.
+namespace terrain
+
+pub const CASE: f64 = 5.0
+pub const N: u64 = 160
+const COTE: u64 = 161
+const DEMI: f64 = 400.0
+const BORD: f64 = 345.0
+const PAS: f64 = 2.5
+const MAX_ROUTE: u64 = 2000
+const MAX_PISTES: u64 = 24
+const MAX_POINTS: u64 = 4096
+const MAX_DALLES: u64 = 256
+const MAX_RAMPES: u64 = 64
+const MAX_NOEUDS: u64 = 8192
+const DIVISIONS: u64 = 200
+pub const RIEN: u32 = 4294967295
+
+// Les passerelles : du plat, puis de chaque côté un bord relevé de 4,5 m, à 0,7 radian.
+const DALLE: f64 = 6.0
+const LARGEUR: f64 = 15.0
+const PENTE_BORD: f64 = 0.8422883804630794
+const DEMIE: f64 = 10.941789842780198
+
+@repr(C)
+@derive(Copy)
+pub struct Piste {
+    pub debut: u32
+    pub nombre: u32
+    x0: f64
+    x1: f64
+    z0: f64
+    z1: f64
+}
+
+@repr(C)
+@derive(Copy)
+pub struct Dalle {
+    pub x: f64
+    pub y: f64
+    pub z: f64
+    pub long: f64
+    pub pente: f64
+    pub rang: f64
+    pub cosinus: f64
+    pub sinus: f64
+}
+
+@repr(C)
+@derive(Copy)
+struct Rampe {
+    x: f64
+    z: f64
+    cosinus: f64
+    sinus: f64
+    long: f64
+    y: f64
+    pente: f64
+}
+
+/// Tout à zéro, c'est un terrain vide : la page n'a qu'à réserver la place.
+@repr(C)
+pub struct Terrain {
+    pub nb_route: u64
+    pub route: [f64; 4000]
+    pub nb_pistes: u64
+    pub pistes: [Piste; 24]
+    pub nb_points: u64
+    pub points: [f64; 8192]
+    pub niveaux: [f64; 25921]
+    pub nb_dalles: u64
+    pub dalles: [Dalle; 256]
+    nb_rampes: u64
+    rampes: [Rampe; 64]
+    nb_noeuds: u64
+    cases: [u32; 10000]
+    noeuds: [u32; 8192]
+    suivants: [u32; 8192]
+}
+
+/// Le point le plus proche dans une liste, et sa distance au carré.
+@derive(Copy)
+pub struct Proche {
+    pub i: u64
+    pub d: f64
+}
+
+/// Une suite de nombres entre 0 et 1, toujours la même pour une même graine.
+pub fn tirer(mut graine: u32) -> f64 {
+    graine = graine.wrapping_add(1831565813)
+    let t = (graine ^ graine >> 15).wrapping_mul(1 | graine)
+    t = t.wrapping_add((t ^ t >> 7).wrapping_mul(61 | t)) ^ t
+    (t ^ t >> 14).to_f64() / 4294967296.0
+}
+
+priv fn borner(x: f64, a: f64, b: f64) -> f64 { std.f64.min(b, std.f64.max(a, x)) }
+
+/// De 0 à 1, en douceur aux deux bouts.
+priv fn doux(k: f64) -> f64 { k * k * (3.0 - 2.0 * k) }
+
+// ---------- La route et les pistes ----------
+
+/// Cherche dans `p` un point plus proche que `m` (au carré). Loin de tout, les points suivants ne peuvent
+/// pas faire mieux avant un moment : on les saute.
+priv fn chercher(p: [f64], x: f64, z: f64, m: f64) -> Proche {
+    let mieux = Proche { i: p.len(), d: m }
+    let n = p.len() / 2
+    let i: u64 = 0
+    while i < n {
+        let dx = p[i * 2] - x
+        let dz = p[i * 2 + 1] - z
+        let d = dx * dx + dz * dz
+        if d < mieux.d { mieux = Proche { i, d } }
+        i += if d > mieux.d { 1 + ((std.f64.sqrt(d) - std.f64.sqrt(mieux.d)) / 2.6).to_u64() } else { 1 }
+    }
+    mieux
+}
+
+/// Le point de route le plus proche.
+pub fn sur_route(t: Terrain, x: f64, z: f64) -> Proche { chercher(t.route[0..(t.nb_route * 2)], x, z, std.f64.INFINITY) }
+
+priv fn dans_zone(p: Piste, x: f64, z: f64) -> bool { x > p.x0 - 45.0 && x < p.x1 + 45.0 && z > p.z0 - 45.0 && z < p.z1 + 45.0 }
+
+/// La piste la plus proche : `i` compte les points de toutes les pistes à la suite, `RIEN` au-delà de 45 m.
+/// Une seule piste est regardée si `seule` la nomme.
+pub fn sur_piste(t: Terrain, x: f64, z: f64, seule: u32) -> Proche {
+    let mieux = Proche { i: RIEN.to_u64(), d: 2025.0 }
+    for k in 0..t.nb_pistes {
+        let p = t.pistes[k]
+        if seule != RIEN && seule.to_u64() != k || !dans_zone(p, x, z) { continue }
+        let a = p.debut.to_u64()
+        let q = chercher(t.points[(a * 2)..((a + p.nombre.to_u64()) * 2)], x, z, mieux.d)
+        if q.d < mieux.d { mieux = Proche { i: a + q.i, d: q.d } }
+    }
+    mieux
+}
+
+/// La route : une boucle par les points donnés, puis un point tous les 2,5 m.
+pub fn tracer(mut t: Terrain, p: [f64]) {
+    let l: [f64; 1001] = [0.0; 1001]
+    let n = std.f64.round(courbe.mesurer(courbe.FERMEE, p, mut l) / PAS).to_u64()
+    assert n < MAX_ROUTE
+    courbe.espacer(courbe.FERMEE, p, l, mut t.route[0..((n + 1) * 2)])
+    t.nb_route = n // le dernier point est le premier
+    t.nb_pistes = 0
+    t.nb_points = 0
+    t.nb_dalles = 0
+    t.nb_rampes = 0
+}
+
+priv fn point_route(t: Terrain, i: i64) -> courbe.Point {
+    let n = t.nb_route.to_i64()
+    let k = ((i % n + n) % n).to_u64()
+    courbe.Point { x: t.route[k * 2], z: t.route[k * 2 + 1] }
+}
+
+pub fn cap_route(t: Terrain, i: i64) -> f64 {
+    let a = point_route(t, i - 1)
+    let b = point_route(t, i + 1)
+    std.f64.atan2(a.z - b.z, b.x - a.x)
+}
+
+/// Inscrit une piste dont les points viennent d'être posés à la fin de la liste.
+priv fn inscrire(mut t: Terrain, n: u64) {
+    let p = Piste { debut: t.nb_points.to_u32(), nombre: n.to_u32(), x0: std.f64.INFINITY, x1: std.f64.NEG_INFINITY, z0: std.f64.INFINITY, z1: std.f64.NEG_INFINITY }
+    for i in t.nb_points..(t.nb_points + n) {
+        p.x0 = std.f64.min(p.x0, t.points[i * 2])
+        p.x1 = std.f64.max(p.x1, t.points[i * 2])
+        p.z0 = std.f64.min(p.z0, t.points[i * 2 + 1])
+        p.z1 = std.f64.max(p.z1, t.points[i * 2 + 1])
+    }
+    assert t.nb_pistes < MAX_PISTES
+    t.pistes[t.nb_pistes] = p
+    t.nb_pistes += 1
+    t.nb_points += n
+}
+
+priv fn piste(mut t: Terrain, genre: u32, p: [f64], fois: u64) {
+    let l: [f64; 201] = [0.0; 201]
+    let n = std.f64.round(courbe.mesurer(genre, p, mut l) / PAS).to_u64() + 1
+    let a = t.nb_points * 2
+    assert t.nb_points + n <= MAX_POINTS
+    courbe.espacer(genre, p, l, mut t.points[a..(a + n * 2)])
+    courbe.arrondir(mut t.points[a..(a + n * 2)], fois)
+    inscrire(mut t, n)
+}
+
+/// Un point à 9 m de la route, du côté de (x, z) : la piste quitte la route en biais.
+priv fn biais(t: Terrain, i: i64, x: f64, z: f64) -> courbe.Point {
+    let q = point_route(t, i)
+    let c = cap_route(t, i)
+    let s = std.f64.signum((x - q.x) * std.f64.sin(c) + (z - q.z) * std.f64.cos(c)) * 9.0
+    courbe.Point { x: q.x + std.f64.sin(c) * s, z: q.z + std.f64.cos(c) * s }
+}
+
+/// Une route secondaire par les points donnés : elle part de la route et la rejoint, dans le sens de la course.
+pub fn chemin(mut t: Terrain, par: [f64]) {
+    let n = par.len() / 2
+    let de = sur_route(t, par[0], par[1]).i.to_i64()
+    let a = sur_route(t, par[n * 2 - 2], par[n * 2 - 1]).i.to_i64()
+    let p: [f64; 64] = [0.0; 64]
+    let debut = point_route(t, de)
+    let sortie = biais(t, de + 10, par[2], par[3])
+    let entree = biais(t, a - 10, par[n * 2 - 4], par[n * 2 - 3])
+    let fin = point_route(t, a)
+    p[0] = debut.x
+    p[1] = debut.z
+    p[2] = sortie.x
+    p[3] = sortie.z
+    for i in 2..(n * 2 - 2) { p[i + 2] = par[i] }
+    p[n * 2] = entree.x
+    p[n * 2 + 1] = entree.z
+    p[n * 2 + 2] = fin.x
+    p[n * 2 + 3] = fin.z
+    piste(mut t, courbe.OUVERTE, p[0..(n * 2 + 4)], 160)
+}
+
+/// Une rue droite de la ville, de `a` à `b` ; `debout` : le long de z, à x = `g`.
+pub fn rue(mut t: Terrain, debout: bool, g: f64, a: f64, b: f64) {
+    let n = std.f64.round((b - a) / PAS).to_u64()
+    for i in 0..=n {
+        let u = a + (b - a) * i.to_f64() / n.to_f64()
+        let k = (t.nb_points + i) * 2
+        t.points[k] = if debout { g } else { u }
+        t.points[k + 1] = if debout { u } else { g }
+    }
+    inscrire(mut t, n + 1)
+}
+
+/// Le départ d'une passerelle, au pied de sa rampe, et la courbe qui la mène plus loin sur la route.
+struct Trace {
+    x: f64
+    z: f64
+    cap: f64
+    p: [f64; 8]
+}
+
+priv fn courber(t: Terrain, de: i64, a: i64, cote: f64, rampe: f64) -> Trace {
+    let b = point_route(t, de)
+    let f = point_route(t, a)
+    let depart = cap_route(t, de)
+    let cap = depart - cote * 0.1
+    let fin = cap_route(t, a)
+    let x = b.x + std.f64.sin(depart) * cote * 5.5
+    let z = b.z + std.f64.cos(depart) * cote * 5.5
+    let c = std.f64.cos(cap)
+    let s = std.f64.sin(cap)
+    let ax = x + c * (rampe + 7.0)
+    let az = z - s * (rampe + 7.0)
+    let dx = f.x + std.f64.sin(fin) * cote * 6.0
+    let dz = f.z + std.f64.cos(fin) * cote * 6.0
+    let k = 0.36 * std.f64.hypot(dx - ax, dz - az)
+    Trace { x, z, cap, p: [ax, az, ax + c * k, az - s * k, dx - std.f64.cos(fin) * k, dz + std.f64.sin(fin) * k, dx, dz] }
+}
+
+/// Une piste sous chaque passerelle : qui tombe retrouve un chemin.
+pub fn piste_sous(mut t: Terrain, de: i64, a: i64, cote: f64, rampe: f64) {
+    let c = courber(t, de, a, cote, rampe)
+    piste(mut t, courbe.BEZIER, c.p, 0)
+}
+
+// ---------- Le relief ----------
+
+/// La route suit un sol doux ; les bosses n'apparaissent qu'à l'écart, et les bords ramènent la voiture.
+pub fn relever(mut t: Terrain, graine: u32, relief: f64) {
+    let g = graine
+    let a: [f64; 6] = [0.0; 6]
+    for i in 0..6 { a[i] = tirer(mut g) * 7.0 }
+    for i in 0..COTE {
+        for j in 0..COTE {
+            let x = i.to_f64() * CASE - DEMI
+            let z = DEMI - j.to_f64() * CASE
+            let calme = 5.0 * (1.0 + std.f64.sin(x / 120.0 + a[0]) * std.f64.cos(z / 140.0 + a[1]))
+            let bosses = std.f64.max(0.0, 11.0 * std.f64.sin(x / 42.0 + a[2]) * std.f64.sin(z / 47.0 + a[3]) + 4.0 * std.f64.sin(x / 24.0 + z / 31.0 + a[4]) + 2.0 * std.f64.sin(z / 17.0 + a[5]))
+            let bx = std.f64.max(0.0, std.f64.abs(x) - BORD)
+            let bz = std.f64.max(0.0, std.f64.abs(z) - BORD)
+            let k = borner((std.f64.sqrt(sur_route(t, x, z).d) - 10.0) / 40.0, 0.0, 1.0)
+            let e = borner((std.f64.sqrt(sur_piste(t, x, z, RIEN).d) - 6.0) / 34.0, 0.0, 1.0) // une piste garde le quart des bosses
+            t.niveaux[i * COTE + j] = calme + relief * bosses * doux(k) * (0.25 + 0.75 * doux(e)) + (bx * bx + bz * bz) / 60.0
+        }
+    }
+}
+
+/// La hauteur du relief, lue sur les mêmes triangles que la physique et l'image.
+pub fn hauteur(t: Terrain, x: f64, z: f64) -> f64 {
+    let a = borner((x + DEMI) / CASE, 0.0, 159.999)
+    let b = borner((DEMI - z) / CASE, 0.0, 159.999)
+    let i = a.to_u64()
+    let j = b.to_u64()
+    let f = a - i.to_f64()
+    let g = b - j.to_f64()
+    let k = i * COTE + j
+    let p = t.niveaux[k + COTE]
+    let q = t.niveaux[k + 1]
+    if f + g < 1.0 {
+        let o = t.niveaux[k]
+        o + (p - o) * f + (q - o) * g
+    } else {
+        let o = t.niveaux[k + COTE + 1]
+        o + (q - o) * (1.0 - f) + (p - o) * (1.0 - g)
+    }
+}
+
+/// Les taches de sable mou, loin des routes.
+pub fn sable(x: f64, z: f64) -> bool {
+    std.f64.sin(x / 38.0 + 1.0) * std.f64.sin(z / 33.0 + 2.0) + 0.35 * std.f64.sin(x / 15.0 - z / 19.0) > 0.3
+}
+
+// ---------- Les passerelles : des dalles posées bout à bout ----------
+
+/// Le départ d'une passerelle et ses hauteurs, pour ceux qui la posent.
+pub struct Passerelle {
+    pub x: f64
+    pub z: f64
+    pub cap: f64
+    pub nombre: u64
+    pub points: [f64; 256]
+    pub y: [f64; 128]
+}
+
+/// Construit une passerelle : assez haute pour passer dessous, sans jamais monter trop raide.
+pub fn dresser(mut t: Terrain, de: i64, a: i64, cote: f64, rampe: f64, trou: f64, elan: f64) -> Passerelle {
+    let c = courber(t, de, a, cote, rampe)
+    let l: [f64; 201] = [0.0; 201]
+    let n = std.f64.round(courbe.mesurer(courbe.BEZIER, c.p, mut l) / DALLE).to_u64()
+    assert n < 128
+    let r = Passerelle { x: c.x, z: c.z, cap: c.cap, nombre: n, points: [0.0; 256], y: [0.0; 128] }
+    courbe.espacer(courbe.BEZIER, c.p, l, mut r.points[0..((n + 1) * 2)])
+    let pente = (hauteur(t, c.x + std.f64.cos(c.cap) * 13.0, c.z - std.f64.sin(c.cap) * 13.0) - hauteur(t, c.x, c.z)) / 13.0
+    let depart = hauteur(t, c.x, c.z) + rampe * pente + 0.01075 * rampe * rampe
+    let besoin: [f64; 128] = [0.0; 128]
+    for i in 0..=n {
+        let x = r.points[i * 2]
+        let z = r.points[i * 2 + 1]
+        let m = std.f64.max(std.f64.max(0.0, hauteur(t, x, z)), std.f64.max(hauteur(t, x + 6.0, z), hauteur(t, x - 6.0, z)))
+        besoin[i] = std.f64.max(m, std.f64.max(hauteur(t, x, z + 6.0), hauteur(t, x, z - 6.0))) + 4.5
+    }
+    let lisse: [f64; 128] = [0.0; 128]
+    for i in 0..=n {
+        lisse[i] = besoin[i]
+        for j in 0..=n {
+            let loin = if i > j { i - j } else { j - i }
+            lisse[i] = std.f64.max(lisse[i], besoin[j] - 0.1 * DALLE * loin.to_f64())
+        }
+    }
+    for i in 0..=n {
+        let somme: f64 = 0.0
+        let combien: f64 = 0.0
+        let premier: u64 = if i > 2 { i - 2 } else { 0 }
+        for j in premier..=std.num.min(n, i + 2) {
+            somme += lisse[j]
+            combien += 1.0
+        }
+        let e = borner((i.to_f64() - 1.0) / 5.0, 0.0, 1.0) // l'arrivée du saut est à plat, au niveau de la rampe
+        r.y[i] = std.f64.max(depart, depart + (somme / combien - depart) * e)
+    }
+    let vide: u64 = if trou > 0.0 { std.f64.round(trou * n.to_f64()).to_u64() } else { n + 9 }
+    if trou > 0.0 { // un petit tremplin avant le vide
+        r.y[vide] += elan
+        r.y[vide - 1] += 0.15
+    }
+    for i in 0..n {
+        if i == vide || i == vide + 1 { continue } // 12 m moins le recouvrement
+        let dx = r.points[i * 2 + 2] - r.points[i * 2]
+        let dz = r.points[i * 2 + 3] - r.points[i * 2 + 1]
+        let long = std.f64.hypot(dx, dz)
+        let cap = std.f64.atan2(-dz, dx)
+        assert t.nb_dalles < MAX_DALLES
+        t.dalles[t.nb_dalles] = Dalle { x: r.points[i * 2], y: r.y[i], z: r.points[i * 2 + 1], long, pente: (r.y[i + 1] - r.y[i]) / long, rang: i.to_f64() / n.to_f64(), cosinus: std.f64.cos(cap), sinus: std.f64.sin(cap) }
+        t.nb_dalles += 1
+    }
+    r
+}
+
+/// Le numéro d'une case de 8 m, ou `RIEN` hors du monde.
+priv fn case8(x: f64, z: f64) -> u32 {
+    let i = std.f64.floor(x / 8.0) + 50.0
+    let j = std.f64.floor(z / 8.0) + 50.0
+    if i < 0.0 || i > 99.0 || j < 0.0 || j > 99.0 { RIEN } else { (i * 100.0 + j).to_u32() }
+}
+
+/// Note au-dessus de quelles cases passe chaque dalle. À faire une fois toutes les passerelles dressées.
+pub fn quadriller(mut t: Terrain) {
+    for c in mut t.cases { c = 0 }
+    t.nb_noeuds = 0
+    let reste = t.nb_dalles
+    while reste > 0 { // à l'envers : chaque case nomme d'abord la première dalle
+        reste -= 1
+        let d = t.dalles[reste]
+        let u: f64 = -1.0
+        while u <= d.long + 1.0 {
+            let w = -DEMIE
+            while w <= DEMIE {
+                let c = case8(d.x + d.cosinus * u + d.sinus * w, d.z - d.sinus * u + d.cosinus * w)
+                if c != RIEN { ranger(mut t, c, reste) }
+                w += 1.5
+            }
+            u += 1.5
+        }
+    }
+}
+
+priv fn ranger(mut t: Terrain, c: u32, d: u64) {
+    let tete = t.cases[c]
+    if tete > 0 && t.noeuds[tete - 1].to_u64() == d { return }
+    assert t.nb_noeuds < MAX_NOEUDS
+    t.noeuds[t.nb_noeuds] = d.to_u32()
+    t.suivants[t.nb_noeuds] = tete
+    t.nb_noeuds += 1
+    t.cases[c] = t.nb_noeuds.to_u32()
+}
+
+/// La hauteur de cette dalle sous le point, bords relevés compris ; rien si le point est à côté.
+/// `marge` élargit la dalle.
+priv fn dessus(d: Dalle, x: f64, z: f64, marge_long: f64, marge_large: f64) -> Option<f64> {
+    let dx = x - d.x
+    let dz = z - d.z
+    let u = dx * d.cosinus - dz * d.sinus
+    let w = std.f64.abs(dx * d.sinus + dz * d.cosinus)
+    if u < -marge_long || u > d.long + marge_long || w > DEMIE + marge_large { return .None }
+    .Some(d.y + u * d.pente + std.f64.max(0.0, w - LARGEUR / 2.0) * PENTE_BORD)
+}
+
+/// La hauteur de la dalle `k` au-dessus du point.
+pub fn haut_dalle(t: Terrain, k: u64, x: f64, z: f64) -> f64 { dessus(t.dalles[k], x, z, 99.0, 99.0) ?? 0.0 }
+
+/// La dalle sous ce point, ou au-dessus de lui si `sous` ; `RIEN` s'il n'y en a pas.
+pub fn tablier(t: Terrain, x: f64, z: f64, y: f64, sous: bool) -> u32 {
+    let c = case8(x, z)
+    let k: u32 = if c == RIEN { 0 } else { t.cases[c] }
+    while k > 0 {
+        let d = t.noeuds[k - 1]
+        if dessus(t.dalles[d], x, z, 0.3, 0.0) is .Some(ici) {
+            if sous && y < ici - 1.0 || !sous && y > ici - 1.0 { return d }
+        }
+        k = t.suivants[k - 1]
+    }
+    RIEN
+}
+
+/// Y a-t-il une dalle juste au-dessus d'une voiture posée là, trop basse pour elle ?
+pub fn coince(t: Terrain, x: f64, z: f64, y: f64) -> bool {
+    let c = case8(x, z)
+    let k: u32 = if c == RIEN { 0 } else { t.cases[c] }
+    while k > 0 {
+        if dessus(t.dalles[t.noeuds[k - 1]], x, z, 1.0, 0.5) is .Some(h) && h - y > 0.4 && h - y < 3.6 { return true }
+        k = t.suivants[k - 1]
+    }
+    false
+}
+
+// ---------- Le sol sous les roues ----------
+
+pub fn sans_rampes(mut t: Terrain) { t.nb_rampes = 0 }
+
+pub fn rampe(mut t: Terrain, x: f64, z: f64, cap: f64, long: f64, y: f64, pente: f64) {
+    assert t.nb_rampes < MAX_RAMPES
+    t.rampes[t.nb_rampes] = Rampe { x, z, cosinus: std.f64.cos(cap), sinus: std.f64.sin(cap), long, y, pente }
+    t.nb_rampes += 1
+}
+
+/// Le relief, tremplins compris, et la passerelle si l'on est plus haut qu'elle.
+pub fn sol(t: Terrain, x: f64, z: f64, alt: f64) -> f64 {
+    let y = hauteur(t, x, z)
+    for i in 0..t.nb_rampes {
+        let r = t.rampes[i]
+        let dx = x - r.x
+        let dz = z - r.z
+        if dx * dx + dz * dz > (r.long + 3.0) * (r.long + 3.0) { continue }
+        let d = dx * r.cosinus - dz * r.sinus
+        if d > 0.0 && d < r.long && std.f64.abs(dx * r.sinus + dz * r.cosinus) < 5.0 {
+            y = std.f64.max(y, r.y + d * r.pente + 0.0108 * d * d)
+        }
+    }
+    let k = tablier(t, x, z, alt, false)
+    if k == RIEN { y } else { std.f64.max(y, haut_dalle(t, k.to_u64(), x, z)) }
+}

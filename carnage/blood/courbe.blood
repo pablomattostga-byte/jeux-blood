@@ -1,0 +1,123 @@
+/// Les courbes vues du ciel : une route qui passe par des points donnés, ou la boucle d'une passerelle,
+/// puis des points à égale distance le long de la courbe. Une liste de points est une suite x, z, x, z…
+namespace courbe
+
+pub const OUVERTE: u32 = 0
+pub const FERMEE: u32 = 1
+pub const BEZIER: u32 = 2
+
+@derive(Copy)
+pub struct Point {
+    pub x: f64
+    pub z: f64
+}
+
+priv fn lire(p: [f64], i: u64) -> Point { Point { x: p[i * 2], z: p[i * 2 + 1] } }
+
+/// Le point symétrique de `b` par rapport à `a` : de quoi prolonger une courbe ouverte.
+priv fn prolonger(a: Point, b: Point) -> Point { Point { x: a.x - b.x + a.x, z: a.z - b.z + a.z } }
+
+/// La racine de la distance entre deux points : ce qui rend les virages serrés sans boucle.
+priv fn ecart(a: Point, b: Point) -> f64 {
+    let dx = a.x - b.x
+    let dz = a.z - b.z
+    std.f64.sqrt(std.f64.sqrt(dx * dx + dz * dz))
+}
+
+/// Une coordonnée entre `b` et `c`, à la part `t`, sachant d'où l'on vient (`a`) et où l'on va (`d`).
+priv fn entre(a: f64, b: f64, c: f64, d: f64, u: f64, v: f64, w: f64, t: f64) -> f64 {
+    let p = ((b - a) / u - (c - a) / (u + v) + (c - b) / v) * v
+    let q = ((c - b) / v - (d - b) / (v + w) + (d - c) / w) * v
+    b + p * t + (-3.0 * b + 3.0 * c - 2.0 * p - q) * t * t + (2.0 * b - 2.0 * c + p + q) * t * t * t
+}
+
+priv fn bezier(a: f64, b: f64, c: f64, d: f64, t: f64) -> f64 {
+    let k = 1.0 - t
+    k * k * k * a + 3.0 * k * k * t * b + 3.0 * k * t * t * c + t * t * t * d
+}
+
+/// Le point de la courbe à l'avancement `t`, de 0 à 1.
+pub fn point(genre: u32, p: [f64], t: f64) -> Point {
+    let n = p.len() / 2
+    if genre == BEZIER {
+        let x = bezier(p[0], p[2], p[4], p[6], t)
+        return Point { x, z: bezier(p[1], p[3], p[5], p[7], t) }
+    }
+    let fermee = genre == FERMEE
+    let bouts: u64 = if fermee { n } else { n - 1 }
+    let ou = bouts.to_f64() * t
+    let i = std.f64.floor(ou).to_u64()
+    let reste = ou - i.to_f64()
+    if fermee {
+        i += n // jamais négatif quand on recule d'un point
+    } else if i == n - 1 && reste == 0.0 {
+        i = n - 2
+        reste = 1.0
+    }
+    let b = lire(p, i % n)
+    let c = lire(p, (i + 1) % n)
+    let a = if fermee || i > 0 { lire(p, (i - 1) % n) } else { prolonger(b, c) }
+    let d = if fermee || i + 2 < n { lire(p, (i + 2) % n) } else { prolonger(c, b) }
+    let v = ecart(b, c)
+    if v < 0.0001 { v = 1.0 }
+    let u = ecart(a, b)
+    if u < 0.0001 { u = v }
+    let w = ecart(c, d)
+    if w < 0.0001 { w = v }
+    Point { x: entre(a.x, b.x, c.x, d.x, u, v, w, reste), z: entre(a.z, b.z, c.z, d.z, u, v, w, reste) }
+}
+
+/// Remplit `l` : la longueur parcourue à chaque division. Rend la longueur totale.
+pub fn mesurer(genre: u32, p: [f64], mut l: [f64]) -> f64 {
+    let n = l.len() - 1
+    let avant = point(genre, p, 0.0)
+    let somme: f64 = 0.0
+    l[0] = 0.0
+    for i in 1..=n {
+        let ici = point(genre, p, i.to_f64() / n.to_f64())
+        somme += std.f64.sqrt((ici.x - avant.x) * (ici.x - avant.x) + (ici.z - avant.z) * (ici.z - avant.z))
+        l[i] = somme
+        avant = ici
+    }
+    somme
+}
+
+/// L'avancement où l'on a parcouru la part `u` de la longueur.
+priv fn avancement(l: [f64], u: f64) -> f64 {
+    let dernier = l.len() - 1
+    let but = u * l[dernier]
+    let bas: u64 = 0
+    let haut = dernier
+    while haut - bas > 1 { // l[bas] <= but < l[haut], sauf tout au bout
+        let milieu = (bas + haut) / 2
+        if l[milieu] <= but { bas = milieu } else { haut = milieu }
+    }
+    (bas.to_f64() + (but - l[bas]) / (l[haut] - l[bas])) / dernier.to_f64()
+}
+
+/// Remplit `sortie` de points à égale distance, le premier et le dernier compris.
+pub fn espacer(genre: u32, p: [f64], l: [f64], mut sortie: [f64]) {
+    let n = sortie.len() / 2
+    for i in 0..n {
+        let q = point(genre, p, avancement(l, i.to_f64() / (n - 1).to_f64()))
+        sortie[i * 2] = q.x
+        sortie[i * 2 + 1] = q.z
+    }
+}
+
+/// Arrondit les crochets d'une piste : chaque point va vers ses voisins, `fois` fois ; les bouts ne bougent pas.
+pub fn arrondir(mut s: [f64], fois: u64) {
+    let n = s.len() / 2
+    for _ in 0..fois {
+        let ax = s[0]
+        let az = s[1]
+        for i in 1..(n - 1) {
+            let bx = s[i * 2]
+            let bz = s[i * 2 + 1]
+            s[i * 2] = (ax + 2.0 * bx + s[i * 2 + 2]) / 4.0
+            s[i * 2 + 1] = (az + 2.0 * bz + s[i * 2 + 3]) / 4.0
+            ax = bx
+            az = bz
+        }
+    }
+}
