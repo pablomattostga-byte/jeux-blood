@@ -108,3 +108,43 @@ pub fn carnage_haut_dalle(t: terrain.Terrain, k: u32, x: f64, z: f64) -> f64 { t
 
 @export("carnage_coince")
 pub fn carnage_coince(t: terrain.Terrain, x: f64, z: f64, y: f64) -> u32 { if terrain.coince(t, x, z, y) { 1 } else { 0 } }
+
+// ---------- Les petits chocs : voitures, blocs, zombies et morceaux ----------
+
+@export("carnage_tailles")
+pub fn carnage_tailles(mut s: [u32]) {
+    s[0] = std.mem.size_of<solides.Scene>().to_u32()
+    s[1] = std.mem.size_of<solides.Voiture>().to_u32()
+    s[2] = std.mem.size_of<solides.Bloc>().to_u32()
+    s[3] = std.mem.size_of<solides.Morceau>().to_u32()
+}
+
+@export("carnage_toucher")
+pub fn carnage_toucher(s: solides.Scene, voiture: u32, x: f64, y: f64, z: f64, r: f64, debout: u32, mut c: solides.Choc) -> u32 {
+    if solides.toucher(s.voitures[voiture], solides.Vec3 { x, y, z }, r, debout != 0) is .Some(v) {
+        c = v
+        1
+    } else {
+        0
+    }
+}
+
+@export("carnage_contacts")
+pub fn carnage_contacts(s: solides.Scene, x: f64, y: f64, z: f64, haut: f64, r: f64) -> u32 {
+    solides.contacts(s, solides.Vec3 { x, y, z }, haut, r)
+}
+
+@export("carnage_ecarter")
+pub fn carnage_ecarter(s: solides.Scene, mut p: solides.Vec3, r: f64) { solides.ecarter(s, mut p, r) }
+
+@export("carnage_degager")
+pub fn carnage_degager(s: solides.Scene, mut p: solides.Vec3, r: f64) -> u32 { if solides.degager(s, mut p, r) { 1 } else { 0 } }
+
+@export("carnage_bousculer")
+pub fn carnage_bousculer(mut l: [solides.Zombie]) { solides.bousculer(mut l) }
+
+@export("carnage_bouger")
+pub fn carnage_bouger(s: solides.Scene, t: terrain.Terrain, mut l: [solides.Morceau], pesanteur: f64, dt: f64, graine: u32) {
+    let g = graine
+    for m in mut l { solides.bouger(s, t, mut m, pesanteur, dt, mut g) }
+}

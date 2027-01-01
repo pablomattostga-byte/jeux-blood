@@ -1,0 +1,77 @@
+namespace solides
+
+const ZERO: Vec3 = Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+
+priv fn vec(x: f64, y: f64, z: f64) -> Vec3 { Vec3 { x, y, z } }
+
+/// Une voiture de 4 m sur 2, haute d'un mètre, à cet endroit, l'avant vers +x.
+priv fn auto(p: Vec3, v: Vec3) -> Voiture {
+    let bas = Caisse { centre: ZERO, demi: vec(2.0, 0.5, 1.0) }
+    let haut = Caisse { centre: vec(0.0, 0.8, 0.0), demi: vec(1.0, 0.3, 0.8) }
+    Voiture { p, v, avant: vec(1.0, 0.0, 0.0), haut: vec(0.0, 1.0, 0.0), droite: vec(0.0, 0.0, 1.0), caisses: [bas, haut] }
+}
+
+priv fn bloc(x: f64, z: f64, cap: f64, mur: f64) -> Bloc {
+    Bloc { x, z, cosinus: std.f64.cos(cap), sinus: std.f64.sin(cap), long: 2.0, large: 1.0, sommet: 2.0, mur }
+}
+
+priv fn presque(a: f64, b: f64) -> bool { std.f64.abs(a - b) < 0.000000001 }
+
+test "une boule contre le flanc ressort sur le côté" {
+    let v = auto(ZERO, ZERO)
+    assert toucher(v, vec(0.5, 0.0, 1.2), 0.4, false) is .Some(c) && presque(c.fond, 0.2) && c.dir.z == 1.0 && c.dir.x == 0.0
+}
+
+test "trop loin, rien ne se touche" {
+    let v = auto(ZERO, ZERO)
+    assert toucher(v, vec(0.0, 0.0, 1.5), 0.4, false) is .None
+    assert toucher(v, vec(9.0, 0.0, 0.0), 0.4, false) is .None
+}
+
+test "un corps debout n'est jamais poussé vers le haut" {
+    let v = auto(ZERO, ZERO)
+    let dessus = vec(0.1, 0.85, 0.0)
+    assert toucher(v, dessus, 0.4, false) is .Some(a) && a.dir.y == 1.0
+    assert toucher(v, dessus, 0.4, true) is .Some(b) && b.dir.y == 0.0
+}
+
+test "la foule ne se superpose plus" (seed: u64, mut random: std.Tape) {
+    let l: [Zombie; 12] = [Zombie { x: 0.0, z: 0.0, debout: 1.0 }; 12]
+    for i in 0..12 {
+        l[i].x = random.pick(300).to_f64() / 100.0
+        l[i].z = random.pick(300).to_f64() / 100.0 + i.to_f64() / 1000.0
+    }
+    l[5].debout = 0.0
+    let fige = l[5]
+    for _ in 0..200 { bousculer(mut l) }
+    assert l[5].x == fige.x && l[5].z == fige.z
+    for i in 0..12 {
+        for j in (i + 1)..12 {
+            if i == 5 || j == 5 { continue }
+            assert std.f64.hypot(l[i].x - l[j].x, l[i].z - l[j].z) > 0.8
+        }
+    }
+}
+
+/// La règle des murs : où que l'on soit, on en ressort, et jamais en s'enfonçant ailleurs.
+test "on ne reste jamais dans un mur" (seed: u64, mut random: std.Tape) {
+    let b = bloc(10.0, -4.0, random.pick(628).to_f64() / 100.0, 1.0)
+    for _ in 0..200 {
+        let p = vec(6.0 + random.pick(800).to_f64() / 100.0, random.pick(300).to_f64() / 100.0, random.pick(800).to_f64() / 100.0 - 8.0)
+        let avant = p
+        let _ = sortir(b, mut p, 0.3, false)
+        let u = (p.x - b.x) * b.cosinus - (p.z - b.z) * b.sinus
+        let w = (p.x - b.x) * b.sinus + (p.z - b.z) * b.cosinus
+        assert std.f64.abs(u) > 2.2999 || std.f64.abs(w) > 1.2999 || p.y > 2.2999 || presque(u, 0.0) || presque(w, 0.0)
+        assert std.f64.hypot(p.x - avant.x, p.z - avant.z) < 2.4
+    }
+}
+
+test "une rotation reste une rotation" (seed: u64, mut random: std.Tape) {
+    let q = Quat { x: 0.0, y: 0.0, z: 0.0, w: 1.0 }
+    for _ in 0..50 {
+        q = tourner(autour(vec(0.6, 0.0, 0.8), random.pick(600).to_f64() / 100.0), q)
+        q = glisser(q, allonger(q), random.pick(100).to_f64() / 100.0)
+        assert std.f64.abs(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w - 1.0) < 0.000001
+    }
+}

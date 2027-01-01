@@ -1,6 +1,7 @@
 // Le ralenti de fin de partie : on garde en mémoire où étaient les voitures, et on rejoue le plus beau crash. Les règles disent ce qui mérite d'être retenu (« filmer »), ici on note et on remontre.
 import * as C from 'cannon-es';
-import { brancher, borne, flamber, hasard, R, moi, monde, murs, partie, repousser, sol, voitures } from './regles.js';
+import { brancher, borne, flamber, hasard, R, moi, monde, partie, sol, voitures } from './regles.js';
+import { gene as bouche } from './pont.js';
 import { calciner, refaire, couper } from './dessin.js';
 import { jeter } from './particules.js';
 import { bruitDeChoc } from './sons.js';
@@ -27,9 +28,8 @@ function garder() { prise.images = bobine.filter(i => i.t > prise.t - AVANT && i
 function gene(angle) { // ce qui boucherait la vue, de ce côté-là, du début à la fin : un toit, une rampe, une passerelle, un mur
   const n = voitures.indexOf(prise.v) * PAR, { images } = prise; let total = 0;
   for (const i of [images[0], images[images.length >> 1], images.at(-1)]) for (let d = 1.5; d <= 8.5; d += 1) {
-    const x = i.v[n] + Math.cos(angle) * d, z = i.v[n + 2] + Math.sin(angle) * d, y = i.v[n + 1] + 0.3 + 0.17 * d, p = new C.Vec3(x, y, z);
-    for (const o of murs) repousser(o, p, 0.5, false);
-    if (sol(x, z, Infinity) > y || Math.hypot(p.x - x, p.y - y, p.z - z) > 0.01) total++;
+    const x = i.v[n] + Math.cos(angle) * d, z = i.v[n + 2] + Math.sin(angle) * d, y = i.v[n + 1] + 0.3 + 0.17 * d;
+    if (sol(x, z, Infinity) > y || bouche(x, y, z, 0.5)) total++;
   }
   return total;
 }

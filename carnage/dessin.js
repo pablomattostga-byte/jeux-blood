@@ -6,9 +6,10 @@ import { zombie, PLUS, YEUX, colosse, brasColosse, PLANTES, TRAINE, OBJETS, fani
 import { voiture, garee, marteau, PIVOT, eclair, ELECTRODE, mobiles, livreur, pneu, GROSSEUR, VITRE } from './carrosseries.js';
 import {
   brancher, borne, vers, R, pouvoirs, etat, monde, CASE, N, DEMI, carte, route, pointRoute, niveaux, hauteur, nature, dalle, LARGEUR, EPAISSEUR, REBORD, pistes, portes, passerelles,
-  tablier, sol, RAYON, moi, rivaux, voitures, troupe, lieuPrise, TAILLE, MILIEU, TROUPE, zombies, hausse, GEANT, PORTEE, ECRASE, colosses, MORCEAUX, morceaux, murs, repousser,
+  tablier, sol, RAYON, moi, rivaux, voitures, troupe, lieuPrise, TAILLE, MILIEU, TROUPE, zombies, hausse, GEANT, PORTEE, ECRASE, colosses, MORCEAUX, morceaux,
   partie,
 } from './regles.js';
+import { gene } from './pont.js';
 import { scene, rendu, etage, caches, eclairer, rendre as composer } from './image.js';
 import { grener, plan, terrain } from './matieres.js';
 import { eclats, jeter, teinte, animerParticules } from './particules.js';
@@ -453,7 +454,7 @@ const regarder = cap => regard.set(Math.cos(cap), 0, -Math.sin(cap));
 function degager(p) { // un mur entre la voiture et la caméra : on se rapproche
   for (let f = 0.2; f <= 1; f += 0.1) {
     coin.lerpVectors(p, camera.position, f);
-    if (murs.some(o => { const q = moule.position.copy(coin); repousser(o, q, 0.4, false); return q.distanceToSquared(coin) > 1e-6; })) { camera.position.lerpVectors(p, camera.position, Math.max(0.25, f - 0.12)); camera.position.y += 0.6; break; }
+    if (gene(coin.x, coin.y, coin.z, 0.4)) { camera.position.lerpVectors(p, camera.position, Math.max(0.25, f - 0.12)); camera.position.y += 0.6; break; }
   }
 }
 function cadrer(dt) {

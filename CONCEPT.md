@@ -57,7 +57,7 @@ Moche, mais pas mou : caméra, secousses et son des chocs existent en version si
 
 **Conseils de la première course :** `CONSEILS` dans `carriere.js` : dérapage, saut, figure, pouvoir ; chacun disparaît quand le geste est fait. **Vibrations** sur les gros chocs (Android seulement).
 
-`carriere.js` ne contient que des fonctions pures : premier candidat au passage en Blood.
+`carriere.js` ne contient que des fonctions pures.
 
 **La Cité, à sa demande :** quatrième circuit, urbain, en quadrillage de rues à l'américaine. `PLAN_CITE` dit ce qu'il y a dans chaque pâté de maisons (tours, pavillons et jardins, boutiques et parking, chantier, parc), `MAILLES` où passent les rues, `loger` (`regles.js`) les bâtit. La course suit la ligne jaune ; toutes les autres rues se roulent aussi, et les poursuivants y tournent aux carrefours (`pister`). Un circuit ajouté s'ouvre à qui avait déjà gagné le précédent (`lireProgres`).
 
@@ -70,7 +70,9 @@ Moche, mais pas mou : caméra, secousses et son des chocs existent en version si
 **Affichage :** tout ce qui s'écrit longe les bords, les pédales sont des contours transparents ; rien au milieu.
 
 ## Technique
-- JavaScript, sans Blood et sans étape de construction. Three.js pour l'image, cannon-es (`RaycastVehicle`) pour la physique, chargés depuis cdn.jsdelivr.net en versions fixées.
+- **Passage en Blood, à sa demande, pour tout ce qui est possible.** Déjà en Blood (`carnage/blood/`) : `courbe` et `terrain` (route, pistes, relief, passerelles, hauteur du sol), `solides` (bousculade des zombies, chocs contre voitures et blocs, morceaux). `exports.blood` est ce que la page peut appeler, `pont.js` le seul fichier JavaScript qui l'appelle. Après tout changement en Blood : `outils/noyau-carnage.sh` (tests, contrôle, compilation), qui réécrit `carnage/noyau.js` ; ce fichier est gardé dans git, et la page marche sans rien construire.
+- Encore en JavaScript : la conduite, les adversaires et la partie, liés à cannon-es. La physique de cannon-es fait le plus gros du temps de calcul : c'est la prochaine étape, et la plus risquée pour la sensation de conduite. L'image, le son et la page y resteront.
+- Le reste en JavaScript, sans étape de construction. Three.js pour l'image, cannon-es (`RaycastVehicle`) pour la physique, chargés depuis cdn.jsdelivr.net en versions fixées.
 - Tout dans `carnage/` : `reglages.js` (toutes les valeurs à régler, rien d'autre), `monde.js` (circuits, types d'objets, objets posés, véhicules à choisir, adversaires : des données, rien d'autre), `formes.js`, `modeles.js` et `carrosseries.js` (formes 3D, calcul pur), `index.html`, et le code :
   - `regles.js` : toutes les règles (circuit, physique, conduite, adversaires, zombies, dégâts, score, garage). Ni scène, ni page, ni son : il tourne aussi sous Node. De three, seulement le calcul (vecteurs, rotations, courbes, teintes).
   - `dessin.js` (scène, modèles, éclats, caméra), `sons.js`, `musique.js`, `interface.js` (compteurs, garage, commandes, curseurs, éditeur) : ils lisent les règles et n'en contiennent aucune.
@@ -78,7 +80,6 @@ Moche, mais pas mou : caméra, secousses et son des chocs existent en version si
   - Les règles n'appellent jamais l'écran : elles annoncent (`note`, `jeter`, `bosseler`, `annoncer`…) et chaque fichier s'y branche avec `brancher({ … })`. Sans branchement, l'annonce se perd sans erreur.
 - **Monde reçu de l'éditeur** (`ajouts`, `retraits`) : ajouter les `ajouts` à la liste d'objets du circuit concerné (`OBJETS_DUNES`, …) ; un retrait vise soit une ligne de cette liste, à supprimer, soit un objet semé par la graine, à exclure du remplissage.
 - **Curseurs dans le jeu** pour chaque valeur de `reglages.js`, et un bouton qui copie les valeurs. Le joueur règle lui-même et colle le résultat.
-- Blood : à rediscuter seulement si le prototype plaît.
 
 ## Budget
 - Ne rien ajouter qui ne serve pas la question de l'étape. Pas de décor.

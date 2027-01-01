@@ -1,0 +1,322 @@
+/// Les petits chocs : ce qui cogne une voiture ou un bloc sans passer par le moteur physique.
+/// Les zombies se bousculent, butent contre les caisses et les murs ; les morceaux rebondissent puis se couchent.
+/// x et z à plat, y vers le haut ; une voiture a son avant, son haut et sa droite.
+namespace solides
+
+pub const MAX_VOITURES: u64 = 24
+pub const MAX_BLOCS: u64 = 2048
+
+@repr(C)
+@derive(Copy)
+pub struct Vec3 {
+    pub x: f64
+    pub y: f64
+    pub z: f64
+}
+
+/// Une rotation.
+@repr(C)
+@derive(Copy)
+pub struct Quat {
+    pub x: f64
+    pub y: f64
+    pub z: f64
+    pub w: f64
+}
+
+/// Une boîte de carrosserie : son centre et ses demi-tailles, le long de l'avant, du haut et de la droite.
+@repr(C)
+@derive(Copy)
+pub struct Caisse {
+    pub centre: Vec3
+    pub demi: Vec3
+}
+
+@repr(C)
+pub struct Voiture {
+    pub p: Vec3
+    pub v: Vec3
+    pub avant: Vec3
+    pub haut: Vec3
+    pub droite: Vec3
+    pub caisses: [Caisse; 2]
+}
+
+/// Un objet droit : mur, caisse, tronc. `mur` : rien ne le déplace, les morceaux rebondissent dessus.
+@repr(C)
+@derive(Copy)
+pub struct Bloc {
+    pub x: f64
+    pub z: f64
+    pub cosinus: f64
+    pub sinus: f64
+    pub long: f64
+    pub large: f64
+    pub sommet: f64
+    pub mur: f64
+}
+
+/// Tout à zéro : personne, rien.
+@repr(C)
+pub struct Scene {
+    pub nb_voitures: u32
+    pub nb_blocs: u32
+    pub voitures: [Voiture; 24]
+    pub blocs: [Bloc; 2048]
+}
+
+/// Un éclat, une roue, un corps renversé ou une moitié de voiture.
+@repr(C)
+pub struct Morceau {
+    pub p: Vec3
+    pub v: Vec3
+    pub q: Quat
+    /// L'axe autour duquel il tourne, et à quelle vitesse.
+    pub axe: Vec3
+    pub tour: f64
+    /// Sa taille en vol, puis sa demi-épaisseur une fois couché.
+    pub r: f64
+    pub plat: f64
+    pub age: f64
+    /// Comment il finit couché ; `tombe` à zéro : pas encore décidé.
+    pub couche: Quat
+    pub tombe: f64
+    /// La voiture dont il vient, qu'il ne cogne pas ; -1 : aucune.
+    pub de: f64
+    /// La force de son choc contre la première voiture, pour le son ; 0 : aucun.
+    pub bruit: f64
+}
+
+@repr(C)
+@derive(Copy)
+pub struct Zombie {
+    pub x: f64
+    pub z: f64
+    /// À zéro, il ne bouscule personne : en l'air, accroché ou tombé.
+    pub debout: f64
+}
+
+/// La sortie la plus courte : de combien, et dans quelle direction.
+@repr(C)
+@derive(Copy)
+pub struct Choc {
+    pub fond: f64
+    pub dir: Vec3
+}
+
+priv fn scalaire(a: Vec3, b: Vec3) -> f64 { a.x * b.x + a.y * b.y + a.z * b.z }
+
+priv fn signe(x: f64) -> f64 { if x < 0.0 { -1.0 } else if x > 0.0 { 1.0 } else { 0.0 } }
+
+priv fn fois(a: Vec3, k: f64) -> Vec3 { Vec3 { x: a.x * k, y: a.y * k, z: a.z * k } }
+
+priv fn plus(a: Vec3, b: Vec3) -> Vec3 { Vec3 { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z } }
+
+/// La part du chemin faite en `dt`, à cette vivacité, quel que soit le nombre d'images par seconde.
+priv fn vers(vivacite: f64, dt: f64) -> f64 { 1.0 - std.f64.exp(-vivacite * dt) }
+
+/// Une boule de rayon `r` touche-t-elle la voiture ? `debout` : repoussée sur les côtés, jamais vers le haut.
+pub fn toucher(v: Voiture, p: Vec3, r: f64, debout: bool) -> Option<Choc> {
+    let d = Vec3 { x: p.x - v.p.x, y: p.y - v.p.y, z: p.z - v.p.z }
+    if std.f64.abs(d.x) + std.f64.abs(d.z) > 5.0 || std.f64.abs(d.y) > 3.5 { return .None }
+    let a = scalaire(d, v.avant)
+    let h = scalaire(d, v.haut)
+    let c = scalaire(d, v.droite)
+    for i in 0..2 {
+        let b = v.caisses[i]
+        let ea = a - b.centre.x
+        let eh = h - b.centre.y
+        let ec = c - b.centre.z
+        let fa = b.demi.x + r - std.f64.abs(ea)
+        let fh = b.demi.y + r - std.f64.abs(eh)
+        let fc = b.demi.z + r - std.f64.abs(ec)
+        if fa <= 0.0 || fh <= 0.0 || fc <= 0.0 { continue }
+        let choc = Choc { fond: fa, dir: fois(v.avant, if ea < 0.0 { -1.0 } else { 1.0 }) }
+        if !debout && fh < choc.fond { choc = Choc { fond: fh, dir: fois(v.haut, if eh < 0.0 { -1.0 } else { 1.0 }) } }
+        if fc < choc.fond { choc = Choc { fond: fc, dir: fois(v.droite, if ec < 0.0 { -1.0 } else { 1.0 }) } }
+        return .Some(choc)
+    }
+    .None
+}
+
+/// Les voitures qu'un corps debout touche, une par bit. `haut` : sa taille, pieds en `p`.
+pub fn contacts(s: Scene, p: Vec3, haut: f64, r: f64) -> u32 {
+    let m: u32 = 0
+    for i in 0..s.nb_voitures {
+        let y = std.f64.min(p.y + haut, std.f64.max(p.y, s.voitures[i].p.y))
+        if toucher(s.voitures[i], Vec3 { x: p.x, y, z: p.z }, r, true) is .Some(_) { m = m | 1 << i }
+    }
+    m
+}
+
+/// Sort un point d'un bloc : par le côté le plus proche, ou par le toit s'il n'est pas `debout`.
+/// Rend la direction de sortie à plat si c'est par un côté ; `toit` si c'est par le haut.
+@derive(Copy)
+enum Sortie { Aucune, Toit, Cote { x: f64, z: f64 } }
+
+priv fn sortir(b: Bloc, mut p: Vec3, r: f64, debout: bool) -> Sortie {
+    let dx = p.x - b.x
+    let dz = p.z - b.z
+    let portee = b.long + b.large + r
+    if std.f64.abs(dx) > portee || std.f64.abs(dz) > portee { return .Aucune }
+    let u = dx * b.cosinus - dz * b.sinus
+    let w = dx * b.sinus + dz * b.cosinus
+    let fu = b.long + r - std.f64.abs(u)
+    let fw = b.large + r - std.f64.abs(w)
+    let fh = if debout { 9.0 } else { b.sommet + r - p.y }
+    if fu <= 0.0 || fw <= 0.0 || fh <= 0.0 { return .Aucune }
+    if fh < fu && fh < fw {
+        p.y += fh
+        return .Toit
+    }
+    let gu = if fu < fw { fu * signe(u) } else { 0.0 }
+    let gw = if fu < fw { 0.0 } else { fw * signe(w) }
+    let x = gu * b.cosinus + gw * b.sinus
+    let z = gw * b.cosinus - gu * b.sinus
+    p.x += x
+    p.z += z
+    .Cote { x, z }
+}
+
+/// Écarte un corps debout de tous les objets.
+pub fn ecarter(s: Scene, mut p: Vec3, r: f64) {
+    for i in 0..s.nb_blocs { let _ = sortir(s.blocs[i], mut p, r, true) }
+}
+
+/// Écarte un point des murs ; la caméra s'en sert. Rend vrai s'il a fallu le bouger.
+pub fn degager(s: Scene, mut p: Vec3, r: f64) -> bool {
+    let bouge = false
+    for i in 0..s.nb_blocs {
+        if s.blocs[i].mur == 0.0 { continue }
+        if sortir(s.blocs[i], mut p, r, false) is .Toit | .Cote { .. } { bouge = true }
+    }
+    bouge
+}
+
+/// Ils se bousculent au lieu de se superposer.
+pub fn bousculer(mut l: [Zombie]) {
+    let n = l.len()
+    for i in 0..n {
+        if l[i].debout == 0.0 { continue }
+        for j in (i + 1)..n {
+            let dx = l[j].x - l[i].x
+            let dz = l[j].z - l[i].z
+            let d2 = dx * dx + dz * dz
+            if d2 > 0.8 || d2 < 0.000001 || l[j].debout == 0.0 { continue }
+            let d = std.f64.sqrt(d2)
+            let k = (0.9 - d) / d / 2.0
+            l[i].x -= dx * k
+            l[i].z -= dz * k
+            l[j].x += dx * k
+            l[j].z += dz * k
+        }
+    }
+}
+
+// ---------- Les morceaux ----------
+
+priv fn tourner(a: Quat, b: Quat) -> Quat {
+    Quat {
+        x: a.x * b.w + a.w * b.x + a.y * b.z - a.z * b.y,
+        y: a.y * b.w + a.w * b.y + a.z * b.x - a.x * b.z,
+        z: a.z * b.w + a.w * b.z + a.x * b.y - a.y * b.x,
+        w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
+    }
+}
+
+priv fn autour(axe: Vec3, angle: f64) -> Quat {
+    let s = std.f64.sin(angle / 2.0)
+    Quat { x: axe.x * s, y: axe.y * s, z: axe.z * s, w: std.f64.cos(angle / 2.0) }
+}
+
+/// Une rotation entre `a` et `b`, à la part `t`, par le plus court.
+priv fn glisser(a: Quat, b: Quat, t: f64) -> Quat {
+    let c = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w
+    let sens = if c < 0.0 { -1.0 } else { 1.0 }
+    c *= sens
+    if c >= 1.0 { return a }
+    let s = std.f64.sqrt(1.0 - c * c)
+    let ka = 1.0 - t
+    let kb = t
+    if s > 0.0001 {
+        let angle = std.f64.atan2(s, c)
+        ka = std.f64.sin((1.0 - t) * angle) / s
+        kb = std.f64.sin(t * angle) / s
+    }
+    kb *= sens
+    let q = Quat { x: a.x * ka + b.x * kb, y: a.y * ka + b.y * kb, z: a.z * ka + b.z * kb, w: a.w * ka + b.w * kb }
+    let n = std.f64.sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w)
+    Quat { x: q.x / n, y: q.y / n, z: q.z / n, w: q.w / n }
+}
+
+/// Allongé, dans la direction où il est en train de tomber.
+priv fn allonger(q: Quat) -> Quat {
+    let x = 2.0 * (q.x * q.y - q.w * q.z)
+    let z = 2.0 * (q.y * q.z + q.w * q.x)
+    let demi = std.f64.atan2(z, -x) / 2.0
+    let k = 0.7071067811865476
+    Quat { x: std.f64.sin(demi) * k, y: std.f64.sin(demi) * k, z: std.f64.cos(demi) * k, w: std.f64.cos(demi) * k }
+}
+
+/// Un instant de la vie d'un morceau : il vole, rebondit sur les murs, les voitures et le sol, puis s'allonge.
+pub fn bouger(s: Scene, t: terrain.Terrain, mut m: Morceau, pesanteur: f64, dt: f64, mut graine: u32) {
+    m.age += dt
+    m.bruit = 0.0
+    m.v.y -= pesanteur * dt
+    m.p = plus(m.p, fois(m.v, dt))
+    if m.v.x * m.v.x + m.v.z * m.v.z > 0.05 {
+        for i in 0..s.nb_blocs { if s.blocs[i].mur != 0.0 { rebondir(s.blocs[i], mut m) } }
+    }
+    for i in 0..s.nb_voitures {
+        if m.de != i.to_f64() && toucher(s.voitures[i], m.p, m.r, false) is .Some(c) { heurter(c, s.voitures[i].v, i == 0, mut m, mut graine) }
+    }
+    let pose = m.tour < 1.5
+    let bas = terrain.sol(t, m.p.x, m.p.z, m.p.y) + if pose { m.plat } else { std.f64.max(m.plat, m.r * 0.8) }
+    if m.p.y < bas {
+        m.p.y = bas
+        m.v.y = if m.v.y < -2.0 { m.v.y * -0.4 } else { 0.0 }
+        let k = std.f64.exp(-5.0 * dt)
+        m.v.x *= k
+        m.v.z *= k
+        m.tour *= std.f64.exp(-4.0 * dt)
+        if pose {
+            if m.tombe == 0.0 {
+                m.couche = allonger(m.q)
+                m.tombe = 1.0
+            }
+            m.q = glisser(m.q, m.couche, vers(14.0, dt))
+        }
+    }
+    if !pose { m.q = tourner(autour(m.axe, m.tour * dt), m.q) }
+}
+
+priv fn rebondir(b: Bloc, mut m: Morceau) {
+    match sortir(b, mut m.p, m.r, false) {
+        .Aucune => ()
+        .Toit => {
+            m.v = Vec3 { x: m.v.x * 0.9, y: std.f64.abs(m.v.y) * 0.3, z: m.v.z * 0.9 }
+        }
+        .Cote { x, z } => {
+            let n = std.f64.hypot(x, z)
+            if n > 0.0 {
+                let vn = (m.v.x * x + m.v.z * z) / n
+                if vn < 0.0 {
+                    m.v.x -= 1.4 * vn * x / n
+                    m.v.z -= 1.4 * vn * z / n
+                }
+            }
+        }
+    }
+}
+
+priv fn heurter(c: Choc, u: Vec3, premiere: bool, mut m: Morceau, mut graine: u32) {
+    m.p = plus(m.p, fois(c.dir, c.fond))
+    let force = (m.v.x - u.x) * c.dir.x + (m.v.y - u.y) * c.dir.y + (m.v.z - u.z) * c.dir.z
+    if force >= 0.0 { return }
+    m.v = plus(m.v, fois(c.dir, -1.35 * force))
+    if force < -3.0 {
+        m.v.y += -force * 0.2 * terrain.tirer(mut graine)
+        m.tour = std.f64.min(18.0, -force * 0.7)
+        if premiere { m.bruit = -force }
+    }
+}

@@ -2,7 +2,7 @@
 
 Réponds en français, court.
 
-**Projet en cours : le prototype `carnage/`, en JavaScript.** Lis `CONCEPT.md` et rien d'autre : ni le skill Blood, ni les règles ci-dessous, ni `outils/verifier.sh`. Le joueur autorise le push direct sur `main`.
+**Projet en cours : le prototype `carnage/`, en JavaScript, qui passe peu à peu en Blood.** Lis `CONCEPT.md`. Pour toucher à `carnage/blood/`, lis aussi le skill Blood et les « Conventions » ci-dessous, puis lance `outils/noyau-carnage.sh` ; sinon, rien d'autre, ni `outils/verifier.sh`. Le joueur autorise le push direct sur `main`.
 
 # Docteur Bocal, en Blood (terminé, seulement si on te le demande)
 
