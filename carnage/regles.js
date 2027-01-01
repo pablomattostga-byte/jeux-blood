@@ -1749,7 +1749,7 @@ lireProgres();
 function garderProgres() { memoire.ecrire(cleProgres, JSON.stringify(progres)); }
 // Trois façons de gagner un circuit, une seule suffit
 const BUTS = { tour: ['Tours', 2], explosion: ['Épaves', 1.5], zombie: ['Zombies', 1.5] }; // nom affiché, et combien de fois plus en Survie
-const viser3 = type => Math.ceil(carte.but[type] * (progres.survie ? BUTS[type][1] : 1));
+const viser3 = (type, c = carte) => Math.ceil(c.but[type] * (progres.survie ? BUTS[type][1] : 1));
 function encaisserCredits() { // le score de la partie devient des crédits, une seule fois
   const gain = Math.round((partie.score * R.creditScore / 100 + (partie.gagnee ? R.creditVictoire : 0)) * NIVEAUX[progres.niveau].gain) - (partie.verse ?? 0);
   if (gain > 0) { partie.verse = (partie.verse ?? 0) + gain; progres.credits += gain; garderProgres(); }

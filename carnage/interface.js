@@ -112,7 +112,7 @@ function afficherChoix() {
   $('circuit').textContent = `${vu + 1}. ${c.nom}`;
   $('niveau').textContent = NIVEAUX[vuN].nom;
   const s = SPECIAUX[v.special];
-  $('but').textContent = ATELIER[apercu] ? effet(v, apercu) : etabli ? `${s.nom} : ${s.mot}` : ferme ? `Fermé : gagne d'abord ${vuN ? `${c.nom} en ${NIVEAUX[vuN - 1].nom}` : CIRCUITS[vu - 1].nom}.` : `Pour gagner : ${viser3('tour')} tours, ou ${viser3('explosion')} épaves, ou ${viser3('zombie')} zombies.${arrivent.length ? ` Nouveau : ${arrivent.join(', ')}.` : ''}${vuN ? ` Crédits ×${String(NIVEAUX[vuN].gain).replace('.', ',')}.` : ''}`;
+  $('but').textContent = ATELIER[apercu] ? effet(v, apercu) : etabli ? `${s.nom} : ${s.mot}` : ferme ? `Fermé : gagne d'abord ${vuN ? `${c.nom} en ${NIVEAUX[vuN - 1].nom}` : CIRCUITS[vu - 1].nom}.` : `Pour gagner : ${viser3('tour', c)} tours, ou ${viser3('explosion', c)} épaves, ou ${viser3('zombie', c)} zombies.${arrivent.length ? ` Nouveau : ${arrivent.join(', ')}.` : ''}${vuN ? ` Crédits ×${String(NIVEAUX[vuN].gain).replace('.', ',')}.` : ''}`;
   const trophee = !aMoi(v) && v.trophee !== undefined;
   $('partir').textContent = trophee ? `Chef : ${CIRCUITS[v.trophee].nom}` : ferme ? 'Circuit fermé' : aMoi(v) ? 'Partir' : progres.credits >= v.prix ? `Acheter, ${v.prix} crédits` : `Il faut ${v.prix} crédits`;
   $('partir').classList.toggle('non', trophee || ferme || (!aMoi(v) && progres.credits < v.prix));
@@ -161,9 +161,14 @@ $('circuit').onclick = e => {
   montrerStade();
 };
 $('niveau').onclick = e => { vuN = (vuN + 1) % NIVEAUX.length; note(440 + 90 * vuN, 0.08, 0.12); e.currentTarget.blur(); montrerStade(); };
-function montrerStade() { if (!estFerme() && (vu !== progres.circuit || vuN !== progres.niveau)) { changerStade(vu, vuN); garer(); } else afficherChoix(); }
+let bientot = 0; // bâtir un circuit prend un instant : on attend que le doigt s'arrête, le nom change tout de suite
+function montrerStade() { afficherChoix(); clearTimeout(bientot); bientot = setTimeout(batirStade, 250); }
+function batirStade() { // fermé aussi : son décor se regarde
+  clearTimeout(bientot);
+  if (vu !== progres.circuit || vuN !== progres.niveau) { changerStade(vu, vuN); garer(); }
+}
 function garer() {
-  const avant = beta;
+  const avant = beta; clearTimeout(bientot);
   rentrer();
   if (beta !== avant) etabli = false; // le curseur a changé : l'autre sauvegarde
   vu = progres.circuit; vuN = progres.niveau;
@@ -175,7 +180,7 @@ $('precedente').onclick = () => { prendre(voiture - 1); note(440, 0.08, 0.12); }
 $('suivante').onclick = () => { prendre(voiture + 1); note(494, 0.08, 0.12); };
 $('partir').onclick = e => {
   const v = VEHICULES[voiture];
-  e.currentTarget.blur();
+  e.currentTarget.blur(); batirStade();
   if (estFerme()) { note(160, 0.2, 0.2, 'square'); return; }
   if (!aMoi(v)) { // acheter d'abord, partir ensuite
     if (!acheter()) { note(160, 0.2, 0.2, 'square'); return; }
