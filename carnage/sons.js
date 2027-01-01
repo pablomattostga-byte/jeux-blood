@@ -96,4 +96,4 @@ for (const e of ['pointerdown', 'pointerup', 'touchend', 'keydown']) addEventLis
 document.addEventListener('visibilitychange', () => document.hidden ? son?.ctx.suspend() : son?.ctx.resume());
 
 brancher({ note, bouffee, bruitDeChoc, bruitMou, bruitSec });
-export { note, sonContinu };
+export { note, bruitDeChoc, sonContinu };

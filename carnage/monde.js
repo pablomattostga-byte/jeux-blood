@@ -74,12 +74,12 @@ export const CARACTERES = {
 };
 
 // La difficulté : un palier de 0 à 9 = le circuit (0 à 3) + 2 × le niveau choisi (0 à 3). « des » (rivaux, zombies) : le palier où ils arrivent.
-// Gagner un circuit ouvre le suivant au même niveau, et le même circuit au niveau au-dessus. gain : ce que valent les crédits.
+// Gagner la course d'un circuit ouvre sa mission et le même circuit au niveau au-dessus ; réussir la mission ouvre le circuit suivant. gain : ce que valent les crédits.
 export const NIVEAUX = [{ nom: 'Facile', gain: 1 }, { nom: 'Normal', gain: 1.4 }, { nom: 'Difficile', gain: 2 }, { nom: 'Enfer', gain: 3 }];
 export const DURETE = { // par palier : ce qui multiplie les réglages
   agressivite: [0.35, 0.55, 0.75, 0.9, 1, 1.15, 1.3, 1.45, 1.6, 1.7],
   allure: [0.85, 0.9, 0.95, 0.98, 1, 1.03, 1.06, 1.09, 1.12, 1.14],
-  solidite: [0.7, 0.8, 0.9, 1, 1, 1.1, 1.2, 1.35, 1.5, 1.6],
+  solidite: [1.1, 1.15, 1.2, 1.2, 1.25, 1.3, 1.4, 1.5, 1.6, 1.7], // une épave l'est pour de bon : elle se mérite
   brutalite: [0.5, 0.7, 0.85, 1, 1, 1.1, 1.2, 1.3, 1.4, 1.5],
   degats: [0.6, 0.75, 0.9, 1, 1, 1.1, 1.2, 1.35, 1.5, 1.6], // ceux que tu reçois
 };
@@ -92,7 +92,7 @@ const rival = (nom, des, caractere, couleur) => {
 };
 export const RIVAUX = [
   rival('Anguille', 0, 'pilote', '#4a7f9c'), rival('Toupie', 0, 'zinzin', '#c9a24f'), rival('Teigne', 0, 'crampon', '#5f6f4a'), rival('Guillotine', 0, 'pilote', '#4b4a55'), rival('Puce', 0, 'froussard', '#b0753c'),
-  rival('Scorpion', 1, 'belier', '#8a3a2a'), rival('Enclume', 1, 'belier', '#6d7178'), rival('Faucheuse', 2, 'bouchon', '#7c8450'), rival('Bourrasque', 3, 'kamikaze', '#a8604a'), rival('Mastodonte', 4, 'crampon', '#8a6f5a'),
+  rival('Scorpion', 0, 'belier', '#8a3a2a'), rival('Enclume', 0, 'belier', '#6d7178'), rival('Faucheuse', 1, 'bouchon', '#7c8450'), rival('Bourrasque', 2, 'kamikaze', '#a8604a'), rival('Mastodonte', 3, 'crampon', '#8a6f5a'),
 ];
 
 // Une seule sorte d'objet. Un bloc : longueur, hauteur, épaisseur, x, y, z, couleur, angle.
@@ -316,17 +316,24 @@ const OBJETS_CITE = [
 ];
 // Les circuits, dans l'ordre où ils se débloquent. relief multiplie les bosses ; sol : [terre, terre, sable, sable] ; ville : un plan de pâtés de maisons plutôt que des arbres au hasard ; obstacles : ce qui borde la route, pour y écraser les rivaux ; debris : ce que laisse sa plante une fois cassée ; allure : celle des adversaires ; musique : pas par minute et demi-tons autour du mi.
 // but : en gagner un seul suffit. Tours et épaves sont pour le mode Chrono, le mode Survie en demande davantage.
+// Une mission par circuit : un seul objectif, un temps compté que rien ne rallonge. Gagner la course l'ouvre ; la réussir ouvre le circuit suivant.
+const MISSIONS = [
+  { type: 'fuite', nom: 'Le fuyard', temps: 100, proie: 'Puce', ordre: 'Rattrape-le !', mot: 'Un pilote file avec ta paie. Rattrape-le et détruis-le.', perdu: 'Il s’est échappé' },
+  { type: 'depots', nom: 'Feu d’artifice', temps: 110, combien: 5, ordre: 'Fais sauter cinq dépôts !', mot: 'Fais sauter cinq dépôts de barils. La flèche montre le plus proche.', perdu: 'Trop de barils debout' },
+  { type: 'meute', nom: 'La meute', temps: 120, ordre: 'Tiens deux minutes !', mot: 'Ils sont tous après toi, et ils reviennent. Survis deux minutes, sur une seule vie.', perdu: 'La meute t’a eu' },
+  { type: 'chef', nom: 'Dernière sortie', temps: 120, ordre: 'Abats le chef !', mot: 'Le chef quitte la ville dans deux minutes. Détruis-le avant.', perdu: 'Il a quitté la ville' },
+];
 export const CIRCUITS = [
-  { nom: 'Les Dunes', plante: 'cactus', graine: 7, relief: 1, allure: 1, ambiance: 'desert', revetement: 'asphalte', obstacles: ['rocher', 'muret'], sol: ['#a88763', '#9c7b58', '#e3b765', '#d9ab59'], piste: ['#7d5f42', '#8f7050'], but: { tour: 3, explosion: 25, zombie: 80 },
+  { nom: 'Les Dunes', plante: 'cactus', graine: 7, relief: 1, allure: 1, ambiance: 'desert', revetement: 'asphalte', obstacles: ['rocher', 'muret'], sol: ['#a88763', '#9c7b58', '#e3b765', '#d9ab59'], piste: ['#7d5f42', '#8f7050'], but: { tour: 3, zombie: 80 }, mission: MISSIONS[0],
     route: [
   [-250, -40], [-235, -215], [-70, -275], [50, -170], [205, -265], [310, -120],
   [215, 15], [300, 175], [150, 290], [5, 185], [-130, 285], [-295, 180],
 ], musique: { tempo: 126, ton: 0 }, chemins: CHEMINS_DUNES, passerelles: PASSERELLES_DUNES, objets: OBJETS_DUNES },
-  { nom: 'La Saline', plante: 'arbreMort', graine: 23, relief: 0.8, allure: 1.08, ambiance: 'plein', revetement: 'beton', eau: 0.55, obstacles: ['conteneur', 'muret'], sol: ['#b9b0a4', '#ada498', '#efeae0', '#e2dccf'], piste: ['#857b70', '#978d80'], but: { tour: 3, explosion: 32, zombie: 110 },
+  { nom: 'La Saline', plante: 'arbreMort', graine: 23, relief: 0.8, allure: 1.08, ambiance: 'plein', revetement: 'beton', eau: 0.55, obstacles: ['conteneur', 'muret'], sol: ['#b9b0a4', '#ada498', '#efeae0', '#e2dccf'], piste: ['#857b70', '#978d80'], but: { tour: 3, zombie: 110 }, mission: MISSIONS[1],
     route: [[-300, -100], [-270, -280], [-100, -310], [10, -200], [130, -100], [260, -180], [325, -20], [295, 180], [165, 215], [60, 100], [-60, 60], [-130, 170], [-70, 290], [-250, 305], [-320, 110]], musique: { tempo: 116, ton: -3 }, chemins: CHEMINS_SALINE, passerelles: PASSERELLES_SALINE, objets: OBJETS_SALINE },
-  { nom: 'Le Canyon', plante: 'arbreMort', graine: 41, relief: 1.35, allure: 1.15, ambiance: 'crepuscule', revetement: 'asphalte', obstacles: ['rocher', 'rocher', 'muret'], sol: ['#8e4f38', '#824732', '#c97c49', '#bd7141'], piste: ['#5f3325', '#70402e'], but: { tour: 3, explosion: 40, zombie: 140 },
+  { nom: 'Le Canyon', plante: 'arbreMort', graine: 41, relief: 1.35, allure: 1.15, ambiance: 'crepuscule', revetement: 'asphalte', obstacles: ['rocher', 'rocher', 'muret'], sol: ['#8e4f38', '#824732', '#c97c49', '#bd7141'], piste: ['#5f3325', '#70402e'], but: { tour: 3, zombie: 140 }, mission: MISSIONS[2],
     route: [[-310, 0], [-215, -120], [-310, -250], [-160, -315], [-60, -180], [60, -300], [215, -300], [180, -150], [315, -60], [195, 60], [315, 190], [200, 310], [60, 200], [-60, 305], [-210, 285], [-150, 130], [-240, 110]], musique: { tempo: 134, ton: -2 }, chemins: CHEMINS_CANYON, passerelles: PASSERELLES_CANYON, objets: OBJETS_CANYON },
-  { nom: 'La Cité', plante: 'lampadaire', graine: 58, relief: 0.15, allure: 1.15, ambiance: 'couvert', revetement: 'asphalte', ville: PLAN_CITE, mailles: MAILLES, obstacles: ['muret', 'conteneur'], sol: ['#6f7a4c', '#5d6a43', '#85827c', '#77746f'], piste: ['#4f4b4a', '#5c5855'], but: { tour: 3, explosion: 45, zombie: 160 },
+  { nom: 'La Cité', plante: 'lampadaire', graine: 58, relief: 0.15, allure: 1.15, ambiance: 'couvert', revetement: 'asphalte', ville: PLAN_CITE, mailles: MAILLES, obstacles: ['muret', 'conteneur'], sol: ['#6f7a4c', '#5d6a43', '#85827c', '#77746f'], piste: ['#4f4b4a', '#5c5855'], but: { tour: 3, zombie: 160 }, mission: MISSIONS[3],
     debris: [[0.24, 1.6, 0.24, 0, 0.8, 0, '#4c5157'], [0.2, 1.8, 0.2, 0, 2.5, 0, '#5a6067'], [1.6, 0.16, 0.16, 0.6, 5, 0, '#4c5157'], [0.7, 0.2, 0.4, 1.3, 4.9, 0, '#fff1c4']],
     route: rues([[-300, 60], [-300, -300], [-60, -300], [-60, -60], [60, -60], [60, -300], [300, -300], [300, 60], [180, 60], [180, 300], [-60, 300], [-60, 180], [-300, 180]]), musique: { tempo: 142, ton: 2 }, chemins: [], passerelles: PASSERELLES_CITE, objets: OBJETS_CITE },
 ];

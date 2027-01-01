@@ -152,10 +152,10 @@ const ordre = [];
 function animerParticules(dt, camera) {
   if (dt > 0 && !partie.garage) soulever(dt, camera);
   const oeil = camera.position; n = 0; feux.length = 0; ordre.length = 0;
-  for (const v of voitures) if (v.vie < 0.65) {
+  for (const v of voitures) if (v.vie < 0.8) { // fumée claire, puis noire, puis les flammes : on voit qui achever
     if (Math.random() < dt * 45 * (1 - v.vie)) { // elle fume, puis elle brûle
       const feu = v.vie < 0.3 && Math.random() < 0.5;
-      jeter(v.lieu, [hasard(1), 3, hasard(1)], feu ? '#ff7a1f' : v.vie < 0.4 ? '#2a2624' : '#77706b', 0.4, feu ? 0.5 : 1.3, 0, 1.6);
+      jeter(v.lieu, [hasard(1), 3, hasard(1)], feu ? '#ff7a1f' : v.vie < 0.5 ? '#2a2624' : '#9a938c', 0.4, feu ? 0.5 : 1.3, 0, 1.6);
     }
     if (v.vie < 0.3) feux.push([v.lieu.x, v.lieu.y + 1, v.lieu.z, 1.6 + Math.sin(monde.time * 17 + v.lieu.x) * 0.5]);
   }

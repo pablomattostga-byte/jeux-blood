@@ -3,11 +3,12 @@ import { REGLAGES } from './reglages.js';
 import { VEHICULES, CARACTERES, TYPES, POUVOIRS, SPECIAUX, CIRCUITS, ATELIER, NIVEAUX, CHEF_DES, ZOMBIES } from './monde.js';
 import {
   brancher, borne, memoire, R, origine, base, pouvoirs, etat, capRoute, NEUTRE, moi, chef, rivaux, remettre, objets, asseoir, ajouts, retraits, poserObjet, oterObjet,
-  partie, progres, beta, BUTS, viser3, commencer, prixReparation, reparable, payerReparation, cloturer, aMoi, niveau, niveauSuivant, essayer, voiture, choisirVoiture, acheter, prixPiece,
+  partie, progres, beta, BUTS, viser3, VAGUES, missionOuverte, depotProche, commencer, prixReparation, reparable, payerReparation, cloturer, aMoi, niveau, niveauSuivant, essayer, voiture, choisirVoiture, acheter, prixPiece,
   ameliorable, ameliorer, auMaximum, aSpecial, specialAchetable, acheterSpecial, chargee, utiliser, changerMode, changerStade, rentrer,
 } from './regles.js';
 import { regard, regarder, porte, debosseler, formerFantome, placerFantome, dimensionner } from './dessin.js';
 import { note } from './sons.js';
+import { projeter, couperFilm, enFilm } from './film.js';
 
 const $ = id => document.getElementById(id);
 const ecrits = {};
@@ -32,14 +33,19 @@ function viser(id, p, mot = '') { // flèche et distance vers un point
   $(id).firstElementChild.style.transform = `rotate(${Math.atan2(dz * regard.x - dx * regard.z, dx * regard.x + dz * regard.z)}rad)`;
   ecrire(id, mot + Math.round(Math.hypot(dx, dz)) + ' m', $(id).lastElementChild);
 }
+let projete = false; // le film de cette partie est passé
+addEventListener('pointerdown', () => enFilm() && couperFilm());
 function tableau() {
   const p = partie;
   const jauge = Math.round(borne(moi.vie, 0, 1) * 100); // la jauge n'apparaît qu'entamée
   if (ecrits.vie !== jauge) { ecrits.vie = jauge; $('etat').hidden = jauge > 99; $('vie').style.width = jauge + '%'; $('vie').style.background = jauge < 35 ? '#ff3b1f' : jauge < 65 ? '#ffb02e' : '#8fd14a'; }
-  ecrire('buts', Object.keys(BUTS).map(k => `${BUTS[k][0]} ${p[k]}/${viser3(k)}` + (k === 'tour' ? `, check-points ${p.arceaux}/${R.arceaux}` : '')).join('\n') + (chef.absente ? '' : `\n${chef.type.nom} ${chef.vaincu ? 'hors jeu' : Math.ceil(chef.vie * 100) + ' %'}`));
-  if (p.finie) { if (p.finie > 1.2 && $('fin').hidden) bilan(); return; } // le bilan arrive un peu après, pour ne pas le toucher par erreur
-  ecrire('chrono', p.survie ? '♥'.repeat(Math.min(p.vies, 6)) || '0' : R.depart ? Math.ceil(p.chrono) : '∞');
-  $('chrono').classList.toggle('urgent', p.survie ? p.vies < 2 : !!R.depart && p.chrono < 10);
+  const etatDe = v => `${v.type.nom} ${v.vaincu ? 'hors jeu' : Math.ceil(v.vie * 100) + ' %'}`, m = p.mission;
+  ecrire('buts', m ? `${m.nom}\n${m.type === 'depots' ? `Dépôts ${p.sautes}/${m.combien}` : p.proie ? etatDe(p.proie) : 'Reste en vie'}`
+    : [`Rivaux\u00a0: ${p.restants} restant${p.restants > 1 ? 's' : ''}${p.survie ? `, vague ${p.vague}/${VAGUES}` : ''}`, ...Object.keys(BUTS).map(k => `${BUTS[k][0]} ${p[k]}/${viser3(k)}` + (k === 'tour' ? `, check-points ${p.arceaux}/${R.arceaux}` : '')), ...chef.absente ? [] : [etatDe(chef)]].join('\n'));
+  const film = enFilm(); document.body.classList.toggle('cinema', film); // d'abord son plus beau crash, puis le bilan, un peu après pour ne pas le toucher par erreur
+  if (p.finie) { if (!film && p.finie > 1.2 && $('fin').hidden) { if (!projete) { projete = true; if (projeter()) return; } bilan(); } return; }
+  ecrire('chrono', p.survie ? '♥'.repeat(Math.min(p.vies, 6)) || '0' : m || R.depart ? Math.ceil(p.chrono) : '∞');
+  $('chrono').classList.toggle('urgent', p.survie ? p.vies < 2 : (m || !!R.depart) && p.chrono < 10);
   const prix = prixReparation(), peut = reparable();
   if ($('reparer').hidden === peut) $('reparer').hidden = !peut;
   if (peut) ecrire('reparer', prix ? `Réparer ${prix} cr` : 'Réparer');
@@ -51,7 +57,7 @@ function bilan() {
   $('bilan-titre').textContent = p.titre;
   $('bilan-score').textContent = p.score;
   $('bilan-record').textContent = `${p.ouvre?.length ? `Débloqué : ${p.ouvre.join(', ')}. ` : ''}${p.score > record ? 'Nouveau record. ' : `Record : ${record}. `}+${credits} crédits`;
-  $('changer').textContent = p.nouveau ? (p.nouveau[1] > progres.niveau ? `Passer en ${NIVEAUX[p.nouveau[1]].nom}` : 'Circuit suivant') : 'Garage';
+  $('changer').textContent = p.nouveau ? (p.nouveau[2] ? 'Mission' : p.nouveau[1] > progres.niveau ? `Passer en ${NIVEAUX[p.nouveau[1]].nom}` : 'Circuit suivant') : 'Garage';
   const n = (k, mot) => `${k} ${mot}${k > 1 ? 's' : ''}`, total = objets.filter(o => o.nom === 'sablier').length;
   $('bilan-detail').textContent = `${n(p.zombie, 'zombie')}, ${n(p.explosion, 'voiture')}, ${n(p.colosse, 'colosse')}, ${n(p.tour, 'tour')}, ${p.sablier} sablier${p.sablier > 1 ? 's' : ''} sur ${total}, ${n(p.caisson, 'caisson')}, ${n(p.passerelle, 'passerelle')}, ${n(p.derapage, 'turbo')}, ${n(p.figure, 'acrobatie')}, vol le plus long ${p.volMax.toFixed(1).replace('.', ',')} s, enchaînement ×${p.meilleur}, tenu ${min}:${sec}`;
   $('fin').hidden = false;
@@ -61,7 +67,7 @@ $('reparer').onclick = e => {
   annoncer('Réparée'); note(784, 0.12, 0.2); note(1047, 0.2, 0.2, 'triangle', 0.1);
 };
 function demarrer() {
-  commencer();
+  commencer(); projete = false;
   $('fin').hidden = $('garage').hidden = true; document.body.classList.remove('au-garage');
 }
 $('rejouer').onclick = e => { pleinEcran(); demarrer(); lireCommandes(); e.currentTarget.blur(); };
@@ -77,8 +83,8 @@ function afficher() { // à chaque image
   if (ecrits.brume !== voile) { ecrits.brume = voile; $('brume').style.opacity = voile; }
   ecrire('saut', moi.tempsAir > 0.1 ? 'Figure' : 'Saut');
   ecrire('vitesse', Math.round(moi.corps.velocity.length() * 3.6));
-  viser('porte', porte);
-  const v = rivaux.filter(v => !v.morte).sort((a, b) => a.lieu.distanceTo(moi.lieu) - b.lieu.distanceTo(moi.lieu))[0];
+  const m = partie.mission, v = partie.proie ?? rivaux.filter(v => !v.morte).sort((a, b) => a.lieu.distanceTo(moi.lieu) - b.lieu.distanceTo(moi.lieu))[0];
+  viser('porte', m ? m.type === 'depots' && depotProche() : porte);
   viser('rival', v?.lieu, v ? `${v.type.nom}, ${CARACTERES[v.type.caractere].nom.toLowerCase()}` + (v.attaque ? '\u00a0! ' : ' ') : '');
   if (v) { $('jauge').style.width = v.vie * 100 + '%'; $('jauge').style.background = $('rival').firstElementChild.firstElementChild.style.fill = v.type.couleur; }
   editer();
@@ -103,18 +109,20 @@ function prendre(k, vue = null) {
   afficherChoix();
 }
 let vu = progres.circuit, vuN = progres.niveau; // le circuit et le niveau montrés ; fermés, ils se regardent mais ne se jouent pas
-const estFerme = () => vu > progres.ouverts[vuN];
+const sansCourse = () => progres.mission && !missionOuverte(vu, vuN); // la mission s'ouvre en gagnant la course
+const estFerme = () => vu > progres.ouverts[vuN] || sansCourse();
 const nouveautes = p => Object.values(ZOMBIES).filter(z => z.pluriel && z.des === p).map(z => z.pluriel); // ceux qui arrivent à ce palier
+const gain = n => n ? ` Crédits ×${String(NIVEAUX[n].gain).replace('.', ',')}.` : '';
 function afficherChoix() {
   const v = VEHICULES[voiture], c = CIRCUITS[vu], ferme = estFerme(), arrivent = nouveautes(vu + 2 * vuN);
   $('credits').textContent = beta ? 'Bêta : tout est ouvert' : `${progres.credits} crédits`;
-  $('mode').textContent = progres.survie ? `Survie : ${R.vies} vies` : 'Contre la montre';
+  $('mode').textContent = progres.mission ? `Mission : ${c.mission.nom}` : progres.survie ? `Survie : ${R.vies} vies` : 'Contre la montre';
   $('circuit').textContent = `${vu + 1}. ${c.nom}`;
   $('niveau').textContent = NIVEAUX[vuN].nom;
   const s = SPECIAUX[v.special];
-  $('but').textContent = ATELIER[apercu] ? effet(v, apercu) : etabli ? `${s.nom} : ${s.mot}` : ferme ? `Fermé : gagne d'abord ${vuN ? `${c.nom} en ${NIVEAUX[vuN - 1].nom}` : CIRCUITS[vu - 1].nom}.` : `Pour gagner : ${viser3('tour', c)} tours, ou ${viser3('explosion', c)} épaves, ou ${viser3('zombie', c)} zombies.${arrivent.length ? ` Nouveau : ${arrivent.join(', ')}.` : ''}${vuN ? ` Crédits ×${String(NIVEAUX[vuN].gain).replace('.', ',')}.` : ''}`;
+  $('but').textContent = ATELIER[apercu] ? effet(v, apercu) : etabli ? `${s.nom} : ${s.mot}` : vu > progres.ouverts[vuN] ? `Fermé : gagne d'abord ${vuN ? `${c.nom} en ${NIVEAUX[vuN - 1].nom}` : `la mission « ${CIRCUITS[vu - 1].mission.nom} »`}.` : ferme ? `Mission fermée : gagne d'abord ce circuit contre la montre ou en survie.` : progres.mission ? `${c.mission.mot}${gain(vuN)}` : `Pour gagner : ${viser3('tour', c)} tours, ou tous les rivaux détruits${progres.survie ? ` (${VAGUES} vagues)` : ''}, ou ${viser3('zombie', c)} zombies.${arrivent.length ? ` Nouveau : ${arrivent.join(', ')}.` : ''}${gain(vuN)}`;
   const trophee = !aMoi(v) && v.trophee !== undefined;
-  $('partir').textContent = trophee ? `Chef : ${CIRCUITS[v.trophee].nom}` : ferme ? 'Circuit fermé' : aMoi(v) ? 'Partir' : progres.credits >= v.prix ? `Acheter, ${v.prix} crédits` : `Il faut ${v.prix} crédits`;
+  $('partir').textContent = trophee ? `Chef : ${CIRCUITS[v.trophee].nom}` : ferme ? progres.mission && vu <= progres.ouverts[vuN] ? 'Mission fermée' : 'Circuit fermé' : aMoi(v) ? 'Partir' : progres.credits >= v.prix ? `Acheter, ${v.prix} crédits` : `Il faut ${v.prix} crédits`;
   $('partir').classList.toggle('non', trophee || ferme || (!aMoi(v) && progres.credits < v.prix));
   if (trophee) $('mot').textContent = `Pas à vendre. Détruis son pilote dans ${c === CIRCUITS[v.trophee] ? 'ce circuit' : `« ${CIRCUITS[v.trophee].nom} »`}${v.trophee < CHEF_DES ? ', à partir de Normal,' : ''} et ce véhicule est à toi.`;
   $('atelier').textContent = apercu ? 'Annuler' : etabli ? 'Retour' : 'Atelier'; $('atelier').disabled = !aMoi(v);
@@ -161,14 +169,9 @@ $('circuit').onclick = e => {
   montrerStade();
 };
 $('niveau').onclick = e => { vuN = (vuN + 1) % NIVEAUX.length; note(440 + 90 * vuN, 0.08, 0.12); e.currentTarget.blur(); montrerStade(); };
-let bientot = 0; // bâtir un circuit prend un instant : on attend que le doigt s'arrête, le nom change tout de suite
-function montrerStade() { afficherChoix(); clearTimeout(bientot); bientot = setTimeout(batirStade, 250); }
-function batirStade() { // fermé aussi : son décor se regarde
-  clearTimeout(bientot);
-  if (vu !== progres.circuit || vuN !== progres.niveau) { changerStade(vu, vuN); garer(); }
-}
+function montrerStade() { changerStade(vu, vuN); garer(); } // fermé aussi : son décor se regarde
 function garer() {
-  const avant = beta; clearTimeout(bientot);
+  const avant = beta;
   rentrer();
   if (beta !== avant) etabli = false; // le curseur a changé : l'autre sauvegarde
   vu = progres.circuit; vuN = progres.niveau;
@@ -180,7 +183,7 @@ $('precedente').onclick = () => { prendre(voiture - 1); note(440, 0.08, 0.12); }
 $('suivante').onclick = () => { prendre(voiture + 1); note(494, 0.08, 0.12); };
 $('partir').onclick = e => {
   const v = VEHICULES[voiture];
-  e.currentTarget.blur(); batirStade();
+  e.currentTarget.blur();
   if (estFerme()) { note(160, 0.2, 0.2, 'square'); return; }
   if (!aMoi(v)) { // acheter d'abord, partir ensuite
     if (!acheter()) { note(160, 0.2, 0.2, 'square'); return; }

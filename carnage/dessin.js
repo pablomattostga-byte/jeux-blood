@@ -13,12 +13,15 @@ import { scene, rendu, etage, caches, eclairer, rendre as composer } from './ima
 import { grener, plan, terrain } from './matieres.js';
 import { eclats, jeter, teinte, animerParticules } from './particules.js';
 
-const decor = []; // les images que le circuit suivant remplacera
+const decors = new Map(); let decor = []; // par circuit : son sol et ses passerelles, gardés pour que revenir soit immédiat
 function paysage() {
-  for (const x of decor.splice(0)) { scene.remove(x); x.geometry.dispose(); x.material.map?.dispose(); x.material.dispose(); }
-  terrasser(); daller(); signaler();
+  for (const x of decor) scene.remove(x);
+  const vu = decors.get(carte); decor = vu?.decor ?? [];
+  if (vu) { for (const x of decor) scene.add(x); caches[0] = decor[0]; semis = vu.semis; vuX = 1e9; }
+  else { terrasser(); daller(); semer(); decors.set(carte, { decor, semis }); }
+  signaler();
   modeles.rocher.teintes = [0, 1, 2].map(k => new THREE.Color(carte.sol[k]).multiplyScalar(0.95 + k * 0.12));
-  modeles.arbre.changer(PLANTES[carte.plante]); semer();
+  modeles.arbre.changer(PLANTES[carte.plante]);
 }
 function terrasser() { // le sol
   const points = [], uv = [], faces = [];
@@ -76,7 +79,7 @@ function troupeau(blocs, max, habit = sec(), vivant = false) { // beaucoup d'exe
 const champVu = new THREE.Frustum(), bulle = new THREE.Sphere(), vue = new THREE.Matrix4(), lieux = new THREE.Vector3();
 const visible = (x, y, z, rayon) => { bulle.center.set(x, y, z); bulle.radius = rayon; return lieux.distanceToSquared(bulle.center) < (rayon + 14) ** 2 || champVu.intersectsSphere(bulle); }; // tout près, son ombre peut entrer dans l'image
 function deuxFinesses(forme, max, net, rayon, loin = 420, habit) {
-  const t = { rangs: [], pres: troupeau(forme(1), max, habit), simple: troupeau(forme(0), max, habit), changer(f) { for (const [m, q] of [[t.pres, 1], [t.simple, 0]]) { m.geometry.dispose(); m.geometry = modele(f(q)); } } };
+  const t = { rangs: [], pres: troupeau(forme(1), max, habit), simple: troupeau(forme(0), max, habit), connus: new Map(), changer(f) { const g = t.connus.get(f) ?? [modele(f(1)), modele(f(0))]; t.connus.set(f, g); [t.pres.geometry, t.simple.geometry] = g; } };
   t.simple.castShadow = false;
   t.trier = () => {
     let a = 0, b = 0;
@@ -140,6 +143,7 @@ for (const v of troupe) {
   vetir(v);
 }
 function vetir(v) { // les tôles et les roues du véhicule que les règles viennent de lui donner
+  recoller(v);
   const p = v.profil, [l, , e] = p.caisse, [k1 = 1, k2 = 1, l1 = 1, l2 = 1] = GROSSEUR[p.modele] ?? [];
   for (const t of [...v.toles.splice(0), ...v.lueurs?.splice(0) ?? []]) { v.auto.remove(t); t.geometry.dispose(); t.material.dispose(); }
   const tole = pieces => { const t = new THREE.Mesh(modele(pieces, true), peinture()); t.castShadow = t.receiveShadow = true; v.auto.add(t); v.toles.push(t); return t; };
@@ -217,14 +221,45 @@ function marteler(dt) { // l'onde de choc : il s'arme pendant le bond, passe par
   const a = m.rotation.z += (but - m.rotation.z) * Math.min(1, dt * vite), k = 1 + 0.4 * borne(a / COUP, 0, 1); // il grandit en frappant : sinon il n'atteindrait pas le sol
   m.scale.setScalar(k); m.position.set(PIVOT[0] - k * (PIVOT[0] * Math.cos(a) - PIVOT[1] * Math.sin(a)), PIVOT[1] - k * (PIVOT[0] * Math.sin(a) + PIVOT[1] * Math.cos(a)), 0);
 }
-function calciner(v) { for (const t of v.toles) { t.material.color.set('#1b1817'); t.material.froisse.value = 1; } for (const r of v.roues) r.pivot.visible = false; }
-function refaire(v) { for (const t of v.toles) t.material.color.copy(t.userData.couleur); for (const r of v.roues) r.pivot.visible = true; debosseler(v); }
+// ---------- Une voiture coupée en deux : chaque tôle donne ses triangles de devant à l'une, ceux de derrière à l'autre, et une cloison noire ferme la coupe ----------
+const cloison = modele([pave([0.1, 0.55, 1.5, 0, 0.1, 0, '#14100f'], 0), pave([0.14, 0.12, 1.2, 0, -0.2, 0, '#5a5350'], 0)]), noircie = sec();
+function couper(v) {
+  recoller(v);
+  const quart = v.profil.caisse[0] / 4, m = v.moitie = new THREE.Group(); scene.add(m);
+  for (const t of v.toles) {
+    const g = t.geometry, x = g.attributes.position, i = g.index.array, devant = [], derriere = [];
+    for (let k = 0; k < i.length; k += 3) ((x.getX(i[k]) + x.getX(i[k + 1]) + x.getX(i[k + 2])) / 3 + t.position.x > 0 ? devant : derriere).push(i[k], i[k + 1], i[k + 2]);
+    const suite = new THREE.BufferGeometry(); suite.attributes = g.attributes; suite.setIndex(derriere);
+    const b = new THREE.Mesh(suite, t.material); b.position.copy(t.position); b.position.x += quart; b.quaternion.copy(t.quaternion); b.castShadow = true; m.add(b);
+    t.userData.entiere = g.index; g.setIndex(devant);
+  }
+  const a = new THREE.Mesh(cloison, noircie), b = a.clone(); a.position.x = 0.04; b.position.x = quart - 0.04; v.auto.add(a); m.add(b); v.cloison = a;
+}
+function recoller(v) {
+  if (!v.moitie) return;
+  for (const b of v.moitie.children) if (b.geometry !== cloison) { b.geometry.attributes = {}; b.geometry.dispose(); }
+  for (const t of v.toles) if (t.userData.entiere) { t.geometry.setIndex(t.userData.entiere); t.userData.entiere = null; }
+  scene.remove(v.moitie); v.auto.remove(v.cloison); v.moitie = null;
+}
+function arracher(v, face) { // ce qui dépasse de ce côté a disparu, et la tôle est enfoncée
+  const [l, , e] = v.profil.caisse, axe = face < 2 ? 'X' : 'Z', s = face % 2 ? -1 : 1, bord = face < 2 ? l / 2 - 0.06 : e / 2 - 0.03;
+  for (const t of v.toles) { const p = t.geometry.attributes.position, u = t.position[axe.toLowerCase()]; for (let i = 0; i < p.count; i++) if (s * (p['get' + axe](i) + u) > bord) p['set' + axe](i, s * bord - u); p.needsUpdate = true; }
+  bosseler(v, pied.set(face < 2 ? s * l / 2 : 0, 0.3, face < 2 ? 0 : s * e / 2).applyMatrix4(v.auto.matrixWorld).clone(), 22);
+}
+const CHARBON = new THREE.Color('#1b1817');
+function noircir(v) { // plus elle est abîmée, plus elle est noire de suie ; la tienne reste lisible
+  const k = v.morte ? -1 : Math.round(borne(0.7 - v.vie, 0, 0.7) / 0.7 * 8) / 8 * (v === moi ? 0.4 : 0.75); if (k === v.suie || k < 0) return;
+  v.suie = k; for (const t of v.toles) t.material.color.copy(t.userData.couleur).lerp(CHARBON, k);
+}
+function calciner(v) { v.suie = 1; for (const t of v.toles) { t.material.color.set('#1b1817'); t.material.froisse.value = 1; } for (const r of v.roues) r.pivot.visible = false; }
+function refaire(v) { v.suie = 0; recoller(v); for (const t of v.toles) t.material.color.copy(t.userData.couleur); for (const r of v.roues) r.pivot.visible = true; debosseler(v); }
 function rouler() { // chaque voiture là où la physique l'a mise
   for (const v of troupe) v.auto.visible = !v.absente;
   for (const v of voitures) {
     v.auto.position.copy(v.lieu); v.auto.quaternion.copy(v.tourne); v.auto.scale.y = v.plate ? 0.45 : 1;
     if (v.toupille) v.auto.rotateY(v.toupille);
-    v.auto.updateMatrixWorld();
+    v.auto.updateMatrixWorld(); noircir(v);
+    if (v.moitie && v.arriere) { v.moitie.position.copy(v.arriere.p); v.moitie.quaternion.copy(v.arriere.q); }
     v.vehicule.wheelInfos.forEach((r, i) => {
       v.roues[i].pivot.position.y = Math.min(-0.2, r.chassisConnectionPointLocal.y - r.suspensionLength); // jamais à travers le capot
       v.roues[i].pivot.rotation.y = r.steering; v.roues[i].axe.rotation.z = r.rotation;
@@ -340,16 +375,16 @@ function dessinerColosses() {
 
 // ---------- Morceaux ----------
 const pose = new THREE.Matrix4(), giration = new THREE.Quaternion(), grandeur = new THREE.Vector3(), pied = new THREE.Vector3();
-const blanche = o => grener(new THREE.MeshLambertMaterial(), o), dur = troupeau([pave([1, 1, 1, 0, 0, 0, '#ffffff'], 0.07)], MORCEAUX, blanche({ echelle: 0.8 })), mou = troupeau(chair(), MORCEAUX, blanche({ echelle: 0.9, translucide: 0.6 }));
+const blanche = o => grener(new THREE.MeshLambertMaterial(), o), dur = troupeau([pave([1, 1, 1, 0, 0, 0, '#ffffff'], 0.07)], MORCEAUX, blanche({ echelle: 0.8 })), gomme = troupeau(pneu(0, false), 48), mou = troupeau(chair(), MORCEAUX, blanche({ echelle: 0.9, translucide: 0.6 }));
 function dessinerMorceaux() { // la chair est ronde, le bois et la tôle ont des arêtes
-  dur.count = mou.count = 0;
+  dur.count = mou.count = gomme.count = 0;
   for (const m of morceaux) {
     if (!visible(m.p.x, m.p.y, m.p.z, 2)) continue;
-    const t = m.mou ? mou : dur, i = t.count++;
+    const t = m.roue ? gomme : m.mou ? mou : dur, i = t.count++; if (m.roue && i > 47) { t.count--; continue; }
     grandeur.copy(m.dim).multiplyScalar(borne((R.dureeMorceaux - m.age) * 2, 0.001, 1));
-    t.setMatrixAt(i, pose.compose(m.p, m.q, grandeur)); t.setColorAt(i, teinte(m.couleur));
+    t.setMatrixAt(i, pose.compose(m.p, m.q, grandeur)); if (!m.roue) t.setColorAt(i, teinte(m.couleur));
   }
-  for (const t of [dur, mou]) { t.instanceMatrix.needsUpdate = true; if (t.instanceColor) t.instanceColor.needsUpdate = true; }
+  for (const t of [dur, mou, gomme]) { t.instanceMatrix.needsUpdate = true; if (t.instanceColor) t.instanceColor.needsUpdate = true; }
 }
 
 // ---------- Objets ----------
@@ -366,10 +401,10 @@ for (const m of [modeles.pavillon, modeles.conteneur, modeles.rocher, modeles.im
 modeles.sablier.pres.castShadow = modeles.caisson.pres.castShadow = false;
 
 // ---------- Ce qui traîne par terre : pierres, touffes, crânes. Tiré une fois par circuit, montré seulement près de la caméra, sans choc ----------
-const PAS = 6, COTE = Math.floor(2 * DEMI / PAS), traine = Object.entries(TRAINE).map(([nom, f]) => { const t = troupeau(f(), 420, sec({ translucide: nom === 'touffe' ? 0.8 : 0 })); t.castShadow = false; return t; }), semis = [];
+const PAS = 6, COTE = Math.floor(2 * DEMI / PAS), traine = Object.entries(TRAINE).map(([nom, f]) => { const t = troupeau(f(), 420, sec({ translucide: nom === 'touffe' ? 0.8 : 0 })); t.castShadow = false; return t; }); let semis = [];
 let vuX = 1e9, vuZ = 1e9;
 function semer() {
-  semis.length = 0; vuX = 1e9;
+  semis = []; vuX = 1e9;
   const a = k => { const s = Math.sin(k * 91.7 + carte.graine) * 43758.5453; return s - Math.floor(s); };
   for (let i = 0; i < COTE; i++) for (let j = 0; j < COTE; j++) {
     const k = i * COTE + j, x = (i + a(k)) * PAS - DEMI, z = (j + a(k + 0.3)) * PAS - DEMI, t = a(k + 0.6), ou = a(k + 0.9) < 0.75 ? nature(x, z) : 'route';
@@ -414,8 +449,19 @@ let camY = 3, champ = 60, horloge = 0, orbite = 0.7;
 const ecartAngle = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
 const regarder = cap => regard.set(Math.cos(cap), 0, -Math.sin(cap));
+function degager(p) { // un mur entre la voiture et la caméra : on se rapproche
+  for (let f = 0.2; f <= 1; f += 0.1) {
+    coin.lerpVectors(p, camera.position, f);
+    if (murs.some(o => { const q = moule.position.copy(coin); repousser(o, q, 0.4, false); return q.distanceToSquared(coin) > 1e-6; })) { camera.position.lerpVectors(p, camera.position, Math.max(0.25, f - 0.12)); camera.position.y += 0.6; break; }
+  }
+}
 function cadrer(dt) {
   const p = moi.auto.position, v = moi.corps.velocity, avant = moi.avant, part = borne(v.length() / (R.vitesseMax / 3.6), 0, 1.2);
+  if (partie.film) { // le ralenti final : de côté, au ras du sol, en tournant lentement
+    const { centre: c, angle: a } = partie.film; horloge += dt;
+    camera.position.set(c.x + Math.cos(a) * 8.5, 0, c.z + Math.sin(a) * 8.5); camera.position.y = Math.max(c.y + 1.7, hauteur(camera.position.x, camera.position.z) + 0.9);
+    degager(c); camera.lookAt(cible3.set(c.x, c.y + 0.4, c.z)); camera.fov = camera.aspect < 1 ? 74 : 52; camera.updateProjectionMatrix(); return;
+  }
   if (partie.garage) { // on tourne autour de la voiture, au-dessus du panneau
     const face = { parechocs: 0.45, moteur: 0.75, blindage: 1.25, special: 2.4 }[partie.vue]; // à l'atelier, elle présente la pièce que l'on regarde
     horloge += dt; orbite += face === undefined ? dt * 0.5 : ecartAngle(Math.atan2(avant.z, avant.x) + face + 0.3 * Math.sin(horloge * 0.8), orbite) * Math.min(1, dt * 4);
@@ -442,10 +488,7 @@ function cadrer(dt) {
   camera.position.y = Math.max(camY + R.hauteur, hauteur(camera.position.x, camera.position.z) + 1);
   const plafond = tablier(camera.position.x, camera.position.z, p.y, true) ?? tablier(p.x, p.z, p.y, true); // sous une passerelle, elle se baisse
   if (plafond) camera.position.y = Math.min(camera.position.y, plafond.ici - EPAISSEUR - 0.4);
-  for (let f = 0.2; f <= 1; f += 0.1) { // un mur entre la voiture et la caméra : on se rapproche
-    coin.lerpVectors(p, camera.position, f);
-    if (murs.some(o => { const q = moule.position.copy(coin); repousser(o, q, 0.4, false); return q.distanceToSquared(coin) > 1e-6; })) { camera.position.lerpVectors(p, camera.position, Math.max(0.25, f - 0.12)); camera.position.y += 0.6; break; }
-  }
+  degager(p);
   cible3.copy(p).addScaledVector(regard, 3); cible3.y += 1;
   camera.lookAt(cible3);
 
@@ -474,5 +517,5 @@ function dessiner(dt, reel) { // dt : temps du jeu, ralenti par les gros chocs ;
 }
 const rendre = () => composer(camera);
 
-brancher({ jeter, onde, regarder, vetir, bosseler, calciner, refaire, paysage, montrer, garnir });
-export { scene, rendu, regard, regarder, porte, eclats, debosseler, formerFantome, placerFantome, dimensionner, dessiner, rendre };
+brancher({ jeter, onde, regarder, vetir, bosseler, calciner, refaire, arracher, couper, paysage, montrer, garnir });
+export { scene, rendu, regard, regarder, porte, eclats, debosseler, calciner, refaire, couper, formerFantome, placerFantome, dimensionner, dessiner, rendre };

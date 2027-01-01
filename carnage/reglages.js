@@ -56,7 +56,9 @@ export const REGLAGES = {
     gainZombie: [0, 0, 5, 0.1, 'Temps gagné par zombie'],
     gainCoup: [0, 0, 10, 0.5, 'Temps gagné par gros choc'],
     gainToit: [0, 0, 20, 0.5, 'Temps gagné en retournant'],
-    gainExplosion: [0, 0, 40, 1, 'Temps gagné par explosion'],
+    gainExplosion: [6, 0, 40, 1, 'Temps gagné par épave (double pour un froussard ou un chef)'],
+    gainCombo: [1, 0, 10, 0.5, 'Temps gagné tous les 10 enchaînés'],
+    tempsMission: [1, 0.5, 3, 0.1, 'Temps des missions (×)'],
     durcissement: [1, 0, 4, 0.1, 'Durcissement au fil de la partie'],
     tempsCombo: [3, 0.5, 10, 0.5, 'Délai pour enchaîner (s)'],
   },
@@ -67,7 +69,8 @@ export const REGLAGES = {
     renaissance: [2.5, 0.5, 8, 0.5, 'Temps pour renaître (s)'],
     prixReparation: [3, 0, 20, 1, 'Crédits par % réparé'],
     creditScore: [5, 0, 50, 1, 'Crédits pour 100 points'],
-    creditVictoire: [1000, 0, 5000, 100, 'Crédits pour un circuit gagné'],
+    creditVictoire: [1000, 0, 5000, 100, 'Crédits pour une course gagnée'],
+    creditMission: [1500, 0, 5000, 100, 'Crédits pour une mission réussie'],
   },
   Zombies: {
     nombre: [45, 0, 150, 5, 'Nombre'],
@@ -77,6 +80,7 @@ export const REGLAGES = {
     vitesseEclat: [50, 0, 150, 5, 'Vitesse pour les éclater (km/h)'],
     masseZombie: [40, 0, 300, 5, 'Leur poids (kg, toi : 1000)'],
     ejection: [1.2, 0, 2.5, 0.1, 'Projection des morceaux'],
+    coupure: [24, 5, 99, 1, 'Choc mortel qui coupe une voiture en deux (m/s)'],
     dureeMorceaux: [15, 2, 40, 1, 'Durée des morceaux au sol (s)'],
   },
   'Zombies dangereux': {
@@ -111,6 +115,7 @@ export const REGLAGES = {
     culbute: [0.13, 0, 0.4, 0.01, 'Culbute'],
     percee: [0.5, 0, 1, 0.05, 'Vitesse que tu gardes'],
     ralenti: [1, 0, 3, 0.1, 'Ralenti sur les gros chocs'],
+    film: [1, 0, 1, 1, 'Ton plus beau crash au ralenti, en fin de partie'],
   },
   Adversaires: {
     allureCible: [95, 0, 200, 5, 'Leur vitesse (km/h, 0 = immobiles)'],
