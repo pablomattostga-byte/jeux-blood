@@ -1,5 +1,13 @@
 // Toutes les valeurs à régler : nom: [valeur, minimum, maximum, pas, 'libellé du curseur']
 export const REGLAGES = {
+  Image: { // en dernier, si besoin : le nom à afficher pour chaque valeur
+    qualite: [1, 0, 2, 1, 'Qualité', ['basse', 'moyenne', 'haute']],
+    ambiance: [0, 0, 7, 1, 'Ambiance', ['celle du circuit', 'désert doré', 'plein jour', 'crépuscule', 'ville couverte', 'neige', 'nuit', 'orage']],
+    luminosite: [1, 0.5, 2, 0.05, 'Luminosité'],
+    cinema: [1, 0, 1, 0.1, 'Couleurs de cinéma'],
+    reflets: [1, 0, 2, 0.1, 'Reflets sur les carrosseries'],
+    ombres: [1, 0, 1, 1, 'Ombres', ['non', 'oui']],
+  },
   Acrobaties: {
     saut: [7.5, 0, 15, 0.5, 'Force du saut'],
     dureeFigure: [0.6, 0.3, 1.5, 0.05, 'Durée d’une figure (s)'],

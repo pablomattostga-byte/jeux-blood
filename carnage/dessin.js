@@ -7,17 +7,7 @@ import {
   tablier, sol, RAYON, moi, rivaux, voitures, TAILLE, MILIEU, TROUPE, zombies, hausse, GEANT, PORTEE, ECRASE, colosses, MORCEAUX, morceaux, murs, repousser,
   partie, flammes,
 } from './regles.js';
-
-const scene = new THREE.Scene();
-scene.background = new THREE.Color('#dca36c');
-scene.fog = new THREE.Fog('#dca36c', 90, 330);
-scene.add(new THREE.HemisphereLight('#fff3e0', '#6b6460', 1.7));
-const soleil = new THREE.DirectionalLight('#fff', 2.2);
-soleil.castShadow = true;
-soleil.shadow.mapSize.set(1024, 1024);
-Object.assign(soleil.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, far: 110 });
-scene.add(soleil, soleil.target);
-
+import { scene, rendu, eclairer } from './image.js';
 
 const decor = []; // les images que le circuit suivant remplacera
 function paysage() {
@@ -32,7 +22,6 @@ function terrasser() { // le sol
     points.push(i * CASE - DEMI, niveaux[i][j], DEMI - j * CASE); uv.push(i / N, j / N);
     if (i < N && j < N) faces.push(a, a + N + 1, a + 1, a + N + 2, a + 1, a + N + 1);
   }
-  scene.background.set(carte.ciel); scene.fog.color.set(carte.ciel);
 
   // une seule grande image, vue du ciel : damier et route
   const T = 2048, e = T / (2 * DEMI), toile = Object.assign(document.createElement('canvas'), { width: T, height: T }), d = toile.getContext('2d');
@@ -160,6 +149,13 @@ function signaler() {
 
 // ---------- Voitures ----------
 const formeRoue = new THREE.Mesh(modele([{ m: 'roue', dim: [RAYON * 2, RAYON * 2, 0.36], y: -RAYON }]), new THREE.MeshLambertMaterial({ vertexColors: true }));
+let brille = true;
+const peinture = () => brille ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.3 }) : new THREE.MeshLambertMaterial({ vertexColors: true });
+function repeindre(reflets) { // la même carrosserie, avec ou sans reflets
+  if (reflets === brille) return;
+  brille = reflets;
+  for (const v of voitures) for (const t of v.toles) { const a = t.material, { opacity, transparent, depthWrite } = a; t.material = Object.assign(peinture(), { opacity, transparent, depthWrite }); t.material.color.copy(a.color); a.dispose(); }
+}
 for (const v of voitures) {
   v.auto = new THREE.Group(); v.toles = []; scene.add(v.auto);
   v.roues = Array.from({ length: 4 }, () => { const pivot = new THREE.Group(), axe = formeRoue.clone(); axe.castShadow = true; pivot.add(axe); v.auto.add(pivot); return { pivot, axe }; });
@@ -168,7 +164,7 @@ for (const v of voitures) {
 function vetir(v) { // les tôles et les roues du véhicule que les règles viennent de lui donner
   const p = v.profil, [l, h, e] = p.caisse, ch = p.cabine[1];
   for (const t of v.toles.splice(0)) { v.auto.remove(t); t.geometry.dispose(); t.material.dispose(); }
-  const tole = new THREE.Mesh(modele([{ m: p.modele, dim: [l, h + ch + 0.25, e + 0.1], y: -0.38, peint: p.couleur, blanche: p.blanche, roues: l / 2 - 0.68 }, ...p.plus, ...attirail(p, p.niveaux ?? { parechocs: 2, moteur: 2, blindage: 1 })]), new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const tole = new THREE.Mesh(modele([{ m: p.modele, dim: [l, h + ch + 0.25, e + 0.1], y: -0.38, peint: p.couleur, blanche: p.blanche, roues: l / 2 - 0.68 }, ...p.plus, ...attirail(p, p.niveaux ?? { parechocs: 2, moteur: 2, blindage: 1 })]), peinture());
   tole.castShadow = tole.receiveShadow = true; v.auto.add(tole); v.toles.push(tole);
   for (const t of v.toles) { t.userData.neuf = t.geometry.attributes.position.array.slice(); t.userData.couleur = t.material.color.clone(); }
   v.roues.forEach((r, i) => {
@@ -382,9 +378,6 @@ function formerFantome(nom) { const t = TYPES[nom]; fantome.geometry = t.fantome
 function placerFantome(a) { fantome.visible = !!a; if (a) { fantome.position.set(a.x, a.y, a.z); fantome.quaternion.copy(a.q); } }
 
 // ---------- Caméra ----------
-const rendu = new THREE.WebGLRenderer({ antialias: true });
-rendu.setPixelRatio(Math.min(devicePixelRatio, 2));
-rendu.shadowMap.enabled = true;
 document.body.prepend(rendu.domElement);
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 700);
 const regard = new THREE.Vector3(1, 0, 0), voulu = new THREE.Vector3(), cible3 = new THREE.Vector3();
@@ -443,9 +436,7 @@ addEventListener('resize', dimensionner); dimensionner();
 
 // ---------- Une image ----------
 function dessiner(dt, reel) { // dt : temps du jeu, ralenti par les gros chocs ; reel : temps du joueur
-  rouler();
-  soleil.target.position.copy(moi.auto.position);
-  soleil.position.copy(moi.auto.position).add(cible3.set(-14, 40, 12));
+  rouler(); eclairer(regard, repeindre);
   dessinerZombies(dt); dessinerFlammes(); dessinerColosses(); dessinerMorceaux(); animerEclats(dt); dessinerPortes(); cadrer(reel);
 }
 const rendre = () => rendu.render(scene, camera);

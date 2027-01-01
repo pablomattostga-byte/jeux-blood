@@ -219,11 +219,11 @@ const curseurs = {};
 const noter = () => memoire.ecrire('carnage', JSON.stringify({ base, valeurs: R }));
 for (const [titre, groupe] of Object.entries(REGLAGES)) {
   $('curseurs').append(Object.assign(document.createElement('h2'), { textContent: titre }));
-  for (const [nom, [, min, max, step, libelle]] of Object.entries(groupe)) {
+  for (const [nom, [, min, max, step, libelle, noms]] of Object.entries(groupe)) {
     const label = document.createElement('label'), valeur = document.createElement('output');
     const c = Object.assign(document.createElement('input'), { type: 'range', id: 'r-' + nom, min, max, step });
-    const montrer = () => { c.value = R[nom]; valeur.textContent = R[nom]; };
-    c.oninput = () => { R[nom] = +c.value; valeur.textContent = R[nom]; noter(); };
+    const montrer = () => { c.value = R[nom]; valeur.textContent = noms?.[R[nom]] ?? R[nom]; };
+    c.oninput = () => { R[nom] = +c.value; montrer(); noter(); };
     label.append(libelle, valeur, c); $('curseurs').append(label);
     curseurs[nom] = montrer; montrer();
   }

@@ -276,13 +276,13 @@ const CHEMINS_CANYON = [
 // Les circuits, dans l'ordre où ils se débloquent. relief multiplie les bosses ; sol : [terre, terre, sable, sable] ; allure : celle des adversaires.
 // but : en gagner un seul suffit. Tours et épaves sont pour le mode Chrono, le mode Survie en demande davantage.
 export const CIRCUITS = [
-  { nom: 'Les Dunes', plante: { m: 'cactus', dim: [2.3, 5, 2.3], peint: '#6f8f4a' }, graine: 7, relief: 1, allure: 1, ciel: '#dca36c', sol: ['#a88763', '#9c7b58', '#e3b765', '#d9ab59'], piste: ['#7d5f42', '#8f7050'], but: { tour: 3, explosion: 25, zombie: 80 },
+  { nom: 'Les Dunes', plante: { m: 'cactus', dim: [2.3, 5, 2.3], peint: '#6f8f4a' }, graine: 7, relief: 1, allure: 1, ambiance: 'desert', sol: ['#a88763', '#9c7b58', '#e3b765', '#d9ab59'], piste: ['#7d5f42', '#8f7050'], but: { tour: 3, explosion: 25, zombie: 80 },
     route: [
   [-250, -40], [-235, -215], [-70, -275], [50, -170], [205, -265], [310, -120],
   [215, 15], [300, 175], [150, 290], [5, 185], [-130, 285], [-295, 180],
 ], chemins: CHEMINS_DUNES, passerelles: PASSERELLES_DUNES, objets: OBJETS_DUNES },
-  { nom: 'La Saline', plante: { m: 'arbreMort', dim: [3, 5.4, 3], peint: '#8d8478' }, graine: 23, relief: 0.8, allure: 1.08, ciel: '#b4c4cc', sol: ['#b9b0a4', '#ada498', '#efeae0', '#e2dccf'], piste: ['#857b70', '#978d80'], but: { tour: 3, explosion: 32, zombie: 110 },
+  { nom: 'La Saline', plante: { m: 'arbreMort', dim: [3, 5.4, 3], peint: '#8d8478' }, graine: 23, relief: 0.8, allure: 1.08, ambiance: 'plein', sol: ['#b9b0a4', '#ada498', '#efeae0', '#e2dccf'], piste: ['#857b70', '#978d80'], but: { tour: 3, explosion: 32, zombie: 110 },
     route: [[-300, -100], [-270, -280], [-100, -310], [10, -200], [130, -100], [260, -180], [325, -20], [295, 180], [165, 215], [60, 100], [-60, 60], [-130, 170], [-70, 290], [-250, 305], [-320, 110]], chemins: CHEMINS_SALINE, passerelles: PASSERELLES_SALINE, objets: OBJETS_SALINE },
-  { nom: 'Le Canyon', plante: { m: 'arbreMort', dim: [3, 5.6, 3] }, graine: 41, relief: 1.35, allure: 1.15, ciel: '#d9825a', sol: ['#8e4f38', '#824732', '#c97c49', '#bd7141'], piste: ['#5f3325', '#70402e'], but: { tour: 3, explosion: 40, zombie: 140 },
+  { nom: 'Le Canyon', plante: { m: 'arbreMort', dim: [3, 5.6, 3] }, graine: 41, relief: 1.35, allure: 1.15, ambiance: 'crepuscule', sol: ['#8e4f38', '#824732', '#c97c49', '#bd7141'], piste: ['#5f3325', '#70402e'], but: { tour: 3, explosion: 40, zombie: 140 },
     route: [[-310, 0], [-215, -120], [-310, -250], [-160, -315], [-60, -180], [60, -300], [215, -300], [180, -150], [315, -60], [195, 60], [315, 190], [200, 310], [60, 200], [-60, 305], [-210, 285], [-150, 130], [-240, 110]], chemins: CHEMINS_CANYON, passerelles: PASSERELLES_CANYON, objets: OBJETS_CANYON },
 ];
