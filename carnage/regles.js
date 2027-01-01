@@ -1606,7 +1606,7 @@ function pas(reel) { // rend le temps écoulé dans le jeu
 
 export {
   brancher, borne, vers, hasard, memoire, R, origine, base, pouvoirs, pesanteur, etat, monde, CASE, N, DEMI, carte, route, surRoute, capRoute, pointRoute, niveaux, hauteur, nature, LARGEUR, EPAISSEUR, REBORD, pistes, distPiste, pointPiste, portes, passerelles, tablier, sol,
-  RAYON, NEUTRE, moi, chef, rivaux, voitures, placer, remettre, surLaRoute, renaitre, TAILLE, MILIEU, TROUPE, zombies, hausse, toucher, abimer, GEANT, PORTEE, ECRASE, colosses, MORCEAUX, morceaux,
+  RAYON, NEUTRE, moi, chef, rivaux, voitures, placer, remettre, PALIERS, surLaRoute, renaitre, TAILLE, MILIEU, TROUPE, zombies, hausse, toucher, abimer, GEANT, PORTEE, ECRASE, colosses, MORCEAUX, morceaux,
   objets, murs, charger, asseoir, batir, ajouts, retraits, poserObjet, oterObjet, repousser, indicePorte, partie, progres, beta, garderProgres, BUTS, viser3, commencer, gagner,
   prixReparation, reparable, payerReparation, cloturer, aMoi, niveau, amelioree, voiture, choisirVoiture, acheter, prixPiece, ameliorable, ameliorer, auMaximum, aSpecial, specialAchetable, acheterSpecial, flammes, chargee, utiliser, changerMode, changerCircuit, rentrer, pas,
 };

@@ -1,16 +1,17 @@
 // Ce qui vole : débris solides, étincelles, flammes, fumée, poussière et halos. Les règles et le dessin jettent ; ici on choisit l'aspect, on anime et on dessine en deux appels.
 import * as THREE from 'three';
-import { borne, hasard, R, pesanteur, carte, nature, hauteur, sol, moi, voitures, flammes, monde, partie } from './regles.js';
+import { borne, hasard, R, pesanteur, carte, nature, hauteur, sol, moi, PALIERS, voitures, flammes, monde, partie } from './regles.js';
 import { scene, communs, etage } from './image.js';
 import { bruit, grener } from './matieres.js';
 
 const MAX = 700, PLACE = 1100, eclats = [], moule = new THREE.Object3D(), teintes = {}, teinte = c => teintes[c] ??= new THREE.Color(c);
-const SOLIDE = -1, FUMEE = 0, FLAMME = 1, ETINCELLE = 2, HALO = 3;
+const SOLIDE = -1, FUMEE = 0, FLAMME = 1, ETINCELLE = 2, HALO = 3, CHARGE = 4; // CHARGE : les couleurs du turbo de dérapage, à lire d'un coup d'œil
 const FEU = new Set(['#ff7a1f', '#ffe08a', '#ff5a1f', '#ffb02e', '#fff0b0', '#ffd23f', '#ff3b1f']), CHAIR = '#4c7a20', CLAIR = new Set(['#b9a4ff']);
-const SOLS = { '#e6cb8f': () => carte.sol[2], '#a89e90': () => carte.sol[0] }; // la poussière prend la couleur du décor
+const TURBOS = new Set(PALIERS.map(p => p?.couleur)), SOLS = { '#e6cb8f': () => carte.sol[2], '#a89e90': () => carte.sol[0] }; // la poussière prend la couleur du décor
 
 // ---------- Jeter : même appel qu'avant, l'aspect se déduit de la couleur, du poids et du gonflement ----------
 function aspect(couleur, taille, poids, gonfle) {
+  if (TURBOS.has(couleur) && taille < 0.18) return CHARGE;
   if (gonfle) return FEU.has(couleur) ? FLAMME : FUMEE;
   if (!poids) return HALO;
   return couleur !== CHAIR && (FEU.has(couleur) || taille < 0.18) ? ETINCELLE : SOLIDE;
@@ -41,7 +42,7 @@ function soulever(dt, camera) {
     const sort = parS => Math.random() < parS * dt * q;
     if (neige > 0.3 && sort(38 * fort)) filer('#eef4fa', 0.4, 0.8, 0.45, 0.25, 2.2, FUMEE);
     if (ou === 'route') {
-      if (glisse > 4 && neige < 0.3 && sort(6 * glisse)) filer(eau > 0.4 ? '#c6d3dc' : '#d5d0cb', 0.45, 0.9, 0.3, -0.03, 2.4, FUMEE);
+      if (glisse > 4 && neige < 0.3 && sort((v.palier ? 2 : 6) * glisse)) filer(eau > 0.4 ? '#c6d3dc' : '#d5d0cb', 0.45, 0.9, 0.3, -0.03, 2.4, FUMEE);
       if (eau > 0.3 && sort(30 * fort)) filer('#c6d3dc', 0.28, 0.45, 0.55, 0.5, 2.5, FUMEE);
     } else if (neige < 0.3) {
       const c = ou === 'sable' ? carte.sol[2] : ou === 'piste' ? carte.piste[1] : carte.sol[0];
@@ -72,6 +73,7 @@ const voile = new THREE.Mesh(carre, new THREE.ShaderMaterial({
         vec2 v = ( viewMatrix * vec4( elan.xyz, 0. ) ).xy; float l = length( v ); v = l > 0.01 ? v / l : vec2( 0., 1. );
         mvPosition.xy += ( v * position.y * ( 1. + l * 0.5 ) + vec2( - v.y, v.x ) * position.x * 0.5 ) * lieu.w;
       } else { float c = cos( etat.y ), s = sin( etat.y ); mvPosition.xy += mat2( c, s, - s, c ) * position.xy * lieu.w; }
+      if ( elan.w > 2.5 ) mvPosition.xyz *= 1. - min( 0.5, 1.1 / length( mvPosition.xyz ) ); // un halo passe un peu devant, sinon le sol le coupe net
       gl_Position = projectionMatrix * mvPosition;
       #include <fog_vertex>
     }`,
@@ -88,7 +90,8 @@ const voile = new THREE.Mesh(carre, new THREE.ShaderMaterial({
         float n = texture2D( bruit, vCoin * 0.2 + vec2( vEtat.y, vEtat.y * 1.7 - temps * 0.7 ) ).b, f = 1.15 - r - vEtat.x * 0.55 + ( n - 0.5 ) * 1.1; a = smoothstep( 0., 0.35, f ); ajoute = 0.75 - 0.5 * vEtat.x;
         c = mix( vec3( 0.9, 0.09, 0.01 ), mix( vec3( 2.6, 0.75, 0.08 ), vec3( 4., 2.6, 0.9 ), smoothstep( 0.55, 1.1, f ) ), smoothstep( 0.1, 0.6, f ) ) * ( 1.1 - 0.7 * vEtat.x );
       } else if ( vEtat.z < 2.5 ) { vec2 q = abs( vCoin ); a = ( 1. - q.x ) * ( 1. - q.y * q.y ); ajoute = 1.; c *= 4.;
-      } else { a = exp( - 4.5 * r * r ) - 0.011; ajoute = 1.; } // halo
+      } else if ( vEtat.z < 3.5 ) { a = exp( - 4.5 * r * r ) - 0.011; ajoute = 1.; // halo
+      } else { a = 1. - smoothstep( 0.25, 1., r ); ajoute = 0.25; c = mix( c * c * 1.5, vec3( 1.6 ), 0.75 * ( 1. - smoothstep( 0., 0.3, r ) ) ); } // charge : cœur blanc, couleur franche, qui cache ce qu'il y a derrière
       a = max( a, 0. ) * vCouleur.a; if ( a < 0.004 ) discard;
       gl_FragColor = vec4( c, 1. );
       #include <tonemapping_fragment>
@@ -137,6 +140,9 @@ function eclairerDevant(camera) {
   faisceaux.instanceMatrix.needsUpdate = true;
 }
 
+let vu = 0; // palier du turbo déjà montré
+const roueArriere = c => { const l = moi.profil.caisse[0] / 2 - 0.55, e = moi.profil.caisse[2] / 2, p = moi.auto.position; return { x: p.x - moi.avant.x * l + moi.droite.x * c * e, y: p.y - 0.45, z: p.z - moi.avant.z * l + moi.droite.z * c * e }; };
+
 // ---------- À chaque image ----------
 const ordre = [];
 function animerParticules(dt, camera) {
@@ -174,7 +180,16 @@ function animerParticules(dt, camera) {
     if (e.genre === FUMEE) poser(...e.p, t * 2.4, c, Math.min(1, k * 8) * (1 - k) * (CLAIR.has(e.couleur) ? 0.8 : 0.55) * Math.min(1, 0.6 / t) * borne((loin - 3) / 12, 0, 1), FUMEE, k, e.tour + e.age * 0.4);
     else if (e.genre === FLAMME) poser(...e.p, t * 2.3, c, Math.min(1, (1 - k) * 3) * pres, FLAMME, k, e.tour);
     else if (e.genre === ETINCELLE) poser(...e.p, e.taille, c, 1 - k * k, ETINCELLE, k, 0, e.v);
+    else if (e.genre === CHARGE) poser(...e.p, 0.62 * (1 - 0.6 * k), c, 1, CHARGE);
     else poser(...e.p, t * 3.2, c, 1.3 * (1 - k), HALO);
+  }
+  if (moi.palier !== vu) { // un palier de plus : une gerbe de sa couleur
+    if (moi.palier > vu) for (let i = 0; i < 26; i++) { const a = i / 26 * 2 * Math.PI, u = moi.corps.velocity; jeter(roueArriere(i % 2 ? 1 : -1), [u.x * 0.8 + Math.cos(a) * 5, 2 + Math.random() * 4, u.z * 0.8 + Math.sin(a) * 5], PALIERS[moi.palier].couleur, 0.17, 0.5); }
+    vu = moi.palier;
+  }
+  if (vu) for (const c of [-1, 1]) { // tant que le turbo est prêt, les roues arrière brûlent de sa couleur
+    const p = roueArriere(c), couleur = teinte(PALIERS[vu].couleur), bat = 0.85 + 0.15 * Math.sin(monde.time * 30 + c);
+    poser(p.x, p.y, p.z, 2.6 + vu * 0.5, couleur, 0.8, HALO); poser(p.x, p.y, p.z, (0.7 + vu * 0.15) * bat, couleur, 1, CHARGE);
   }
   flammes.forEach((f, i) => { // la traînée du Brasier
     const fort = Math.min(1, f.reste, (6.2 - f.reste) * 4) * borne((Math.hypot(oeil.x - f.x, oeil.z - f.z) - 3) / 6, 0, 1), a = (monde.time * 1.6 + i * 0.37) % 1;
