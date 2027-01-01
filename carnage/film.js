@@ -18,7 +18,7 @@ function noter() { // à chaque image du jeu
   if (!R.film) return;
   if (!prise?.images) {
     const i = bobine.length >= TOUR || bobine[0]?.t < monde.time - AVANT - APRES - 0.3 ? bobine.shift() : { v: new Float32Array(TROUPE * PAR) };
-    i.t = monde.time; i.arrieres = voitures.filter(v => v.arriere).map(v => [v, v.arriere.p.clone(), v.arriere.q.clone()]);
+    i.t = monde.time; i.n = voitures.length; i.arrieres = voitures.filter(v => v.arriere).map(v => [v, v.arriere.p.clone(), v.arriere.q.clone()]);
     voitures.forEach((v, k) => i.v.set([v.lieu.x, v.lieu.y, v.lieu.z, v.tourne.x, v.tourne.y, v.tourne.z, v.tourne.w, v.vie], k * PAR)); bobine.push(i);
     if (prise && monde.time > prise.t + APRES) garder();
   }
@@ -48,6 +48,7 @@ function passer(reel) { // avance le film ; rend le temps écoulé à l'image
   while (film.i < film.images.length - 2 && film.images[film.i + 1].t <= film.t) film.i++;
   const a = film.images[film.i], b = film.images[film.i + 1], k = borne((film.t - a.t) / (b.t - a.t || 1), 0, 1), q = new C.Quaternion();
   voitures.forEach((v, n) => {
+    if (n >= a.n) { v.lieu.y = -60; return; } // elle n'était pas encore entrée en course
     const d = n * PAR, [x, y, z, qx, qy, qz, qw] = a.v.subarray(d, d + PAR), B = b.v.subarray(d, d + PAR), loin = Math.hypot(B[0] - x, B[2] - z) > 6; // replacée ailleurs : on ne la fait pas glisser
     v.lieu.set(x, y, z); v.tourne.set(qx, qy, qz, qw);
     if (!loin) { v.lieu.lerp(new C.Vec3(B[0], B[1], B[2]), k, v.lieu); v.tourne.slerp(q.set(B[3], B[4], B[5], B[6]), k, v.tourne); }

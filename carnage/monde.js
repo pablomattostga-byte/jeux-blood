@@ -83,7 +83,7 @@ export const DURETE = { // par palier : ce qui multiplie les réglages
   brutalite: [0.5, 0.7, 0.85, 1, 1, 1.1, 1.2, 1.3, 1.4, 1.5],
   degats: [0.6, 0.75, 0.9, 1, 1, 1.1, 1.2, 1.35, 1.5, 1.6], // ceux que tu reçois
 };
-export const CHEF_DES = 1;
+export const CHEF_DES = 1, CHEFS = 4; // CHEFS : combien de voitures de chef, une par circuit
 
 // La meute : les voitures du garage, une de chaque, repeintes en couleurs usées. Ce qu'elles valent vient de leur fiche ; seul le caractère change.
 const rival = (nom, des, caractere, couleur) => {
@@ -109,6 +109,8 @@ const arc = (n, clair, sombre) => { // des blocs de plus en plus penchés, pour 
 export const TYPES = {
   tremplin: { libelle: 'Tremplin', masse: 0, blocs: arc(7, '#d6d1ca', '#bdb8b1'), rampe: 13.8 }, // rampe : sa longueur au sol
   envol: { libelle: 'Grande rampe', masse: 0, blocs: arc(9, '#f2e6d0', '#ff5a2b'), rampe: 17.5 },
+  gradin: { libelle: 'Gradins', masse: 0, blocs: [[13.4, 16, 7, 0, 7, 0, '#6b625a']] }, // plus haut que ce qu'on voit : on ne saute pas par-dessus
+  projecteur: { libelle: 'Projecteur', masse: 0, blocs: [[2.2, 20, 2.2, 0, 9, 0, '#55504b']] },
   hangar: { libelle: 'Hangar', masse: 0, blocs: [[24, 7, 18, 0, 0, 0, '#a39a90']] },
   immeuble: { libelle: 'Immeuble', masse: 0, blocs: [[14, 20, 14, 0, 7, 0, '#8d8a94']] },
   tour: { libelle: 'Grande tour', masse: 0, blocs: [[16, 42, 16, 0, 16, 0, '#7d7a86']] },
@@ -314,6 +316,13 @@ const OBJETS_CITE = [
   ...poser('caisson', [335, 335], [-335, 335], [-335, -335], [335, -335], [-120, -108], [0, -135], [120, -135], [-135, 0], [135, -8], [-120, 135], [15, 118], [-240, -120], [240, -120], [-120, 240], [240, 240], [25, -215]),
   ...[[-105, -120], [14, -112], [105, -112], [-112, 14], [105, 0], [-106, 112], [-14, 112], [-240, 105], [240, 150], [120, 245], [0, 25]].flatMap(([x, z]) => depot(x, z)),
 ];
+const rond = (r, n, f, de = 0) => Array.from({ length: n }, (_, i) => { const a = de + i * 2 * Math.PI / n; return f(Math.round(r * Math.cos(a) * 10) / 10, Math.round(-r * Math.sin(a) * 10) / 10, a); });
+const OBJETS_ARENE = [
+  ...rond(117, 54, (x, z, a) => ['gradin', x, z, a + Math.PI / 2]), ...rond(127, 8, (x, z, a) => ['projecteur', x, z, a + Math.PI], 0.2), // fermée de partout
+  ...rond(34, 4, (x, z, a) => ['tremplin', x, z, a + Math.PI], 0.4), ...rond(52, 6, (x, z, a) => ['muret', x, z, a + 0.6], 0.1), ...rond(100, 5, (x, z, a) => ['conteneur', x, z, a + 0.5], 0.5),
+  ...rond(58, 4, (x, z) => depot(x, z), 1.1).flat(), ...depot(0, 0), ...rond(102, 3, (x, z) => depot(x, z), 1.9).flat(),
+  ...rond(60, 4, (x, z) => ['caisson', x, z, 0], 0.5), ...rond(20, 3, (x, z) => ['horde', x, z, 0]), ...rond(66, 5, (x, z) => ['horde', x, z, 0], 0.3),
+];
 // Les circuits, dans l'ordre où ils se débloquent. relief multiplie les bosses ; sol : [terre, terre, sable, sable] ; ville : un plan de pâtés de maisons plutôt que des arbres au hasard ; obstacles : ce qui borde la route, pour y écraser les rivaux ; debris : ce que laisse sa plante une fois cassée ; allure : celle des adversaires ; musique : pas par minute et demi-tons autour du mi.
 // but : en gagner un seul suffit. Tours et épaves sont pour le mode Chrono, le mode Survie en demande davantage.
 // Une mission par circuit : un seul objectif, un temps compté que rien ne rallonge. Gagner la course l'ouvre ; la réussir ouvre le circuit suivant.
@@ -322,9 +331,20 @@ const MISSIONS = [
   { type: 'depots', nom: 'Feu d’artifice', temps: 110, combien: 5, ordre: 'Fais sauter cinq dépôts !', mot: 'Fais sauter cinq dépôts de barils. La flèche montre le plus proche.', perdu: 'Trop de barils debout' },
   { type: 'meute', nom: 'La meute', temps: 120, ordre: 'Tiens deux minutes !', mot: 'Ils sont tous après toi, et ils reviennent. Survis deux minutes, sur une seule vie.', perdu: 'La meute t’a eu' },
   { type: 'chef', nom: 'Dernière sortie', temps: 120, ordre: 'Abats le chef !', mot: 'Le chef quitte la ville dans deux minutes. Détruis-le avant.', perdu: 'Il a quitté la ville' },
+  { type: 'finale', nom: 'La finale', temps: 300, ensemble: 2, ordre: 'Qu’il n’en reste qu’un : toi !', mot: 'Les quatre chefs, dans une arène fermée. Deux d’abord, puis un nouveau à chaque épave.', perdu: 'La foule réclame un autre champion' },
 ];
+// Les défis : si(partie, moi) dit s'il est réussi. Les trois d'un circuit donnent sa peinture, pour toutes les voitures ; metal : 0 = comme d'origine, 1 = miroir
+const DEFIS = [
+  [{ mot: 'Coupe une voiture en deux', si: p => p.coupee > 0 }, { mot: 'Reste 2 s en l’air d’un seul vol', si: p => p.volMax >= 2 }, { mot: 'Gagne sans payer de réparation', si: p => p.gagnee && !p.soigne }],
+  [{ mot: 'Détruis trois rivaux avec des barils', si: p => p.parBaril >= 3 }, { mot: 'Enchaîne jusqu’à ×20', si: p => p.meilleur >= 20 }, { mot: 'Trouve quatre caissons en une partie', si: p => p.caisson >= 4 }],
+  [{ mot: 'Prends trois passerelles jusqu’au bout', si: p => p.passerelle >= 3 }, { mot: 'Réussis trois figures différentes en un seul vol', si: p => p.varie >= 3 }, { mot: 'Gagne avec moins de 30 % de vie', si: (p, moi) => p.gagnee && !moi.morte && moi.vie < 0.3 }],
+  [{ mot: 'Écrase cinq rivaux contre un mur', si: p => p.ecrase >= 5 }, { mot: 'Détruis trois rivaux en 20 secondes', si: p => p.epaves.length > 2 && p.epaves.at(-1) - p.epaves.at(-3) <= 20 }, { mot: 'Boucle trois tours en moins de trois minutes', si: p => p.tour >= 3 && p.duree < 180 }],
+  [],
+];
+export const PEINTURES = [{ nom: 'Or des sables', couleur: '#d99a24', metal: 0.85 }, { nom: 'Givre', couleur: '#bfe3f2', metal: 0.5 }, { nom: 'Braise', couleur: '#a8160c', metal: 0.7 }, { nom: 'Chrome', couleur: '#d5d9dc', metal: 1 }, { nom: 'Nuit royale', couleur: '#43158a', metal: 0.9 }]; // une par circuit ; la dernière, pour qui gagne la finale
 export const CIRCUITS = [
   { nom: 'Les Dunes', plante: 'cactus', graine: 7, relief: 1, allure: 1, ambiance: 'desert', revetement: 'asphalte', obstacles: ['rocher', 'muret'], sol: ['#a88763', '#9c7b58', '#e3b765', '#d9ab59'], piste: ['#7d5f42', '#8f7050'], but: { tour: 3, zombie: 80 }, mission: MISSIONS[0],
+    renforts: 2, // rivaux qui entrent en cours de course, pris parmi ceux d'un palier plus haut
     route: [
   [-250, -40], [-235, -215], [-70, -275], [50, -170], [205, -265], [310, -120],
   [215, 15], [300, 175], [150, 290], [5, 185], [-130, 285], [-295, 180],
@@ -336,4 +356,6 @@ export const CIRCUITS = [
   { nom: 'La Cité', plante: 'lampadaire', graine: 58, relief: 0.15, allure: 1.15, ambiance: 'couvert', revetement: 'asphalte', ville: PLAN_CITE, mailles: MAILLES, obstacles: ['muret', 'conteneur'], sol: ['#6f7a4c', '#5d6a43', '#85827c', '#77746f'], piste: ['#4f4b4a', '#5c5855'], but: { tour: 3, zombie: 160 }, mission: MISSIONS[3],
     debris: [[0.24, 1.6, 0.24, 0, 0.8, 0, '#4c5157'], [0.2, 1.8, 0.2, 0, 2.5, 0, '#5a6067'], [1.6, 0.16, 0.16, 0.6, 5, 0, '#4c5157'], [0.7, 0.2, 0.4, 1.3, 4.9, 0, '#fff1c4']],
     route: rues([[-300, 60], [-300, -300], [-60, -300], [-60, -60], [60, -60], [60, -300], [300, -300], [300, 60], [180, 60], [180, 300], [-60, 300], [-60, 180], [-300, 180]]), musique: { tempo: 142, ton: 2 }, chemins: [], passerelles: PASSERELLES_CITE, objets: OBJETS_CITE },
-];
+  { nom: 'L’Arène', arene: 118, plante: 'arbreMort', graine: 77, relief: 0, allure: 1.1, ambiance: 'arene', revetement: 'asphalte', obstacles: [], sol: ['#7a6248', '#6d563f', '#a5845a', '#987950'], piste: ['#5f4a38', '#6b543f'], but: { tour: 3, zombie: 80 }, mission: MISSIONS[4], // arene : son rayon ; pas de course ici, seulement la finale
+    route: Array.from({ length: 12 }, (_, i) => [Math.round(80 * Math.cos(i * Math.PI / 6)), Math.round(-80 * Math.sin(i * Math.PI / 6))]), musique: { tempo: 150, ton: -5 }, chemins: [], passerelles: [], objets: OBJETS_ARENE },
+].map((c, i) => ({ ...c, defis: DEFIS[i] }));

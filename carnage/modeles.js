@@ -208,6 +208,16 @@ export const OBJETS = {
     if (fin) o.push(suite(20, i => deux(s => pave([0.2, 2.4, 0.08, -4 + i * 0.42, 1.3, s * 1.17, i % 2 ? '#cfc9c0' : '#e2ddd5'], 0))), deux(s => pave([0.1, 2.2, 1, -4.5, 1.3, s * 0.55, '#c9c3ba'])));
     return o;
   },
+  gradin: fin => { // face à l'arène (vers -z) : un mur de tôles, quatre marches, et une foule de morts debout
+    const foule = ['#7d9a55', '#93a862', '#6b8a5e', '#a39a68'], habits = ['#7a3b2e', '#3f5a73', '#8a7a4a', '#55464f', '#9a5a2e'];
+    return [pave([13.5, 3, 0.4, 0, 0.5, -3.3, '#6e4a33'], 0), suite(fin ? 9 : 5, i => pave([0.12, 3, 0.1, -6 + i * (fin ? 1.5 : 3), 0.5, -3.55, '#8a6a4c'], 0)), pave([13.5, 0.25, 0.5, 0, 2.05, -3.3, '#c8542a'], 0),
+      suite(4, k => pave([13.5, 1.1 + k * 1.3, 1.7, 0, (1.1 + k * 1.3) / 2, -2.3 + k * 1.6, k % 2 ? '#4d4641' : '#5a524b'], 0)),
+      suite(4, k => suite(8, i => { const t = alea(k * 8 + i), x = -6 + i * 1.7 + t * 0.5, y = 1.1 + k * 1.3, z = -2.3 + k * 1.6, h = 1.15 + 0.25 * alea(i * 3 + k), c = foule[Math.floor(t * 4)];
+        return t < 0.14 ? [] : [pave([0.55, h, 0.4, x, y + h / 2, z, habits[Math.floor(alea(i + k * 11) * 5)]], 0), fin ? boule(x, y + h + 0.24, z, 0.22, 0.27, 0.24, c, { n: 7, m: 5 }) : pave([0.4, 0.45, 0.4, x, y + h + 0.24, z, c], 0), deux(s => alea(i * 7 + k + s) < 0.45 ? pave([0.14, 0.8, 0.14, x + s * 0.36, y + h + 0.25, z, c, s * 0.3], 0) : [])]; })),
+      pave([13.5, 9, 0.4, 0, 4, 3.3, '#57493d'], 0)];
+  },
+  projecteur: fin => [deux(s => deux(t => pave([0.25, 20, 0.25, s * 0.9, 9, t * 0.9, '#5d5751'], 0))), suite(fin ? 9 : 4, i => deux(s => [pave([2, 0.14, 0.14, 0, 1 + i * (fin ? 2.2 : 5), s * 0.9, '#77706a'], 0), pave([0.14, 0.14, 2, s * 0.9, 1 + i * (fin ? 2.2 : 5), 0, '#77706a'], 0)])),
+    pave([0.5, 3, 5, 1, 19.5, 0, '#35312e', -0.25], 0), suite(3, i => suite(2, j => pave([0.2, 1, 1.2, 1.35, 18.8 + j * 1.3, -1.6 + i * 1.6, '#fff6d8', -0.25], 0)))],
   hangar: fin => { // tôle ondulée ; le toit reste plat, on atterrit dessus
     const T = '#a39a90', onde = (L, n, f) => { const q = []; for (let i = 0; i <= n; i++) q.push(f(-L / 2 + L * i / n, i % 2 ? 0.07 : 0)); return q; }, mur = (L, D, t) => place(nappe(onde(L, fin ? L * 2.5 : L, (u, e) => [[u, -3.5, D - e], [u, 3.3, D - e]]), T, { envers: false, teint: (i, j) => i % 2 ? '#857c73' : j ? '#aea59b' : '#8f6b50' }), t), r = fin ? 0.06 : 0;
     return [mur(24, 9, {}), mur(24, 9, { cap: PI }), mur(18, 12, { cap: PI / 2 }), mur(18, 12, { cap: -PI / 2 }), nappe(onde(24.6, fin ? 60 : 24, (u, e) => [[u, 3.5 - e * 0.6, 9.3], [u, 3.5 - e * 0.6, -9.3]]), '#8a8178', { teint: i => i % 2 ? '#7b726a' : '#978e84' }),

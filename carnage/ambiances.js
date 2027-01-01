@@ -48,6 +48,13 @@ export const AMBIANCES = {
     phares: 1, pluie: 0.25,
     image: [1.75, 0.94, 0.9, [0.85, 0.95, 1.2], [1, 1, 1.02]],
   },
+  arene: {
+    nom: 'Nuit sous les projecteurs',
+    soleil: { cap: 150, hauteur: 62, couleur: '#ffe9c4', force: 4.2 }, voute: { haut: '#070a18', horizon: '#3a2434', sol: '#5a4430', halo: 0.1 },
+    jour: ['#a9b0d6', '#8a6a4a', 2.9], lointain: ['#140e18', 0.1, 0.5], nuages: [0.3, '#4a3d58', '#120f1e'], brume: 260, etoiles: 1,
+    phares: 0.5,
+    image: [1.3, 0.98, 1.06, [0.92, 0.95, 1.14], [1.06, 1, 0.93]],
+  },
   orage: {
     nom: 'Orage',
     soleil: { cap: 195, hauteur: 24, couleur: '#ffd58f', force: 3.2 }, voute: { haut: '#2b333c', horizon: '#98907a', sol: '#4c4438', halo: 0.5 },

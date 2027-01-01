@@ -4,7 +4,8 @@
 import { Vector3, Quaternion, Euler, Matrix4, Color, CatmullRomCurve3, CubicBezierCurve3, MathUtils } from 'three';
 import * as C from 'cannon-es';
 import { REGLAGES } from './reglages.js';
-import { PORTES, SAUT, VEHICULES, CARACTERES, RIVAUX, TYPES, POUVOIRS, SPECIAUX, BUTIN, ZOMBIES, CIRCUITS, ATELIER, NIVEAUX, DURETE, CHEF_DES } from './monde.js';
+import { SURNOMS, affuter, designer, prime, reussis, tousFaits, cleDefi, additionner } from './carriere.js';
+import { CHEFS, PEINTURES, PORTES, SAUT, VEHICULES, CARACTERES, RIVAUX, TYPES, POUVOIRS, SPECIAUX, BUTIN, ZOMBIES, CIRCUITS, ATELIER, NIVEAUX, DURETE, CHEF_DES } from './monde.js';
 
 const borne = (x, a, b) => Math.min(b, Math.max(a, x));
 const vers = (vitesse, dt) => 1 - Math.exp(-vitesse * dt); // rapprochement indépendant de la cadence
@@ -35,9 +36,9 @@ try { // les essais du joueur survivent, sauf ceux dont la valeur d'origine a ch
   for (const nom in R) if (nom in garde.valeurs && avant[nom] === origine[nom]) R[nom] = garde.valeurs[nom];
 } catch {}
 
-const palier = () => progres.circuit + 2 * progres.niveau;
+const palier = () => Math.min(progres.circuit, CHEFS - 1) + 2 * progres.niveau; // l'arène est aussi dure que le dernier circuit
 const D = {}; // ce que le palier multiplie, relevé au départ de chaque partie
-const combien = (nom, des) => palier() < des ? 0 : Math.ceil(R[nom] * Math.min(1.25, 0.5 + 0.25 * (palier() - des))); // ils arrivent peu à peu
+const combien = (nom, des) => palier() < des || carte.arene ? 0 : Math.ceil(R[nom] * Math.min(1.25, 0.5 + 0.25 * (palier() - des))); // ils arrivent peu à peu
 const pouvoirs = {}; // ceux en cours : secondes restantes
 const pesanteur = () => R.gravite * (pouvoirs.lune ? 0.4 : 1);
 const etat = { lenteur: 0, secousse: 0, chocs: 0, brume: 0 }; // secondes de ralenti, tremblement, chocs reçus, secondes de nuage vert
@@ -158,6 +159,7 @@ const LARGE = 8.4; // demi-largeur de la route, bords compris
 function nature(x, z, d = pointRoute(x, z)[1]) { // sur quoi roule-t-on ?
   if (d < LARGE || carte.ville && (Math.min(d, distPiste(x, z)) < LARGE + TROTTOIR || dalle(x, z))) return 'route';
   if (carte.ville) return 'terre';
+  if (carte.arene && Math.hypot(x, z) < carte.arene) return 'piste';
   if (distPiste(x, z) < PISTE) return 'piste';
   return d > 14 && Math.sin(x / 38 + 1) * Math.sin(z / 33 + 2) + 0.35 * Math.sin(x / 15 - z / 19) > 0.3 ? 'sable' : 'terre';
 }
@@ -297,19 +299,36 @@ function creerVoiture(ligne, type) {
 const bosses = []; // tôles à enfoncer à la fin du pas
 let heurt = null;
 // Le chef du circuit : sa voiture est à gagner
-const typeChef = () => { const n = CIRCUITS.length, k = CIRCUITS.indexOf(carte), v = VEHICULES.find(v => v.trophee === (moi?.profil.trophee === k ? (k + 1) % n : k)); return { ...v, ...v.chef, caractere: 'chef', niveaux: { parechocs: 3, moteur: 3, blindage: 3 } }; };
-const moi = creerVoiture(VEHICULES[0]), chef = creerVoiture(typeChef(), typeChef()), rivaux = [chef, ...RIVAUX.map(t => creerVoiture(t, t))], voitures = [moi, ...rivaux], troupe = [...voitures]; // troupe : toutes, même celles qui ne courent pas à ce palier
+const typeDuChef = k => { const v = VEHICULES.find(v => v.trophee === k); return { ...v, ...v.chef, caractere: 'chef', niveaux: { parechocs: 3, moteur: 3, blindage: 3 } }; };
+const grand = v => v.type.caractere === 'chef';
+const moi = creerVoiture(VEHICULES[0]), chef = creerVoiture(typeDuChef(0), typeDuChef(0)), rivaux = [chef, ...RIVAUX.map(t => creerVoiture(t, t))], voitures = [moi, ...rivaux], troupe = [...voitures]; // troupe : toutes, même celles qui ne courent pas à ce palier
+for (const v of troupe) v.origine = v.role = v.type;
+const roles = {}; // un type par rôle : les mêmes objets d'une partie à l'autre, pour ne rhabiller que ce qui change
+function jouer(v, cle, type) { const t = cle ? roles[cle] ??= type() : v.origine; if (v.role !== t) { v.role = v.type = t; habiller(v, t); } }
 function recruter() { // au départ : qui court, et combien c'est dur ; une seule voiture de chaque, la mienne comprise (au volant de celle du chef, j'affronte celui du circuit suivant)
-  const t = typeChef(); if (t.nom !== chef.type.nom) { chef.type = t; habiller(chef, t); }
+  const c = Math.min(progres.circuit, CHEFS - 1), m = partie.mission, mien = moi.profil, r = !m && !partie.essai && progres.rival, finale = carte.arene ? [chef, ...troupe.slice(-CHEFS + 1)] : [];
+  partie.renforts = [];
   for (const k in DURETE) D[k] = DURETE[k][palier()];
   for (const v of troupe.slice(1)) {
-    const absente = palier() < (v === chef ? partie.mission?.type === 'chef' ? 0 : CHEF_DES : v.type.des) || v.type.nom === moi.profil.nom;
-    if (absente !== !!v.absente) v.vehicule[absente ? 'removeFromWorld' : 'addToWorld'](monde);
-    v.absente = absente;
+    const k = finale.indexOf(v); v.rival = 0;
+    if (k >= 0) jouer(v, `finale${k}${mien.trophee === k}`, () => { const t = mien.trophee === k ? { ...VEHICULES.find(v => v.nom === 'Mastodonte'), ...typeDuChef(k).chef, special: null, caractere: 'chef', niveaux: { parechocs: 3, moteur: 3, blindage: 3 } } : typeDuChef(k); return { ...t, solidite: t.solidite * 0.6 }; }); // ils sont quatre : chacun tient moins longtemps
+    else if (v === chef) { const q = mien.trophee === c ? (c + 1) % CHEFS : c; jouer(v, 'chef' + q, () => typeDuChef(q)); }
+    else if (r && r.nom === v.origine.nom && r.nom !== mien.nom) { v.rival = r.force; jouer(v, r.nom + r.force, () => affuter(v.origine, r)); }
+    else jouer(v);
+    const absente = carte.arene ? k < 0 : !v.rival && palier() < (v === chef ? m?.type === 'chef' ? 0 : CHEF_DES : v.type.des) || v.type.nom === mien.nom;
+    presenter(v, !absente);
   }
+  if (carte.arene) partie.renforts = finale.slice(carte.mission.ensemble);
+  else if (!m && !partie.survie) partie.renforts = troupe.slice(1).filter(v => v.absente && v !== chef && v.type.nom !== mien.nom).slice(0, carte.renforts ?? 0); // ceux d'un palier plus haut, en retard
+  for (const v of partie.renforts) presenter(v, false);
   rivaux.splice(0, Infinity, ...troupe.filter(v => v !== moi && !v.absente)); voitures.splice(1, Infinity, ...rivaux);
 }
-const RIVALE = 4; for (const v of rivaux) v.corps.collisionFilterGroup = RIVALE; // pour pouvoir leur passer dessus
+function presenter(v, oui) { if (oui === !!v.absente) v.vehicule[oui ? 'addToWorld' : 'removeFromWorld'](monde); v.absente = !oui; }
+function renforcer() { // un rival de plus entre en course, devant
+  const v = partie.renforts.shift(); presenter(v, true); rivaux.push(v); voitures.push(v); renaitre(v); partie.restants++; partie.arrivee = partie.duree;
+  annoncer(`${v.type.nom} entre en course !`, 1.5, true); note(196, 0.3, 0.3, 'sawtooth'); note(262, 0.4, 0.3, 'sawtooth', 0.15);
+}
+const RIVALE = 4; for (const v of troupe) if (v !== moi) v.corps.collisionFilterGroup = RIVALE; // pour pouvoir leur passer dessus
 const { corps, cmd, avant } = moi;
 
 function placer(v, x, z, cap, y = -Infinity) {
@@ -449,7 +468,8 @@ function manquer() {
 }
 const prixDuVol = t => Math.round(t * t * 5) * 10, virgule = t => t.toFixed(1).replace('.', ',');
 function recevoir(vol, haut) { // sur ses roues : plus il y a de figures, plus le turbo est fort
-  const l = moi.figures.splice(0), n = Math.min(3, l.length), points = 40 * l.length * new Set(l).size;
+  const l = moi.figures.splice(0), n = Math.min(3, l.length); partie.varie = Math.max(partie.varie, new Set(l).size);
+  const points = 40 * l.length * new Set(l).size;
   moi.turbo = PALIERS[n].duree * R.boostFigure;
   // sauter sur place ne recharge pas le chrono : il faut un tremplin ou une bosse
   const nom = l.length > 1 ? `${l.length} figures` : l[0];
@@ -580,10 +600,10 @@ const devant = v => ((v.etape - moi.etape + route.length * 1.5) % route.length) 
 // Ce que son caractère lui fait faire : une place sur la largeur de la route, une vitesse, et parfois droit sur moi.
 const plan = { voie: 0, vite: 0, droit: false };
 function decider(v, dt) {
-  const meutier = partie.mission?.type === 'meute', nom = (v.rancune > 0 || meutier && ['pilote', 'froussard'].includes(v.type.caractere)) && v.type.caractere !== 'chef' && (meutier || v.type.caractere !== 'froussard') ? 'belier' : v.type.caractere, k = CARACTERES[nom]; // une voiture que j'ai cognée m'en veut ; dans la meute, toutes
+  const meutier = partie.mission?.type === 'meute', nom = (v.rancune > 0 || v.rival || meutier && ['pilote', 'froussard'].includes(v.type.caractere)) && !grand(v) && (meutier || v.type.caractere !== 'froussard') ? 'belier' : v.type.caractere, k = CARACTERES[nom]; // une voiture que j'ai cognée m'en veut ; dans la meute, toutes
   const p = v.corps.position, q = corps.position, dx = p.x - q.x, dz = p.z - q.z, dist = Math.hypot(dx, dz), c = moi.piste ? capPiste(moi.piste, moi.rang) + (moi.sensPiste < 0 ? Math.PI : 0) : capRoute(moi.etape);
   const avance = dx * Math.cos(c) - dz * Math.sin(c), cote = Math.sign(dx * Math.sin(c) + dz * Math.cos(c)) || 1; // devant ou derrière moi, à ma droite ou à ma gauche
-  const portee = k.portee * R.agressivite * (meutier ? Math.max(1.3, D.agressivite * 1.4) : D.agressivite * (partie.restants < 4 ? 2 : 1)), mienne = Math.max(0, moi.allure), face = nom === 'kamikaze';
+  const portee = k.portee * R.agressivite * (meutier ? Math.max(1.3, D.agressivite * 1.4) : D.agressivite * (partie.restants < 4 || v.rival ? 2 : 1)), mienne = Math.max(0, moi.allure), face = nom === 'kamikaze';
   const meute = borne(1 - devant(v) / 250 * R.meute, 0.7, 1.45); // celles de derrière forcent, celles de devant lèvent le pied
   plan.voie = nom === 'zinzin' ? 6.5 * Math.sin(monde.time * 1.2 + v.corps.id) : v.voie;
   plan.vite = R.allureCible * carte.allure / 3.6 * v.type.allure * D.allure * meute * (0.6 + 0.4 * v.vie);
@@ -686,6 +706,7 @@ function encaisser(h, force, x, z) { // c'est elle qui m'a foncé dessus : je pa
   moi.travers = Math.max(moi.travers, 0.7); moi.avantDV.copy(u);
   choc(force * 0.7, 0, true);
   for (let i = 0; i < force; i++) jeter(h.point, [u.x * 0.5 + hasard(6), hasard(3) + 4, u.z * 0.5 + hasard(6)], '#ffb02e', 0.1, 0.6);
+  v.affront += 0.15;
   v.humeur = Math.min(v.humeur, 0.6); // le coup est porté, elle se dégage avant de revenir
   blesser(v, force * 0.4); abimer(force * 0.007 * R.fragilite / Math.sqrt(moi.profil.masse));
 }
@@ -748,7 +769,8 @@ const casser = (v, avant, de) => { for (const s of SEUILS) if (avant > s && v.vi
 function blesser(v, degats) {
   if (v.morte) return;
   const avant = v.vie;
-  v.vie -= degats / (R.solidite * D.solidite * v.type.solidite * (v === partie.proie && v !== chef ? 1.6 : 1)) * (v.haut.y < 0.3 ? R.acharnement : 1);
+  v.vie -= degats / (R.solidite * D.solidite * v.type.solidite * (v === partie.proie && !grand(v) ? 1.6 : 1)) * (v.haut.y < 0.3 ? R.acharnement : 1);
+  if (parMoi(v)) v.affront += avant - v.vie;
   if (v.vie <= 0) exploser(v); else casser(v, avant, monde.time - v.heurte < 0.5 ? corps.position : null);
 }
 function exploser(v) {
@@ -771,15 +793,21 @@ function exploser(v) {
   }
   for (let i = 0; i < 6; i++) bosseler(v, p.vadd(new C.Vec3(hasard(2), hasard(1), hasard(2))), 20);
   for (let i = 0; i < 24; i++) jeter(p, [hasard(13), 9 + hasard(7), hasard(13)], i % 2 ? '#1d1b1a' : v.type.couleur, i < 4 ? 0.7 : 0.3, 3);
-  if (parMoi(v)) { const k = CARACTERES[v.type.caractere].prime ?? 1; gagner('explosion', R.gainExplosion * Math.min(k, 2), 200 * k + (enDeux ? 200 : 0), v === chef ? chef.type.nom : enDeux ? 'Coupée en deux' : k > 1 ? CARACTERES[v.type.caractere].nom : ''); etat.lenteur = Math.max(etat.lenteur, 0.6 * R.ralenti); }
-  const mien = parMoi(v); if (mien) filmer(v, 30 + (monde.time - v.coup.t < 0.3 ? v.coup.force : 0) + (enDeux ? 20 : 0) + (v === chef ? 15 : 0));
-  souffler(p, mien, v === chef ? 1.8 : 1);
-  if (!partie.garage && partie.mission?.type !== 'meute' && (mien || v !== chef)) { v.vaincu = true; compterRivaux(v); } // une épave l'est pour de bon ; un chef ne part que de ma main
+  if (parMoi(v)) { const k = CARACTERES[v.type.caractere].prime ?? 1; partie.epaves.push(partie.duree); partie.coupee += +!!enDeux; partie.parBaril += +barile; gagner('explosion', R.gainExplosion * Math.min(k, 2), 200 * k + (enDeux ? 200 : 0), grand(v) ? v.type.nom : enDeux ? 'Coupée en deux' : k > 1 ? CARACTERES[v.type.caractere].nom : ''); etat.lenteur = Math.max(etat.lenteur, 0.6 * R.ralenti); }
+  const mien = parMoi(v); if (mien) filmer(v, 30 + (monde.time - v.coup.t < 0.3 ? v.coup.force : 0) + (enDeux ? 20 : 0) + (grand(v) || v.rival ? 15 : 0));
+  souffler(p, mien, grand(v) ? 1.8 : 1);
+  if (!partie.garage && partie.mission?.type !== 'meute' && (mien || !grand(v) && !v.rival)) { v.vaincu = true; if (v.rival) toucherPrime(v); compterRivaux(v); } // une épave l'est pour de bon ; un chef et mon rival ne partent que de ma main
   if (v !== chef || !mien) return;
   if (partie.garage || progres.voitures.includes(v.type.nom) || v.type.trophee !== progres.circuit) return;
   progres.voitures.push(v.type.nom); garderProgres();
-  annoncer(`${v.type.nom} est à toi !`, 1.6); [392, 523, 659, 784, 1047].forEach((hz, i) => note(hz, 0.35, 0.25, 'square', i * 0.1));
+  annoncer(`${v.type.nom} est à toi !`, 1.6, true); [392, 523, 659, 784, 1047].forEach((hz, i) => note(hz, 0.35, 0.25, 'square', i * 0.1));
 }
+function toucherPrime(v) {
+  const n = Math.round(prime(progres.rival, NIVEAUX[progres.niveau].gain) * R.primeRival);
+  progres.credits += n; progres.rival = null; partie.rivalBattu = true; garderProgres();
+  annoncer(`${v.type.surnom} est fini ! Prime : ${n} crédits`, 1.6, true); [392, 523, 659, 1047].forEach((hz, i) => note(hz, 0.3, 0.25, 'square', i * 0.09));
+}
+let barile = false; // ce qui explose en ce moment, c'est un baril qui l'a soufflé
 const flamber = (p, taille) => { for (let i = 0; i < 40 * taille; i++) jeter(p, [hasard(9), 3 + hasard(5), hasard(9)], ['#ff5a1f', '#ffb02e', '#fff0b0'][i % 3], 0.8 * taille, 0.7, 0, 2); };
 function souffler(p, mien, taille) { // voiture ou baril : le feu, le bruit, et tout ce qui est autour
   const loin = p.distanceTo(corps.position), large = Math.max(1, taille); // un gros souffle porte plus loin
@@ -809,7 +837,7 @@ function renaitre(v, i, voie = hasard(4), vie = 1) { // sur la route, devant le 
   }
   surLaRoute(v, i, voie);
   v.vie = vie; v.morte = 0; v.vaincu = v.plate = false; v.heurte = -9; v.attaque = false; v.sensRoute = 1; v.rancune = v.calee = v.feu = v.actif = 0; v.repit = R.pouvoirChef / 2; v.humeur = Math.random() * 4;
-  if (vie === 1) { v.perdu = 0; v.arriere = null; refaire(v); }
+  if (vie === 1) { v.perdu = 0; v.arriere = null; refaire(v); if (v.rival && progres.rival) { v.perdu = progres.rival.perdu; for (let f = 0; f < 4; f++) if (v.perdu & 1 << f) arracher(v, f); } } // mon rival porte encore ses marques
 }
 
 // ---------- Zombies : des hordes de corps solides, faits de six membres ; quelques isolés sont enragés ----------
@@ -1226,6 +1254,7 @@ let ajouts = [], retraits = []; // ce que le joueur a changé dans l'éditeur, g
 const cleMonde = () => 'carnage-monde' + (CIRCUITS.indexOf(carte) || '');
 let remplissage = [], surPasserelles = [];
 function semer() { // arbres, caisses et barils semés par la graine, jamais sur la route ni sur un objet posé
+  remplissage = surPasserelles = []; if (carte.arene) return; // tout y est posé à la main
   const a = hasardFixe(carte.graine * 31), l = [], arrondi = x => Math.round(x * 10) / 10;
   const degage = (x, z, d = 9) => passerelles.every(l => l.points.every(p => Math.hypot(p.x - x, p.z - z) > d) && Math.hypot(l.rampe.x + Math.cos(l.rampe.cap) * 9 - x, l.rampe.z - Math.sin(l.rampe.cap) * 9 - z) > 14);
   const libre = (x, z, d) => degage(x, z) && durs.every(([u, w]) => Math.hypot(u - x, w - z) > 6.5) && distPiste(x, z) > PISTE + 2.5 && pointRoute(x, z)[1] > d && Math.abs(x) < BORD - 5 && Math.abs(z) < BORD - 5 && carte.objets.every(o => Math.hypot(o[1] - x, o[2] - z) > (TYPES[o[0]].masse === 0 ? 20 : 7));
@@ -1263,7 +1292,6 @@ function charger(k) { // tout le monde change : route, relief, passerelles, obje
   carte = CIRCUITS[k]; const p = prets[k]; decor.length = 0;
   if (p) { for (const nom in LISTES) LISTES[nom].splice(0, Infinity, ...p[nom]); ({ PISTE, grille, remplissage, surPasserelles } = p); for (const corps of decor) monde.addBody(corps); }
   else { tracer(); baliser(); relever(); dresser(); planter(); terrasser(); daller(); semer(); prets[k] = { PISTE, grille, remplissage, surPasserelles }; for (const nom in LISTES) prets[k][nom] = [...LISTES[nom]]; }
-  chef.type = typeChef(); habiller(chef, chef.type);
   ajouts = []; retraits = [];
   try { ({ ajouts, retraits } = JSON.parse(memoire.lire(cleMonde())) ?? { ajouts, retraits }); } catch {}
   paysage();
@@ -1366,7 +1394,7 @@ function briser(o) {
   pied.set(0, -o.type.milieu, 0).applyQuaternion(o.corps.quaternion).add(p);
   eparpiller(o.nom === 'arbre' && carte.debris || o.type.eclats, pied.clone(), o.corps.quaternion, u, borne(u.length() / 28, 0.4, 1.2));
   if (o.mien) gagner('casse', o.type.prime[0] * R.gainCasse, o.type.prime[1]);
-  if (o.type.explose) souffler(p, o.mien, o.type.explose);
+  if (o.type.explose) { barile = true; souffler(p, o.mien, o.type.explose); barile = false; }
   else bouffee(0.8 / (1 + loin / 20), 420, 0.16);
   for (const a of objets) if (a.corps && !a.casse && a.type.masse && a.corps.position.distanceTo(p) < 4) a.corps.wakeUp(); // rien ne flotte
 }
@@ -1472,7 +1500,7 @@ function lancer(v, k) {
 }
 function aplatir(c) { // elle ne me renvoie pas en l'air
   c.heurte = monde.time; for (let i = 0; i < 8; i++) bosseler(c, c.corps.position.vadd(new C.Vec3(hasard(2), 1, hasard(1))), 20);
-  if (c === chef) return entamer(c, 0.35);
+  if (grand(c)) return entamer(c, 0.35);
   exploser(c); c.plate = true; c.corps.velocity.y = -6; c.corps.angularVelocity.setZero(); c.avantDV.copy(c.corps.velocity);
 }
 const entamer = (c, part) => blesser(c, R.solidite * D.solidite * c.type.solidite * part); // un chef ne part pas d'un seul coup
@@ -1565,7 +1593,7 @@ const OEUVRES = {
       if (d > 36) continue;
       tirer(v, a, bouche, d, 20, dt);
       if (d > 4) continue;
-      intacte(v, () => { bosseler(a, bouche, 18); projeter(a, u.x * 0.45 - f.x * 5, 15, u.z * 0.45 - f.z * 5); if (a === chef) entamer(a, 0.15); else blesser(a, 75); });
+      intacte(v, () => { bosseler(a, bouche, 18); projeter(a, u.x * 0.45 - f.x * 5, 15, u.z * 0.45 - f.z * 5); if (grand(a)) entamer(a, 0.15); else blesser(a, 75); });
       a.fauchee = monde.time + 1.6; bruitDeChoc(0.8, 0, true); gagner('coup', undefined, undefined, 'Fauchée');
       for (let i = 0; i < 16; i++) jeter(bouche, [u.x + hasard(8), 5 + hasard(4), u.z + hasard(8)], i % 2 ? '#ffb02e' : a.profil.couleur, 0.22, 0.7);
     }
@@ -1589,7 +1617,7 @@ const OEUVRES = {
       const q = c.corps.position, d = q.vsub(p), l = Math.hypot(d.x, d.z) || 1;
       for (let i = 0; i < 26; i++) jeter(q, [hasard(8), 4 + hasard(4), hasard(8)], i % 3 ? '#8dff3a' : '#d8ffb0', 0.3, 0.8, 0.6, 1);
       bosseler(c, q.vadd(new C.Vec3(0, 1, 0)), 20); bruitDeChoc(0.8, 0, true); [1318, 880].forEach((hz, i) => note(hz, 0.12, 0.2, 'square', i * 0.05));
-      intacte(v, () => { projeter(c, u.x * 0.6 + d.x / l * 11, 14, u.z * 0.6 + d.z / l * 11); c.calee = 2.5; if (c === chef) entamer(c, 0.12); else blesser(c, 60); });
+      intacte(v, () => { projeter(c, u.x * 0.6 + d.x / l * 11, 14, u.z * 0.6 + d.z / l * 11); c.calee = 2.5; if (grand(c)) entamer(c, 0.12); else blesser(c, 60); });
       gagner('coup', undefined, undefined, 'Piquée');
       return;
     }
@@ -1605,7 +1633,7 @@ const OEUVRES = {
       const [x, y, z] = vueDe(v, a.corps.position);
       if (a.morte || monde.time < a.fauchee || x < -1.5 || x > 5.4 || Math.abs(z) > 2.9 || Math.abs(y) > 3) continue;
       a.fauchee = monde.time + 1; a.heurte = monde.time; v.tranche = 0.35; const c = Math.sign(z) || 1;
-      intacte(v, () => { for (let i = 0; i < 5; i++) bosseler(a, a.corps.position, 22); if (a === chef) entamer(a, 0.25); else { a.tranchee = true; exploser(a); } projeter(a, u.x * 0.4 + v.droite.x * c * 12, 9, u.z * 0.4 + v.droite.z * c * 12); });
+      intacte(v, () => { for (let i = 0; i < 5; i++) bosseler(a, a.corps.position, 22); if (grand(a)) entamer(a, 0.25); else { a.tranchee = true; exploser(a); } projeter(a, u.x * 0.4 + v.droite.x * c * 12, 9, u.z * 0.4 + v.droite.z * c * 12); });
       for (let i = 0; i < 22; i++) jeter(a.corps.position, [u.x * 0.6 + hasard(9), 3 + hasard(5), u.z * 0.6 + hasard(9)], i % 3 ? a.profil.couleur : '#ffffff', 0.4, 1, 1, 1);
       bruitDeChoc(1, 0, true); [2637, 1976].forEach((hz, i) => note(hz, 0.35, 0.14, 'triangle', i * 0.04));
     }
@@ -1630,7 +1658,7 @@ const OEUVRES = {
       if (a.morte || l > 24 || Math.abs(q.y - p.y) > 4 || monde.time < a.fauchee) continue;
       if (l > 5.6) { a.corps.velocity.x -= dx / l * 16 * dt; a.corps.velocity.z -= dz / l * 16 * dt; a.avantDV.copy(a.corps.velocity); continue; } // l'appel d'air
       a.fauchee = monde.time + 0.7;
-      intacte(v, () => { bosseler(a, p.vadd(q).scale(0.5), 18); projeter(a, u.x * 0.5 + dx / l * 11 - dz / l * 8, 8, u.z * 0.5 + dz / l * 11 + dx / l * 8); if (a === chef) entamer(a, 0.12); else blesser(a, 50); });
+      intacte(v, () => { bosseler(a, p.vadd(q).scale(0.5), 18); projeter(a, u.x * 0.5 + dx / l * 11 - dz / l * 8, 8, u.z * 0.5 + dz / l * 11 + dx / l * 8); if (grand(a)) entamer(a, 0.12); else blesser(a, 50); });
       for (let i = 0; i < 18; i++) jeter(q, [u.x + hasard(9), 4 + hasard(4), u.z + hasard(9)], i % 2 ? '#ffb02e' : a.profil.couleur, 0.2, 0.6);
       bruitDeChoc(0.8, 0, true); note(1760, 0.1, 0.15, 'square'); gagner('coup', undefined, undefined, 'Découpée');
     }
@@ -1644,7 +1672,7 @@ const OEUVRES = {
     for (const a of rivaux) {
       const q = a.corps.position, l = a.morte ? Infinity : derriere(q.x, q.y, q.z), w = a.corps.velocity; if (l > 40) continue;
       const k = (1.4 - l / 40) * dt; a.heurte = monde.time; w.x -= f.x * 75 * k; w.z -= f.z * 75 * k; w.y += 34 * k; a.corps.angularVelocity.x += f.z * 14 * k; a.corps.angularVelocity.z -= f.x * 14 * k; a.avantDV.copy(w); // elle roule en arrière
-      if (a === chef) entamer(a, 0.05 * dt); else blesser(a, 50 * k);
+      if (grand(a)) entamer(a, 0.05 * dt); else blesser(a, 50 * k);
     }
     for (const z of zombies) if (!z.vol && derriere(z.x, z.y, z.z) < 26) faucher(z, { x: -f.x * 22 + hasard(5), z: -f.z * 22 + hasard(5) }, true);
     for (const b of objets) if (b.corps && !b.casse && b.type.masse && b.type.masse < 300 && derriere(b.corps.position.x, b.corps.position.y, b.corps.position.z) < 22) { b.corps.wakeUp(); b.corps.velocity.x -= f.x * 45 * dt; b.corps.velocity.z -= f.z * 45 * dt; b.corps.velocity.y += 12 * dt; }
@@ -1667,7 +1695,7 @@ const OEUVRES = {
       const k = b.corps.position; if (b.morte || monde.time < b.fauchee || Math.hypot(k.x - q.x, k.z - q.z) > 2.9 || Math.abs(k.y - p.y) > 3.5) continue;
       b.fauchee = monde.time + 0.9; bosseler(b, k.vadd(new C.Vec3(-x, 0.4, -z)), 24); bruitDeChoc(1, 0.4, true); etat.secousse = Math.max(etat.secousse, mien ? 0.5 : 1);
       for (let i = 0; i < 20; i++) jeter(k, [u.x * 0.4 + x * 10 + hasard(8), 4 + hasard(4), u.z * 0.4 + z * 10 + hasard(8)], i % 2 ? '#ffb02e' : b.profil.couleur, 0.22, 0.7);
-      if (mien) { intacte(v, () => { projeter(b, u.x * 0.5 + x * 21, 9, u.z * 0.5 + z * 21); if (b === chef) entamer(b, 0.14); else blesser(b, 75); }); gagner('coup', undefined, undefined, 'Pulvérisée'); }
+      if (mien) { intacte(v, () => { projeter(b, u.x * 0.5 + x * 21, 9, u.z * 0.5 + z * 21); if (grand(b)) entamer(b, 0.14); else blesser(b, 75); }); gagner('coup', undefined, undefined, 'Pulvérisée'); }
       else { const w = b.corps.velocity; w.x += x * 11; w.z += z * 11; w.y += 4; b.corps.angularVelocity.y += hasard(3); b.avantDV.copy(w); abimer(0.12); }
     }
     for (const k of zombies) if (!k.vol && Math.hypot(k.x - q.x, k.z - q.z) < 2.6 && Math.abs(k.y - p.y) < 4 && (mien || !k.prise)) faucher(k, { x: x * 20 + hasard(4), z: z * 20 + hasard(4) }, mien);
@@ -1705,17 +1733,20 @@ function grossir(dt) { // les roues du Mastodonte, pendant le piétinement
   moi.gros = Math.abs(but - moi.gros) < 0.01 ? but : moi.gros + (but - moi.gros) * vers(7, dt);
   for (const r of moi.vehicule.wheelInfos) r.radius = RAYON * (1 + 1.6 * moi.gros);
 }
+function animerChef(v, dt, enJeu) {
+  const c = v.type.special, p = v.corps.position, d = corps.position.vsub(p), l = d.length(), devant = d.dot(v.avant) / (l || 1);
+  if (v.actif > 0) {
+    if ((v.actif -= dt) <= 0 || v.morte || !enJeu) { v.actif = 0; dissoudre(v); } else OEUVRES[c](v, dt);
+  } else if (enJeu && R.pouvoirChef && !v.morte && !moi.morte && !pouvoirs.panne && (v.repit -= dt) <= 0 && v.haut.y > 0.5
+    && ({ machoires: l < 17 && devant > 0.7, feu: l < 35 && devant < -0.5, cortege: l < 45, boulet: l < 14 })[c]) { // chacun attend d'être bien placé
+    v.actif = SPECIAUX[c].duree; v.repit = R.pouvoirChef; annoncer(`${v.type.nom} : ${SPECIAUX[c].nom} !`, 1.4); lancer(v, c);
+  }
+}
 function animerSpeciaux(dt) {
   grossir(dt);
   const k = moi.profil.special, enJeu = partie.lancee && !partie.finie && !partie.edition && !partie.garage;
   if (pouvoirs[k]) { if (moi.morte || !enJeu && !partie.essai) eteindre(k); else OEUVRES[k](moi, dt); }
-  const c = chef.type.special, p = chef.corps.position, d = corps.position.vsub(p), l = d.length(), devant = d.dot(chef.avant) / (l || 1);
-  if (chef.actif > 0) {
-    if ((chef.actif -= dt) <= 0 || chef.morte || !enJeu) { chef.actif = 0; dissoudre(chef); } else OEUVRES[c](chef, dt);
-  } else if (enJeu && R.pouvoirChef && !chef.absente && !chef.morte && !moi.morte && !pouvoirs.panne && (chef.repit -= dt) <= 0 && chef.haut.y > 0.5
-    && ({ machoires: l < 17 && devant > 0.7, feu: l < 35 && devant < -0.5, cortege: l < 45, boulet: l < 14 })[c]) { // chacun attend d'être bien placé
-    chef.actif = SPECIAUX[c].duree; chef.repit = R.pouvoirChef; annoncer(`${chef.type.nom} : ${SPECIAUX[c].nom} !`, 1.4); lancer(chef, c);
-  }
+  for (const v of rivaux) if (grand(v)) animerChef(v, dt, enJeu);
   for (let i = flammes.length - 1; i >= 0; i--) {
     const f = flammes[i], mien = f.v === moi;
     if ((f.reste -= dt) <= 0) { flammes.splice(i, 1); continue; }
@@ -1775,13 +1806,14 @@ let beta = false, cleProgres = '';
 function lireProgres() { // en bêta, tout est ouvert, dans une sauvegarde à part : la vraie progression ne bouge pas ; « carnage-progres » garde celle d'avant la remise à zéro
   beta = !!R.beta; cleProgres = beta ? 'carnage-progres-beta' : 'carnage-progres-2';
   const dernier = CIRCUITS.length - 1, tout = { credits: 999999, voitures: VEHICULES.map(v => v.nom), ouverts: NIVEAUX.map(() => dernier) };
-  Object.assign(progres, { credits: 0, atelier: {}, speciaux: [], voitures: [VEHICULES[0].nom], ouvert: 0, ouverts: null, circuit: 0, niveau: 0, survie: false, mission: false, courses: null });
+  Object.assign(progres, { credits: 0, atelier: {}, speciaux: [], voitures: [VEHICULES[0].nom], rival: null, defis: [], peinture: -1, couronnes: [], carriere: {}, appris: null, ouvert: 0, ouverts: null, circuit: 0, niveau: 0, survie: false, mission: false, courses: null });
   try { Object.assign(progres, JSON.parse(memoire.lire(cleProgres))); } catch {}
   Object.assign(progres, beta && tout);
   progres.ouverts ??= [progres.ouvert, progres.ouvert - 1]; // une sauvegarde d'avant les niveaux : ce qu'elle avait gagné ouvre « Normal »
   progres.ouverts = NIVEAUX.map((_, n) => borne(progres.ouverts[n] ?? -1, n ? -1 : 0, dernier));
   if (!progres.courses) for (let n = NIVEAUX.length - 2; n >= 0; n--) if (progres.ouverts[n + 1] >= 0) progres.ouverts[n] = Math.max(progres.ouverts[n], Math.min(dernier, progres.ouverts[n + 1] + 1)); // un circuit ajouté après coup s'ouvre à qui a gagné le précédent
   progres.courses = NIVEAUX.map((_, n) => beta ? dernier : Math.max(progres.courses?.[n] ?? -1, progres.ouverts[n] - 1, progres.ouverts[n + 1] ?? -1)); // par niveau, la dernière course gagnée : elle ouvre la mission
+  progres.appris ??= progres.credits || progres.voitures.length > 1 || progres.courses[0] >= 0 ? ['derapage', 'saut', 'figure', 'special'] : []; // qui a déjà joué connaît les gestes
   delete progres.ouvert; // par niveau, le dernier circuit ouvert (−1 : aucun)
   progres.niveau = borne(progres.niveau | 0, 0, NIVEAUX.length - 1); if (progres.ouverts[progres.niveau] < 0) progres.niveau = 0;
   progres.circuit = borne(progres.circuit | 0, 0, progres.ouverts[progres.niveau]);
@@ -1790,7 +1822,7 @@ lireProgres();
 function garderProgres() { memoire.ecrire(cleProgres, JSON.stringify(progres)); }
 // Trois façons de gagner un circuit, une seule suffit : les tours, les zombies, ou ne laisser aucun rival (en Survie, une seconde vague arrive)
 const BUTS = { tour: ['Tours', 2], zombie: ['Zombies', 1.5] }, VAGUES = 2; // nom affiché, et combien de fois plus en Survie
-const missionOuverte = (c, n) => c <= progres.courses[n];
+const missionOuverte = (c, n) => CIRCUITS[c].arene ? c <= progres.ouverts[n] : c <= progres.courses[n];
 function vaincre(titre) {
   if (partie.finie) return;
   partie.gagnee = true; debloquer();
@@ -1798,16 +1830,29 @@ function vaincre(titre) {
 }
 function compterRivaux(v) { // une épave de plus
   const p = partie, m = p.mission; p.restants = rivaux.filter(v => !v.vaincu).length;
-  if (m) { if (v === p.proie) vaincre('Mission réussie'); return; }
-  if (p.restants) return;
-  if (p.survie && p.vague < VAGUES) { p.vague++; p.releve = 3; annoncer('Seconde vague !', 1.6); } else vaincre('Plus un seul rival');
+  if (m && m.type !== 'finale') { if (v === p.proie) vaincre('Mission réussie'); return; }
+  if (p.restants || p.renforts.length) return;
+  if (m) { vaincre('Roi du carnage'); return; }
+  if (p.survie && p.vague < VAGUES) { p.vague++; p.releve = 3; annoncer('Seconde vague !', 1.6, true); } else vaincre('Plus un seul rival');
 }
 const depotProche = () => partie.depots.filter(d => !d.saute).sort((a, b) => Math.hypot(a.x - corps.position.x, a.z - corps.position.z) - Math.hypot(b.x - corps.position.x, b.z - corps.position.z))[0];
 function animerMission(dt) {
   const p = partie, m = p.mission;
   if (p.releve > 0 && (p.releve -= dt) <= 0) { rivaux.forEach((v, i) => renaitre(v, moi.etape + 34 + 4 * Math.floor(i / 3), (i % 3 - 1) * 5.4)); p.restants = rivaux.length; }
+  if (p.lancee && p.duree > 1.1 && p.duree - dt <= 1.1) { const r = rivaux.find(v => v.rival); if (m || r) annoncer(m?.ordre ?? `${r.type.surnom} est de retour`, 1.6, true); } // une fois « Partez ! » effacé
+  if (m?.type === 'finale' && p.gagnee && Math.random() < dt * 5) { // feu d'artifice
+    const a = Math.atan2(avant.z, avant.x) + hasard(0.7), c = ['#ffd23f', '#ff5a2a', '#25c4ff', '#8dff3a', '#ff7ad9'][Math.floor(Math.random() * 5)], q = { x: corps.position.x + Math.cos(a) * 45, y: corps.position.y + 16 + hasard(6), z: corps.position.z + Math.sin(a) * 45 };
+    for (let i = 0; i < 34; i++) { const b = hasard(Math.PI), h = hasard(1), k = 13 * Math.sqrt(1 - h * h); jeter(q, [Math.cos(b) * k, h * 13, Math.sin(b) * k], i % 4 ? c : '#ffffff', 0.55, 1.3, 0.3, 2); } note(110 + Math.random() * 60, 0.3, 0.25, 'sawtooth');
+  }
+  if (p.renforts.length && p.lancee && !p.finie && (carte.arene ? p.restants < m.ensemble : p.duree - p.arrivee > (p.restants < 5 ? 8 : 40))) renforcer();
+  if (p.lancee && !p.garage && !p.edition && (!p.finie || p.finie < 1)) for (const k of reussis(carte.defis, progres.circuit, p, moi, progres.defis)) { // un défi de plus
+    const gain = Math.round(R.creditDefi * NIVEAUX[progres.niveau].gain);
+    progres.defis.push(cleDefi(progres.circuit, k)); progres.credits += gain; p.defis.push(carte.defis[k].mot);
+    const tous = tousFaits(carte.defis, progres.circuit, progres.defis); if (tous) { progres.peinture = progres.circuit; p.ouvre.push(`peinture « ${PEINTURES[progres.circuit].nom} »`); }
+    garderProgres(); annoncer(`Défi réussi ! +${gain} crédits`, 1.6, true); [659, 784, 988].forEach((hz, i) => note(hz, 0.25, 0.25, 'triangle', i * 0.1));
+  }
   if (m?.type !== 'depots' || p.finie) return;
-  for (const d of p.depots) if (!d.saute && d.barils.some(o => o.casse)) { d.saute = true; p.sautes++; annoncer(`Dépôt ${p.sautes}/${m.combien} !`, 1.6); note(784, 0.2, 0.2); if (p.sautes >= m.combien) vaincre('Mission réussie'); }
+  for (const d of p.depots) if (!d.saute && d.barils.some(o => o.casse)) { d.saute = true; p.sautes++; annoncer(`Dépôt ${p.sautes}/${m.combien} !`, 1.6, true); note(784, 0.2, 0.2); if (p.sautes >= m.combien) vaincre('Mission réussie'); }
 }
 const viser3 = (type, c = carte) => Math.ceil(c.but[type] * (progres.survie ? BUTS[type][1] : 1));
 function encaisserCredits() { // le score de la partie devient des crédits, une seule fois
@@ -1820,16 +1865,16 @@ function terminer(titre) {
   partie.finie = PAS; partie.titre = titre; etat.lenteur = 0.8;
 }
 function commencer() {
-  if (partie.duree) encaisserCredits(); // partie quittée en route
-  const mission = progres.mission ? carte.mission : null;
-  Object.assign(partie, { mission, proie: null, depots: [], sautes: 0, vague: 1, releve: 0, survie: progres.survie && !mission, vies: R.vies, gagnee: false, verse: 0, titre: '', chrono: mission ? Math.round(mission.temps * R.tempsMission) : R.depart, duree: 0, score: 0, jauge: 0, muet: -1, combo: 0, meilleur: 0, dernier: -99, lancee: false, compte: R.compte, dit: 0, finie: 0, edition: false, garage: false, essai: 0, prochaine: 1, arceaux: 0, recents: [0], porte: 0, zombie: 0, coup: 0, toit: 0, explosion: 0, casse: 0, ecrase: 0, tour: 0, sablier: 0, derapage: 0, vol: 0, volMax: 0, figure: 0, caisson: 0, colosse: 0, detruite: 0, passerelle: 0, passage: null });
+  if (partie.duree && !partie.essai) { encaisserCredits(); consigner(); } // partie quittée en route
+  const mission = progres.mission || carte.arene ? carte.mission : null;
+  Object.assign(partie, { mission, proie: null, depots: [], sautes: 0, vague: 1, releve: 0, survie: progres.survie && !mission, vies: R.vies, gagnee: false, verse: 0, titre: '', chrono: mission ? Math.round(mission.temps * R.tempsMission) : R.depart, duree: 0, score: 0, jauge: 0, muet: -1, combo: 0, meilleur: 0, dernier: -99, lancee: false, compte: R.compte, dit: 0, finie: 0, edition: false, garage: false, essai: 0, prochaine: 1, arceaux: 0, recents: [0], porte: 0, zombie: 0, coup: 0, toit: 0, explosion: 0, casse: 0, ecrase: 0, tour: 0, sablier: 0, derapage: 0, vol: 0, volMax: 0, figure: 0, caisson: 0, colosse: 0, detruite: 0, passerelle: 0, passage: null, coupee: 0, parBaril: 0, varie: 0, soigne: false, epaves: [], defis: [], ouvre: [], renforts: [], arrivee: 0, rivalBattu: false, consigne: false, suite: '' });
   petards.length = flammes.length = 0; etat.brume = moi.abri = 0; Object.assign(attente, { hurleur: monde.time + 15, kamikaze: monde.time + 12, porteur: monde.time + 20 }); for (const k in pouvoirs) eteindre(k);
   batir(); recruter();
   reparer(); moi.mordue = 0; colosses.forEach((c, i) => renvoyer(c, 8 + i * 14));
   // la grille de départ : trois de front, et moi au beau milieu
   const lignes = Math.ceil((rivaux.length + 1) / 3), ici = Math.floor(lignes / 2) * 3 + 1, ranger = i => [(lignes - Math.floor(i / 3)) * 4, (i % 3 - 1) * 5.4];
   surLaRoute(moi, ...ranger(ici));
-  rivaux.forEach((v, i) => { renaitre(v, ...ranger(i < ici ? i : i + 1)); v.voie = hasard(4.2); });
+  rivaux.forEach((v, i) => { renaitre(v, ...ranger(i < ici ? i : i + 1)); v.voie = hasard(4.2); v.affront = 0; });
   partie.restants = rivaux.length;
   if (mission) { // sa proie, ou ses dépôts : trois barils empilés, sauf ceux des toits
     partie.proie = mission.type === 'chef' ? chef : mission.type === 'fuite' ? rivaux.find(v => v.type.nom === mission.proie) ?? rivaux[0] : null;
@@ -1841,10 +1886,11 @@ function commencer() {
 }
 function debloquer() { // la course ouvre sa mission et le même circuit au niveau au-dessus ; la mission ouvre le circuit suivant
   const c = progres.circuit, n = progres.niveau, o = progres.ouverts, fin = c === CIRCUITS.length - 1;
-  partie.ouvre = []; partie.nouveau = null;
+  partie.nouveau = null;
   if (partie.mission) {
     if (o[n] === c && !fin) { o[n]++; partie.ouvre.push(CIRCUITS[c + 1].nom); partie.nouveau = [c + 1, n, false]; }
-    else if (fin && o[n + 1] >= 0) partie.nouveau = [0, n + 1, false];
+    if (fin && !progres.couronnes.includes(n)) { progres.couronnes.push(n); progres.peinture = c; partie.ouvre.push(`peinture « ${PEINTURES[c].nom} »`); }
+    if (fin && o[n + 1] >= 0) partie.nouveau = [0, n + 1, false];
   } else {
     if (progres.courses[n] < c) { progres.courses[n] = c; partie.ouvre.push(`mission « ${carte.mission.nom} »`); partie.nouveau = [c, n, true]; }
     if (o[n + 1] < c) { o[n + 1] = c; partie.ouvre.push(`${CIRCUITS[c].nom} en ${NIVEAUX[n + 1].nom}`); }
@@ -1880,7 +1926,7 @@ function compter(dt) {
   if (p.pause || p.edition) return; // régler ou construire met le chrono en pause
   if (!p.lancee) { // le compte à rebours : personne ne bouge
     const n = Math.ceil(p.compte); p.compte -= dt;
-    if (p.compte <= 0) { p.lancee = true; relire(); decompter('Partez !'); if (p.mission) annoncer(p.mission.ordre, 1.6); note(880, 0.5, 0.25, 'square'); }
+    if (p.compte <= 0) { p.lancee = true; relire(); decompter('Partez !'); note(880, 0.5, 0.25, 'square'); }
     else { lacher(); if (n !== p.dit) { p.dit = n; decompter(n); note(440, 0.15, 0.2, 'square'); } }
     return;
   }
@@ -1899,11 +1945,21 @@ const reparable = () => moi.vie < 0.7 && !moi.morte && progres.credits >= prixRe
 function payerReparation() { // rend vrai si c'est fait
   const prix = prixReparation();
   if (moi.morte || partie.finie || progres.credits < prix) return false;
-  progres.credits -= prix; garderProgres(); reparer();
+  progres.credits -= prix; partie.soigne = true; garderProgres(); reparer();
   return true;
 }
+function consigner() { // la partie entre dans la carrière ; qui a filé revient la prochaine fois
+  const p = partie; if (p.consigne || !p.duree) return;
+  p.consigne = true; progres.carriere = additionner(progres.carriere, p);
+  if (p.finie && !p.mission && !p.rivalBattu) {
+    progres.rival = designer(rivaux.map(v => ({ nom: v.type.nom, vie: v.vie, perdu: v.perdu, affront: v.affront, vaincu: v.vaincu, chef: grand(v) })), progres.rival, p.duree);
+    const r = progres.rival; if (r && r.nom !== moi.profil.nom) p.suite = `${SURNOMS[r.nom]} t’a échappé et reviendra plus fort. Prime : ${Math.round(prime(r, NIVEAUX[progres.niveau].gain) * R.primeRival)} crédits.`;
+  }
+  garderProgres();
+}
 function cloturer() { // à la fin : les crédits versés, et le record d'avant
-  const nom = `carnage-record-${progres.mission ? 'mission' : progres.survie ? 'survie' : 'chrono'}-${progres.circuit}${progres.niveau ? `-n${progres.niveau}` : ''}`, credits = encaisserCredits(), record = +memoire.lire(nom) || 0;
+  consigner();
+  const nom = `carnage-record-${partie.mission ? 'mission' : progres.survie ? 'survie' : 'chrono'}-${progres.circuit}${progres.niveau ? `-n${progres.niveau}` : ''}`, credits = encaisserCredits(), record = +memoire.lire(nom) || 0;
   if (partie.score > record) memoire.ecrire(nom, partie.score);
   return { credits, record };
 }
@@ -1921,8 +1977,14 @@ function acheterSpecial() { // celui de la voiture montrée ; rend vrai si c'est
   return true;
 }
 const niveauSuivant = (v, piece) => (niveau(v, piece) + 1) % (ATELIER[piece].prix.length + 1); // après le dernier, zéro : seulement en bêta
+const peintureGagnee = k => beta || k === CHEFS ? progres.couronnes.length > 0 : tousFaits(CIRCUITS[k].defis, k, progres.defis);
+const peindre = () => { const t = peintureGagnee(Math.max(0, progres.peinture)) && PEINTURES[progres.peinture]; return t ? { couleur: t.couleur, metal: t.metal } : {}; };
+function changerPeinture() { // la suivante parmi les gagnées, puis celle d'origine
+  do progres.peinture = progres.peinture >= CHEFS ? -1 : progres.peinture + 1; while (progres.peinture >= 0 && !peintureGagnee(progres.peinture));
+  garderProgres();
+}
 function amelioree(v, vue) { // la voiture telle que l'atelier l'a faite ; « vue » : avec cette pièce en plus, ou son pouvoir, pour voir
-  const p = { ...NEUTRE, ...v, niveaux: {}, special: aSpecial(v) || vue === 'special' ? v.special : null };
+  const p = { ...NEUTRE, ...v, ...peindre(), niveaux: {}, special: aSpecial(v) || vue === 'special' ? v.special : null };
   for (const [piece, a] of Object.entries(ATELIER)) { const n = p.niveaux[piece] = piece === vue ? niveauSuivant(v, piece) : niveau(v, piece); for (const k in a.par) p[k] *= a.par[k] ** n; }
   return p;
 }
@@ -1939,7 +2001,7 @@ function choisirVoiture(k, vue) {
 const IMMOBILES = ['bond', 'onde', 'cortege', 'dard'];
 function essayer(k = voiture) { // au garage : son pouvoir, joué pour de vrai sur trois voitures et quelques zombies ; rien n'est gagné ni perdu
   choisirVoiture(k, 'special');
-  const s = moi.profil.special, cobayes = rivaux.filter(v => v !== chef).slice(0, 3);
+  const s = moi.profil.special, cobayes = rivaux.filter(v => carte.arene || v !== chef).slice(0, 3);
   surLaRoute(moi, -30); cobayes.forEach((v, i) => renaitre(v, ...[[-26, 1.2], [-35, -1.5], [-22, -2.2]][i]));
   Object.assign(horde, { ...surRoute(-24), y: 0, large: 4, reste: 8 });
   pouvoirs[s] = Math.min(6, SPECIAUX[s].duree ?? 4); partie.essai = pouvoirs[s] + 1.5;
@@ -1963,6 +2025,7 @@ function ameliorer(piece) {
   progres.credits -= prixPiece(piece); (progres.atelier[v.nom] ??= {})[piece] = niveauSuivant(v, piece); garderProgres();
 }
 function changerMode() { // contre la montre, survie, mission
+  if (carte.arene) return;
   const { survie, mission } = progres; progres.survie = !survie && !mission; progres.mission = survie; garderProgres();
 }
 function changerStade(k, n = progres.niveau) { const autre = k !== progres.circuit; progres.circuit = k; progres.niveau = n; garderProgres(); if (autre) charger(k); }
@@ -2018,6 +2081,6 @@ function pas(reel) { // rend le temps écoulé dans le jeu
 export {
   brancher, borne, vers, hasard, flamber, memoire, R, origine, base, pouvoirs, pesanteur, etat, monde, CASE, N, DEMI, carte, route, surRoute, capRoute, pointRoute, niveaux, hauteur, nature, dalle, LARGEUR, EPAISSEUR, REBORD, pistes, distPiste, pointPiste, portes, passerelles, tablier, sol,
   RAYON, NEUTRE, moi, chef, rivaux, voitures, placer, remettre, PALIERS, surLaRoute, renaitre, TAILLE, MILIEU, TROUPE, zombies, hausse, toucher, abimer, GEANT, PORTEE, ECRASE, colosses, MORCEAUX, morceaux,
-  objets, murs, charger, asseoir, batir, ajouts, retraits, poserObjet, oterObjet, repousser, indicePorte, partie, progres, beta, garderProgres, BUTS, viser3, VAGUES, missionOuverte, depotProche, commencer, gagner,
+  objets, murs, charger, asseoir, batir, ajouts, retraits, poserObjet, oterObjet, repousser, indicePorte, partie, progres, beta, garderProgres, BUTS, viser3, VAGUES, peintureGagnee, changerPeinture, missionOuverte, depotProche, commencer, gagner,
   prixReparation, reparable, payerReparation, cloturer, aMoi, niveau, niveauSuivant, essayer, amelioree, voiture, choisirVoiture, acheter, prixPiece, ameliorable, ameliorer, auMaximum, aSpecial, specialAchetable, acheterSpecial, flammes, chargee, utiliser, changerMode, changerStade, rentrer, palier, troupe, lieuPrise, pas,
 };

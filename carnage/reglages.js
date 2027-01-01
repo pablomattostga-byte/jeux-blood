@@ -71,6 +71,8 @@ export const REGLAGES = {
     creditScore: [5, 0, 50, 1, 'Crédits pour 100 points'],
     creditVictoire: [1000, 0, 5000, 100, 'Crédits pour une course gagnée'],
     creditMission: [1500, 0, 5000, 100, 'Crédits pour une mission réussie'],
+    creditDefi: [800, 0, 5000, 100, 'Crédits pour un défi réussi'],
+    primeRival: [1, 0, 5, 0.1, 'Prime de ton rival attitré (×)'],
   },
   Zombies: {
     nombre: [45, 0, 150, 5, 'Nombre'],
@@ -116,6 +118,7 @@ export const REGLAGES = {
     percee: [0.5, 0, 1, 0.05, 'Vitesse que tu gardes'],
     ralenti: [1, 0, 3, 0.1, 'Ralenti sur les gros chocs'],
     film: [1, 0, 1, 1, 'Ton plus beau crash au ralenti, en fin de partie'],
+    vibrations: [1, 0, 2, 0.1, 'Vibrations du téléphone (×)'],
   },
   Adversaires: {
     allureCible: [95, 0, 200, 5, 'Leur vitesse (km/h, 0 = immobiles)'],

@@ -47,6 +47,18 @@ Moche, mais pas mou : caméra, secousses et son des chocs existent en version si
 
 **Chefs :** un par circuit (Broyeuse, Brasier, Corbillard, Massue : les lignes de `VEHICULES` avec `trophee`, `chef` donnant sa masse, sa solidité et son allure d'adversaire). Il fonce sur le joueur, sa vie s'affiche sous les buts, il ne revient pas une fois détruit, et sa voiture, qui n'est pas à vendre, est alors gagnée.
 
+**Renforts, à sa demande :** sur Les Dunes, `renforts: 2` garde deux voitures d'un palier plus haut, qui entrent en course devant le joueur quand il reste moins de cinq rivaux, ou toutes les quarante secondes (`renforcer`). Pas en Survie ni en mission.
+
+**Rival attitré, à sa demande :** hors mission, le rival que tu as le plus abîmé et laissé filer revient (`designer`, `affuter` dans `carriere.js`) : repeint en noir, marqué des pièces perdues, plus solide et plus rapide à chaque fuite (force 1 à 5), avec un surnom et une prime. Il ne meurt que de ta main.
+
+**Défis, à sa demande :** trois par circuit (`DEFIS` dans `monde.js`), des crédits chacun (`creditDefi`) ; les trois donnent une peinture pour toutes les voitures (`PEINTURES`). Bouton « Défis » au garage.
+
+**L'Arène, à sa demande :** cinquième circuit, ouvert par la mission de la Cité. Un seul mode, la finale : les quatre chefs, deux à la fois, chacun avec son pouvoir. Gagnée : feu d'artifice, bilan de carrière, peinture « Nuit royale ».
+
+**Conseils de la première course :** `CONSEILS` dans `carriere.js` : dérapage, saut, figure, pouvoir ; chacun disparaît quand le geste est fait. **Vibrations** sur les gros chocs (Android seulement).
+
+`carriere.js` ne contient que des fonctions pures : premier candidat au passage en Blood.
+
 **La Cité, à sa demande :** quatrième circuit, urbain, en quadrillage de rues à l'américaine. `PLAN_CITE` dit ce qu'il y a dans chaque pâté de maisons (tours, pavillons et jardins, boutiques et parking, chantier, parc), `MAILLES` où passent les rues, `loger` (`regles.js`) les bâtit. La course suit la ligne jaune ; toutes les autres rues se roulent aussi, et les poursuivants y tournent aux carrefours (`pister`). Un circuit ajouté s'ouvre à qui avait déjà gagné le précédent (`lireProgres`).
 
 **Obstacles, à sa demande :** rochers, murets et conteneurs le long des routes (`obstacles` dans `CIRCUITS`, `semer`). Une voiture poussée contre eux, ou contre un mur, est écrasée : prime et dégâts en plus (`ecraser`, réglage `ecrasement`).
