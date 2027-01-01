@@ -74,7 +74,7 @@ function afficher() { // à chaque image
   ecrire('vitesse', Math.round(moi.corps.velocity.length() * 3.6));
   viser('porte', porte);
   const v = rivaux.filter(v => !v.morte).sort((a, b) => a.lieu.distanceTo(moi.lieu) - b.lieu.distanceTo(moi.lieu))[0];
-  viser('rival', v?.lieu, v ? (v === chef ? v.type.nom : CARACTERES[v.type.caractere].nom) + (v.attaque ? '\u00a0! ' : ' ') : '');
+  viser('rival', v?.lieu, v ? `${v.type.nom}, ${CARACTERES[v.type.caractere].nom.toLowerCase()}` + (v.attaque ? '\u00a0! ' : ' ') : '');
   if (v) { $('jauge').style.width = v.vie * 100 + '%'; $('jauge').style.background = $('rival').firstElementChild.firstElementChild.style.fill = v.type.couleur; }
   editer();
 }
@@ -241,10 +241,11 @@ async function copier(b, texte) {
   catch { $('panneau').hidden = false; $('texte').hidden = false; $('texte').value = texte; $('texte').select(); b.textContent = 'À copier'; }
   setTimeout(() => { b.textContent = nom; }, 2000);
 }
-function montrerFlou() { $('flou').textContent = `Flou de vitesse : ${R.flou ? 'oui' : 'non'}`; }
-$('flou').onclick = e => { R.flou = R.flou ? 0 : origine.flou; curseurs.flou(); noter(); e.currentTarget.blur(); };
-const curseurFlou = curseurs.flou; curseurs.flou = () => { curseurFlou(); montrerFlou(); }; montrerFlou();
-$('r-flou').addEventListener('input', montrerFlou);
+for (const [id, nom, texte] of [['flou', 'flou', 'Flou de vitesse'], ['musique', 'sonMusique', 'Musique']]) { // un effet, son curseur et son bouton
+  const dire = () => { $(id).textContent = `${texte} : ${R[nom] ? 'oui' : 'non'}`; }, curseur = curseurs[nom];
+  $(id).onclick = e => { R[nom] = R[nom] ? 0 : origine[nom]; curseurs[nom](); noter(); e.currentTarget.blur(); };
+  curseurs[nom] = () => { curseur(); dire(); }; $('r-' + nom).addEventListener('input', dire); dire();
+}
 $('copier').onclick = () => copier($('copier'), 'Réglages Carnage ' + JSON.stringify(R));
 
 // ---------- Éditeur : on roule, l'objet flotte devant la voiture, on le pose ----------

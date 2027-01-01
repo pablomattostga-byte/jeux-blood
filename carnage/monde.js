@@ -10,16 +10,12 @@ const FORMES = {
   guillotine: { modele: 'guillotine', caisse: [4.9, 0.5, 2], cabine: [1, 0.4, 0.7, 0], capot: [-1, 0.4] },
   mastodonte: { modele: 'mastodonte', caisse: [4.6, 1.1, 2.4], cabine: [1.4, 0.6, 1.5, 0.1], capot: [1.45, 0.98] },
   faucheuse: { modele: 'faucheuse', caisse: [5.2, 1.2, 2.5], cabine: [1, 0.7, 1.2, 1.5], capot: [-0.4, 1.0] },
-  berline: { modele: 'berline', caisse: [4, 0.64, 1.8], cabine: [1.9, 0.56, 1.44, -0.25], capot: [1.3, 0.42] },
   buggy: { modele: 'compacte', caisse: [3.1, 0.6, 1.6], cabine: [1.3, 0.62, 1.25, -0.2], capot: [-0.68, 0.6] },
-  camion: { modele: 'camion', caisse: [4.5, 0.9, 2.1], cabine: [1.3, 0.75, 1.8, 0.8], capot: [1.75, 0.7] },
   enclume: { modele: 'enclume', caisse: [4.5, 0.9, 2.1], cabine: [1.3, 0.75, 1.8, 0.8], capot: [1.95, 0.98] },
   anguille: { modele: 'anguille', caisse: [4.3, 0.5, 1.75], cabine: [1.5, 0.42, 1.3, -0.45], capot: [0.98, 0.34] },
-  coupe: { modele: 'coupe', caisse: [4.3, 0.5, 1.75], cabine: [1.5, 0.42, 1.3, -0.45], capot: [1.4, 0.3] },
-  fourgon: { modele: 'fourgon', caisse: [4.2, 0.75, 1.95], cabine: [3, 0.95, 1.75, -0.4], capot: [1.65, 0.6] },
-  epave: { modele: 'toutterrain', caisse: [3.8, 0.55, 1.7], cabine: [1, 0.45, 1.3, -0.7], capot: [1.3, 0.4] },
   benne: { modele: 'benne', caisse: [5.6, 1.3, 2.5], cabine: [3.6, 1.1, 2.3, -0.8], capot: [1.75, 1.98] },
   pompier: { modele: 'pompier', caisse: [5.6, 1.2, 2.4], cabine: [5.2, 1, 2.2, 0], capot: [2.2, 1.9] },
+  grue: { modele: 'grue', caisse: [5.5, 1.1, 2.3], cabine: [1.5, 1.05, 2, 1.55], capot: [0.35, 0.85] },
   corbillard: { modele: 'ambulance', caisse: [5.4, 1.1, 2.3], cabine: [3.8, 1.2, 2.1, -0.7], capot: [2.1, 0.8] },
 };
 // L'atelier : trois niveaux par pièce, prix en crédits ; par : ce que chaque niveau multiplie
@@ -60,6 +56,8 @@ export const VEHICULES = [
     masse: 2.6, vitesse: 1.12, acceleration: 0.95, direction: 0.75, adherence: 0.9, coup: 1.6, terrain: 0.6, controle: 0.7, courbe: 0.85, angle: 0.9, charge: 1.1, degats: 0.75, chef: { masse: 2.8, solidite: 7, allure: 1.12 } },
   { nom: 'Corbillard', special: 'cortege', trophee: 2, mot: 'Lourd, vif et solide : le dernier véhicule que tes rivaux verront.', couleur: '#3a3342', ...FORMES.corbillard,
     masse: 2, vitesse: 1.12, acceleration: 1.2, adherence: 1.1, coup: 1.7, terrain: 0.6, controle: 1, courbe: 1, degats: 0.7, chef: { masse: 2.4, solidite: 6, allure: 1.2 } },
+  { nom: 'Massue', special: 'boulet', trophee: 3, mot: 'Une grue de démolition qui n’a jamais su s’arrêter au bon immeuble.', couleur: '#2b5fa8', ...FORMES.grue,
+    masse: 2.9, vitesse: 1, acceleration: 0.9, direction: 0.9, adherence: 1, coup: 1.9, terrain: 0.4, controle: 0.85, courbe: 0.95, angle: 1, charge: 1.05, degats: 0.65, chef: { masse: 3.2, solidite: 7.5, allure: 1.18 } },
 ];
 
 // Les caractères : portee = distance où elle s'occupe de toi (m), hargne et calme = durée d'une attaque puis du répit (s),
@@ -75,31 +73,26 @@ export const CARACTERES = {
   froussard: { nom: 'Froussard', portee: 45, hargne: 3, calme: 0, prime: 2 }, // s'enfuit
 };
 
-// La difficulté : un palier de 0 à 8 = le circuit (0 à 2) + 2 × le niveau choisi (0 à 3). « des » (rivaux, zombies) : le palier où ils arrivent.
+// La difficulté : un palier de 0 à 9 = le circuit (0 à 3) + 2 × le niveau choisi (0 à 3). « des » (rivaux, zombies) : le palier où ils arrivent.
 // Gagner un circuit ouvre le suivant au même niveau, et le même circuit au niveau au-dessus. gain : ce que valent les crédits.
 export const NIVEAUX = [{ nom: 'Facile', gain: 1 }, { nom: 'Normal', gain: 1.4 }, { nom: 'Difficile', gain: 2 }, { nom: 'Enfer', gain: 3 }];
 export const DURETE = { // par palier : ce qui multiplie les réglages
-  agressivite: [0.35, 0.55, 0.75, 0.9, 1, 1.15, 1.3, 1.45, 1.6],
-  allure: [0.85, 0.9, 0.95, 0.98, 1, 1.03, 1.06, 1.09, 1.12],
-  solidite: [0.7, 0.8, 0.9, 1, 1, 1.1, 1.2, 1.35, 1.5],
-  brutalite: [0.5, 0.7, 0.85, 1, 1, 1.1, 1.2, 1.3, 1.4],
-  degats: [0.6, 0.75, 0.9, 1, 1, 1.1, 1.2, 1.35, 1.5], // ceux que tu reçois
+  agressivite: [0.35, 0.55, 0.75, 0.9, 1, 1.15, 1.3, 1.45, 1.6, 1.7],
+  allure: [0.85, 0.9, 0.95, 0.98, 1, 1.03, 1.06, 1.09, 1.12, 1.14],
+  solidite: [0.7, 0.8, 0.9, 1, 1, 1.1, 1.2, 1.35, 1.5, 1.6],
+  brutalite: [0.5, 0.7, 0.85, 1, 1, 1.1, 1.2, 1.3, 1.4, 1.5],
+  degats: [0.6, 0.75, 0.9, 1, 1, 1.1, 1.2, 1.35, 1.5, 1.6], // ceux que tu reçois
 };
 export const CHEF_DES = 1;
 
-// La meute : les mêmes formes, en plus rouillé. masse, solidite et allure multiplient les réglages « Adversaires ».
+// La meute : les voitures du garage, une de chaque, repeintes en couleurs usées. Ce qu'elles valent vient de leur fiche ; seul le caractère change.
+const rival = (nom, des, caractere, couleur) => {
+  const { masse = 1, vitesse = 1, degats = 1, modele, caisse, cabine, capot } = VEHICULES.find(v => v.nom === nom);
+  return { nom, des, caractere, couleur, modele, caisse, cabine, capot, masse, solidite: masse ** 0.7 / degats, allure: vitesse };
+};
 export const RIVAUX = [
-  { des: 0, caractere: 'pilote', couleur: '#2f6f9e', masse: 1, solidite: 1, allure: 1.05, ...FORMES.berline },
-  { des: 0, caractere: 'zinzin', couleur: '#c9b28a', masse: 0.65, solidite: 0.6, allure: 1.2, ...FORMES.buggy },
-  { des: 4, caractere: 'bouchon', couleur: '#6b4a8f', masse: 2.6, solidite: 2.2, allure: 0.9, ...FORMES.camion },
-  { des: 1, caractere: 'belier', couleur: '#7a3b22', masse: 0.9, solidite: 0.8, allure: 1.15, ...FORMES.epave },
-  { des: 1, caractere: 'crampon', couleur: '#4f6b3a', masse: 1.8, solidite: 1.5, allure: 0.95, ...FORMES.fourgon },
-  { des: 0, caractere: 'pilote', couleur: '#2b2a2d', masse: 0.9, solidite: 0.8, allure: 1.2, ...FORMES.coupe },
-  { des: 0, caractere: 'crampon', couleur: '#a8a096', masse: 1, solidite: 1, allure: 1, ...FORMES.berline },
-  { des: 1, caractere: 'belier', couleur: '#8c2f2a', masse: 1.9, solidite: 1.6, allure: 0.92, ...FORMES.fourgon },
-  { des: 3, caractere: 'kamikaze', couleur: '#5f7f86', masse: 0.7, solidite: 0.7, allure: 1.1, ...FORMES.epave },
-  { des: 0, caractere: 'froussard', couleur: '#b07a3c', masse: 0.65, solidite: 0.6, allure: 1.15, ...FORMES.buggy },
-  { des: 2, caractere: 'bouchon', couleur: '#55504a', masse: 2.4, solidite: 2, allure: 0.88, ...FORMES.camion },
+  rival('Anguille', 0, 'pilote', '#4a7f9c'), rival('Toupie', 0, 'zinzin', '#c9a24f'), rival('Teigne', 0, 'crampon', '#5f6f4a'), rival('Guillotine', 0, 'pilote', '#4b4a55'), rival('Puce', 0, 'froussard', '#b0753c'),
+  rival('Scorpion', 1, 'belier', '#8a3a2a'), rival('Enclume', 1, 'belier', '#6d7178'), rival('Faucheuse', 2, 'bouchon', '#7c8450'), rival('Bourrasque', 3, 'kamikaze', '#a8604a'), rival('Mastodonte', 4, 'crampon', '#8a6f5a'),
 ];
 
 // Une seule sorte d'objet. Un bloc : longueur, hauteur, épaisseur, x, y, z, couleur, angle.
@@ -118,6 +111,9 @@ export const TYPES = {
   envol: { libelle: 'Grande rampe', masse: 0, blocs: arc(9, '#f2e6d0', '#ff5a2b'), rampe: 17.5 },
   hangar: { libelle: 'Hangar', masse: 0, blocs: [[24, 7, 18, 0, 0, 0, '#a39a90']] },
   immeuble: { libelle: 'Immeuble', masse: 0, blocs: [[14, 20, 14, 0, 7, 0, '#8d8a94']] },
+  tour: { libelle: 'Grande tour', masse: 0, blocs: [[16, 42, 16, 0, 16, 0, '#7d7a86']] },
+  boutique: { libelle: 'Boutiques', masse: 0, blocs: [[26, 9, 12, 0, 1.5, 0, '#a08a78']] },
+  garee: { libelle: 'Voiture garée', masse: 800, blocs: [[4, 1.15, 1.8, 0, 0.72, 0, '#8d8a94']] },
   bus: { libelle: 'Camion en travers', masse: 2500, blocs: [[10, 2.9, 2.6, 0, 1.55, 0, '#c98f2b']] },
   caisse: { libelle: 'Caisse', masse: 50, casse: 4, prime: [0.3, 5], blocs: [[1.4, 1.4, 1.4, 0, 0.7, 0]], eclats: [
     [1.4, 0.7, 0.2, 0, 0.35, -0.6, '#b98a55'], [1.4, 0.7, 0.2, 0, 1.05, -0.6, '#a67844'], [1.4, 0.7, 0.2, 0, 0.35, 0.6, '#a67844'], [1.4, 0.7, 0.2, 0, 1.05, 0.6, '#b98a55'],
@@ -150,6 +146,7 @@ export const SPECIAUX = {
   machoires: { nom: 'Mâchoires', court: 'Broie', duree: 8, couleur: '#c8d84a', mot: 'ta benne aspire ce qui est devant toi et le broie. Chaque prise te répare un peu.' },
   feu: { nom: 'Traînée de feu', court: 'Feu', duree: 8, couleur: '#ff7a1f', mot: 'tu laisses un mur de flammes derrière toi. Ceux qui te collent prennent feu.' },
   cortege: { nom: 'Cortège', court: 'Cortège', duree: 12, couleur: '#b9a4ff', mot: 'les zombies morts se relèvent et se jettent sur tes rivaux.' },
+  boulet: { nom: 'Boulet', court: 'Boulet', duree: 7, couleur: '#6fb0ff', mot: 'la boule de démolition tourne au bout de sa chaîne. Tout ce qu’elle touche traverse la rue.' },
 };
 export const POUVOIRS = {
   nitro: { nom: 'Nitro', duree: 8 }, // turbo sans fin
@@ -290,16 +287,44 @@ const CHEMINS_CANYON = [
   { par: [[195, 60], [180, 130], [160, 210], [110, 240]] },
   { par: [[315, -62], [345, 15], [345, 135], [310, 195]] },
 ];
-// Les circuits, dans l'ordre où ils se débloquent. relief multiplie les bosses ; sol : [terre, terre, sable, sable] ; allure : celle des adversaires.
+// La ville : des rues droites, des coins arrondis, des immeubles semés le long (ville, voir « loger » dans regles.js).
+const rues = (coins, r = 42) => coins.flatMap((c, i) => {
+  const vers = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; }, a = vers(coins.at(i - 1), c), b = vers(c, coins[(i + 1) % coins.length]);
+  return [[-r - 26, 0], [-r, 0], [-r * 0.293, r * 0.293], [0, r], [0, r + 26]].map(([k, q]) => [c[0] + a[0] * k + b[0] * q, c[1] + a[1] * k + b[1] * q]);
+});
+const PASSERELLES_CITE = [
+  { de: 128, a: 226, cote: 1, trou: 0.55, bonus: [['horde', 0.36, 0], ['sablier', 0.575, 0, 1.2], ['baril', 0.75, 3]] },
+  { de: 432, a: 532, cote: 1, trou: 0, bonus: [['caisse', 0.4, -3], ['baril', 0.42, 3], ['horde', 0.62, 0], ['caisson', 0.8, 3.5]] },
+  { de: 690, a: 792, cote: -1, trou: 0.5, bonus: [['caisse', 0.35, 2], ['sablier', 0.525, 0, 1.2], ['baril', 0.72, 0], ['horde', 0.8, 0]] },
+];
+const OBJETS_CITE = [
+  ['tremplin', -296, -40, 1.57], ['tremplin', 303, -60, -1.57], ['tremplin', -100, 287, 3.14],
+  ...toitCache(-110, 110),
+  ...poser('sablier', [350, -250], [-350, 180], [160, -130], [60, 200]),
+  ...poser('horde', [-200, -120], [-250, 150], [-90, 40], [-90, 220], [80, 60], [140, 0], [200, -230], [60, 160], [-160, -240], [-30, -130]), ['bus', -60, 60, 2], ['bus', 110, 20, 1], ['bus', -240, 200, 0.4],
+  ...poser('caisson', [350, 350], [-350, 350], [-350, -350], [350, -350], [0, -130], [-350, 20], [350, 60], [-130, -250], [150, -60], [70, -20], [-60, 180], [-250, 110], [200, 200], [-200, -60], [60, 250]),
+  ...[[-130, -40], [-230, -230], [140, -210], [250, -60], [150, 60], [70, 120], [-60, 0], [-250, 250], [200, 300], [-350, -150]].flatMap(([x, z]) => depot(x, z)),
+];
+const CHEMINS_CITE = [
+  { par: [[-300, -110], [-240, -130], [-200, -180], [-150, -200], [-90, -200]] },
+  { par: [[-90, -160], [-40, -190], [0, -190], [40, -190], [90, -170]], butin: SAUT },
+  { par: [[300, -170], [240, -150], [215, -90], [200, -20], [210, 75]] },
+  { par: [[20, -70], [10, 0], [25, 80], [0, 170], [-20, 290]] },
+  { par: [[-170, 290], [-185, 200], [-170, 110], [-205, 40], [-300, 0]], butin: SAUT },
+];
+// Les circuits, dans l'ordre où ils se débloquent. relief multiplie les bosses ; sol : [terre, terre, sable, sable] ; ville : des rues bâties plutôt que des arbres au hasard ; debris : ce que laisse sa plante une fois cassée ; allure : celle des adversaires ; musique : pas par minute et demi-tons autour du mi.
 // but : en gagner un seul suffit. Tours et épaves sont pour le mode Chrono, le mode Survie en demande davantage.
 export const CIRCUITS = [
   { nom: 'Les Dunes', plante: 'cactus', graine: 7, relief: 1, allure: 1, ambiance: 'desert', revetement: 'asphalte', sol: ['#a88763', '#9c7b58', '#e3b765', '#d9ab59'], piste: ['#7d5f42', '#8f7050'], but: { tour: 3, explosion: 25, zombie: 80 },
     route: [
   [-250, -40], [-235, -215], [-70, -275], [50, -170], [205, -265], [310, -120],
   [215, 15], [300, 175], [150, 290], [5, 185], [-130, 285], [-295, 180],
-], chemins: CHEMINS_DUNES, passerelles: PASSERELLES_DUNES, objets: OBJETS_DUNES },
+], musique: { tempo: 126, ton: 0 }, chemins: CHEMINS_DUNES, passerelles: PASSERELLES_DUNES, objets: OBJETS_DUNES },
   { nom: 'La Saline', plante: 'arbreMort', graine: 23, relief: 0.8, allure: 1.08, ambiance: 'plein', revetement: 'beton', eau: 0.55, sol: ['#b9b0a4', '#ada498', '#efeae0', '#e2dccf'], piste: ['#857b70', '#978d80'], but: { tour: 3, explosion: 32, zombie: 110 },
-    route: [[-300, -100], [-270, -280], [-100, -310], [10, -200], [130, -100], [260, -180], [325, -20], [295, 180], [165, 215], [60, 100], [-60, 60], [-130, 170], [-70, 290], [-250, 305], [-320, 110]], chemins: CHEMINS_SALINE, passerelles: PASSERELLES_SALINE, objets: OBJETS_SALINE },
+    route: [[-300, -100], [-270, -280], [-100, -310], [10, -200], [130, -100], [260, -180], [325, -20], [295, 180], [165, 215], [60, 100], [-60, 60], [-130, 170], [-70, 290], [-250, 305], [-320, 110]], musique: { tempo: 116, ton: -3 }, chemins: CHEMINS_SALINE, passerelles: PASSERELLES_SALINE, objets: OBJETS_SALINE },
   { nom: 'Le Canyon', plante: 'arbreMort', graine: 41, relief: 1.35, allure: 1.15, ambiance: 'crepuscule', revetement: 'asphalte', sol: ['#8e4f38', '#824732', '#c97c49', '#bd7141'], piste: ['#5f3325', '#70402e'], but: { tour: 3, explosion: 40, zombie: 140 },
-    route: [[-310, 0], [-215, -120], [-310, -250], [-160, -315], [-60, -180], [60, -300], [215, -300], [180, -150], [315, -60], [195, 60], [315, 190], [200, 310], [60, 200], [-60, 305], [-210, 285], [-150, 130], [-240, 110]], chemins: CHEMINS_CANYON, passerelles: PASSERELLES_CANYON, objets: OBJETS_CANYON },
+    route: [[-310, 0], [-215, -120], [-310, -250], [-160, -315], [-60, -180], [60, -300], [215, -300], [180, -150], [315, -60], [195, 60], [315, 190], [200, 310], [60, 200], [-60, 305], [-210, 285], [-150, 130], [-240, 110]], musique: { tempo: 134, ton: -2 }, chemins: CHEMINS_CANYON, passerelles: PASSERELLES_CANYON, objets: OBJETS_CANYON },
+  { nom: 'La Cité', plante: 'lampadaire', graine: 58, relief: 0.15, allure: 1.15, ambiance: 'couvert', revetement: 'asphalte', ville: true, sol: ['#77746f', '#6a6764', '#8f8674', '#857b69'], piste: ['#4f4b4a', '#5c5855'], but: { tour: 3, explosion: 45, zombie: 160 },
+    debris: [[0.24, 1.6, 0.24, 0, 0.8, 0, '#4c5157'], [0.2, 1.8, 0.2, 0, 2.5, 0, '#5a6067'], [1.6, 0.16, 0.16, 0.6, 5, 0, '#4c5157'], [0.7, 0.2, 0.4, 1.3, 4.9, 0, '#fff1c4']],
+    route: rues([[-300, 80], [-300, -290], [-90, -290], [-90, -70], [90, -70], [90, -290], [300, -290], [300, 40], [110, 120], [110, 290], [-300, 290]]), musique: { tempo: 142, ton: 2 }, chemins: CHEMINS_CITE, passerelles: PASSERELLES_CITE, objets: OBJETS_CITE },
 ];

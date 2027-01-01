@@ -1,5 +1,6 @@
 // Tous les sons, fabriqués sur place : chocs, notes, moteur, pneus. Ils répondent à ce que les règles annoncent.
-import { brancher, borne, R, moi } from './regles.js';
+import { brancher, borne, R, moi, chef, rivaux, zombies, colosses, partie, pouvoirs, carte } from './regles.js';
+import { creerMusique } from './musique.js';
 
 let son;
 function reveillerSon() {
@@ -16,7 +17,7 @@ function reveillerSon() {
   const oscs = [1, 0.503].map(m => { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.connect(ouverture); o.start(); return [o, m]; });
   const volPneus = gain(0, sortie), pneus = ctx.createBufferSource();
   pneus.buffer = bruit; pneus.loop = true; pneus.connect(filtre('bandpass', 1100, volPneus)); pneus.start();
-  son = { ctx, bruit, sortie, filtre, gain, volMoteur, ouverture, oscs, volPneus };
+  son = { musique: creerMusique(ctx, sortie), ctx, bruit, sortie, filtre, gain, volMoteur, ouverture, oscs, volPneus };
   ctx.resume();
 }
 function bruitDeChoc(f, longueur = 0, metal = false) {
@@ -67,8 +68,22 @@ function note(hz, duree, volume, forme = 'triangle', attente = 0) {
   g.gain.setValueAtTime(volume * R.sonBonus * 2, t); g.gain.exponentialRampToValueAtTime(0.001, t + duree);
   o.start(t); o.stop(t + duree);
 }
+let tension = 0;
+function pression() { // ce qui fait monter la musique, de 0 à 1 ; négatif : au calme, au garage ou à la fin
+  if (partie.garage || partie.finie) return -1;
+  const p = moi.corps.position, pres = (b, l) => Math.hypot(b.x - p.x, b.z - p.z) < l;
+  let k = partie.lancee ? 0.2 + 0.25 * Math.min(1, Math.abs(moi.allure) / 30) : 0.1;
+  if (chef && !chef.absente && !chef.morte && !chef.vaincu && pres(chef.corps.position, 45)) k += 0.4;
+  if (rivaux.some(v => v !== chef && v.attaque && !v.morte && pres(v.corps.position, 45))) k += 0.3;
+  if (moi.mordue || zombies.some(z => z.cible === moi) || colosses.some(c => c.etat !== 'absent' && pres(c, 30))) k += 0.35;
+  if (!partie.survie && R.depart && partie.chrono < 20 || moi.vie < 0.3) k += 0.3;
+  if (pouvoirs[moi.profil.special]) k += 0.5;
+  return Math.min(1, k);
+}
 function sonContinu() {
   if (!son) return;
+  const but = pression(); tension = but < 0 || tension < 0 ? but : tension + (but - tension) * (but > tension ? 0.06 : 0.006); // elle monte vite, retombe lentement
+  son.musique.avancer(R.sonMusique, tension, carte.musique);
   const { allure, auSol, glisse, cmd } = moi;
   const t = son.ctx.currentTime, rapport = Math.abs(allure) / (R.vitesseMax * moi.profil.vitesse / 3.6) * 5, grave = moi.profil.masse ** -0.3; // les lourdes grondent
   const regime = auSol ? 0.25 + 0.75 * (rapport < 1 ? rapport : 0.45 + 0.55 * (rapport % 1)) : 0.6 + 0.4 * cmd.gaz;

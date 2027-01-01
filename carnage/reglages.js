@@ -167,6 +167,7 @@ export const REGLAGES = {
     secousse: [1, 0, 3, 0.1, 'Secousses'],
   },
   Son: {
+    sonMusique: [0.5, 0, 1, 0.05, 'Musique'],
     sonMoteur: [0.3, 0, 1, 0.05, 'Moteur'],
     sonChocs: [0.8, 0, 1, 0.05, 'Chocs'],
     sonBonus: [0.5, 0, 1, 0.05, 'Bonus et alertes'],

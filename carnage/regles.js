@@ -1164,19 +1164,20 @@ const cleMonde = () => 'carnage-monde' + (CIRCUITS.indexOf(carte) || '');
 let remplissage = [], surPasserelles = [];
 function semer() { // arbres, caisses et barils semés par la graine, jamais sur la route ni sur un objet posé
   const a = hasardFixe(carte.graine * 31), l = [], arrondi = x => Math.round(x * 10) / 10;
-  const degage = (x, z) => passerelles.every(l => l.points.every(p => Math.hypot(p.x - x, p.z - z) > 9) && Math.hypot(l.rampe.x + Math.cos(l.rampe.cap) * 9 - x, l.rampe.z - Math.sin(l.rampe.cap) * 9 - z) > 14);
+  const degage = (x, z, d = 9) => passerelles.every(l => l.points.every(p => Math.hypot(p.x - x, p.z - z) > d) && Math.hypot(l.rampe.x + Math.cos(l.rampe.cap) * 9 - x, l.rampe.z - Math.sin(l.rampe.cap) * 9 - z) > 14);
   const libre = (x, z, d) => degage(x, z) && distPiste(x, z) > PISTE + 2.5 && pointRoute(x, z)[1] > d && Math.abs(x) < BORD - 5 && Math.abs(z) < BORD - 5 && carte.objets.every(o => Math.hypot(o[1] - x, o[2] - z) > (TYPES[o[0]].masse === 0 ? 20 : 7));
   const poser = (type, x, z, d, cap = 0, haut) => libre(x, z, d) && l.push([type, arrondi(x), arrondi(z), arrondi(cap), ...haut ? [haut] : []]);
+  if (carte.ville) l.push(...loger(a, degage));
   for (let i = 0; i < route.length; i += 9) for (const cote of [-1, 1]) {
     const p = route[i], c = capRoute(i), e = cote * (12 + a() * 14), x = p.x + Math.sin(c) * e, z = p.z + Math.cos(c) * e, t = a();
-    if (t < 0.5) poser('arbre', x, z, 11);
+    if (t < 0.5) carte.ville || poser('arbre', x, z, 11);
     else if (t < 0.6) { // une pile de caisses au bord de la route, parfois piégée
       const u = p.x + Math.sin(c) * cote * 9.5, w = p.z + Math.cos(c) * cote * 9.5, dx = Math.cos(c) * 1.5, dz = -Math.sin(c) * 1.5;
       poser('caisse', u, w, 9, c); poser('caisse', u + dx, w + dz, 9, c); poser('caisse', u + dx / 2, w + dz / 2, 9, c, 1.41);
       if (a() < 0.15) poser('baril', u - dx, w - dz, 9);
     }
   }
-  for (let i = 0; i < 45; i++) poser('arbre', (a() * 2 - 1) * BORD, (a() * 2 - 1) * BORD, 25);
+  if (!carte.ville) for (let i = 0; i < 45; i++) poser('arbre', (a() * 2 - 1) * BORD, (a() * 2 - 1) * BORD, 25);
   for (const { points, chemin } of pistes) if (chemin) for (const [nom, e, voie = 0] of chemin.butin ?? BUTIN) { // de quoi donner envie d'y aller
     const i = Math.round(e * (points.length - 2)), p = points[i], q = points[i + 1], c = Math.atan2(p.z - q.z, q.x - p.x);
     l.push([nom, arrondi(p.x + Math.sin(c) * voie), arrondi(p.z + Math.cos(c) * voie), Math.round(c * 100) / 100]);
@@ -1196,6 +1197,28 @@ function charger(k) { // tout le monde change : route, relief, passerelles, obje
   ajouts = []; retraits = [];
   try { ({ ajouts, retraits } = JSON.parse(memoire.lire(cleMonde())) ?? { ajouts, retraits }); } catch {}
   semer(); paysage();
+}
+// La ville : des façades alignées le long des rues et des ruelles, avec des trous pour se glisser entre elles ; des lampadaires et des voitures garées au bord du trottoir.
+const PARCELLES = [['tour', 8, 8], ['immeuble', 7, 7], ['boutique', 13, 6]];
+function loger(a, degage) {
+  const l = [], bati = [], rond = (x, k = 10) => Math.round(x * k) / k;
+  const rues = [[route, LARGE + 4, capRoute], ...pistes.filter(p => p.chemin).map(p => [p.points, PISTE + 2.5, i => capPiste(p, i)])];
+  for (const [points, bord, cap] of rues) for (const cote of [-1, 1]) for (let i = 2, vide = 0; i < points.length - 2; i += 2) {
+    if (i < vide) continue;
+    const t = a(), [nom, long, creux] = PARCELLES[t < 0.25 ? 0 : t < 0.65 ? 1 : 2], c = cap(i), e = cote * (bord + creux), x = points[i].x + Math.sin(c) * e, z = points[i].z + Math.cos(c) * e, d = Math.hypot(long, creux);
+    const coins = [[-1, -1], [-1, 0], [-1, 1], [0, 0], [1, -1], [1, 0], [1, 1]].map(([u, w]) => [x + Math.cos(c) * u * long + Math.sin(c) * w * creux, z - Math.sin(c) * u * long + Math.cos(c) * w * creux]);
+    if (Math.abs(x) > BORD - 8 || Math.abs(z) > BORD - 8 || coins.some(([u, w]) => pointRoute(u, w)[1] < LARGE + 2.5 || distPiste(u, w) < PISTE + 1.5 || !degage(u, w, 13))) continue;
+    if (bati.some(b => Math.hypot(b.x - x, b.z - z) < (Math.abs(Math.sin(b.c - c)) < 0.1 && Math.abs((b.x - x) * Math.sin(c) + (b.z - z) * Math.cos(c)) < 2 ? b.long + long + 0.5 : (b.d + d) * 0.85))) continue;
+    if (carte.objets.some(o => Math.hypot(o[1] - x, o[2] - z) < d + (TYPES[o[0]].masse === 0 ? 12 : 2))) continue;
+    bati.push({ x, z, c, d, long }); l.push([nom, rond(x), rond(z), rond(c, 100)]);
+    if (a() < 0.22) vide = i + long / 1.25 + 8; // un passage entre deux immeubles
+  }
+  for (let i = 5; i < route.length; i += 7) for (const cote of [-1, 1]) {
+    const p = route[i], c = capRoute(i), feu = (i + (cote > 0 ? 7 : 0)) % 14 === 5, e = cote * (LARGE + (feu ? 2.2 : 1.9)), x = p.x + Math.sin(c) * e, z = p.z + Math.cos(c) * e;
+    if (pointRoute(x, z)[1] < LARGE + 1.4 || distPiste(x, z) < PISTE + 2 || !degage(x, z, 9)) continue;
+    if (feu) l.push(['arbre', rond(x), rond(z), rond(c + cote * Math.PI / 2, 100)]); else if (a() < 0.3) l.push(['garee', rond(x), rond(z), rond(c + (a() < 0.5 ? Math.PI : 0), 100)]);
+  }
+  return l;
 }
 const liste = () => [...remplissage, ...carte.objets, ...surPasserelles, ...ajouts.filter(o => !carte.objets.some(b => cle(b) === cle(o)))].filter(o => !retraits.includes(cle(o)));
 
@@ -1249,7 +1272,7 @@ function briser(o) {
   o.casse = true; monde.removeBody(o.corps); montrer(o);
   const p = o.corps.position, u = o.elan ?? new C.Vec3(hasard(6), 0, hasard(6)), loin = p.distanceTo(corps.position);
   pied.set(0, -o.type.milieu, 0).applyQuaternion(o.corps.quaternion).add(p);
-  eparpiller(o.type.eclats, pied.clone(), o.corps.quaternion, u, borne(u.length() / 28, 0.4, 1.2));
+  eparpiller(o.nom === 'arbre' && carte.debris || o.type.eclats, pied.clone(), o.corps.quaternion, u, borne(u.length() / 28, 0.4, 1.2));
   if (o.mien) gagner('casse', o.type.prime[0] * R.gainCasse, o.type.prime[1]);
   if (o.type.explose) souffler(p, o.mien, o.type.explose);
   else bouffee(0.8 / (1 + loin / 20), 420, 0.16);
@@ -1338,7 +1361,7 @@ function lancer(v, k) {
   const p = v.corps.position, u = v.corps.velocity, couleur = SPECIAUX[k].couleur;
   onde(p, couleur); [196, 294, 392, 587].forEach((hz, i) => note(hz, 0.3, v === moi ? 0.25 : 0.15, 'sawtooth', i * 0.06));
   for (let i = 0; i < 24; i++) jeter(p, [u.x + hasard(8), 2 + hasard(4), u.z + hasard(8)], couleur, 0.35, 0.6, 0.2, 1);
-  v.seme = 0; v.pique = 0; v.proie = null;
+  v.seme = v.pique = v.ronde = 0; v.proie = null;
   if (k === 'pietinement') corps.collisionFilterMask = ~RIVALE;
   if (k === 'bond') {
     const devant = a => { const d = a.corps.position.vsub(p), l = d.length(); return !a.morte && l > 5 && l < 75 && d.dot(v.avant) > l * 0.35 && !tablier(a.corps.position.x, a.corps.position.z, a.corps.position.y, true) ? l : Infinity; };
@@ -1536,6 +1559,21 @@ const OEUVRES = {
     flammes.push({ x: x + v.droite.x * v.seme * 0.8, z: z + v.droite.z * v.seme * 0.8, y: sol(x, z, p.y), cx: x, cz: z, reste: 6, v });
     if (flammes.length > 160) flammes.shift();
   },
+  boulet(v, dt) { // la boule tourne autour de la grue, à 6 m ; collé contre elle, on passe dessous
+    const p = v.corps.position, u = v.corps.velocity, f = v.avant, d = v.droite, mien = v === moi, a = v.ronde += 6.5 * dt, c = Math.cos(a), s = Math.sin(a), r = 6.2 * Math.min(1, a / 3);
+    const q = { x: p.x - f.x * (0.75 + r * c) + d.x * r * s, y: p.y + 0.7, z: p.z - f.z * (0.75 + r * c) + d.z * r * s }, x = f.x * s + d.x * c, z = f.z * s + d.z * c; // où elle est, où elle va
+    if (mien) v.abri = monde.time + 0.3;
+    if (Math.random() < dt * 60) jeter({ x: q.x, y: q.y - 0.8, z: q.z }, [u.x * 0.5 + x * 6 + hasard(2), 1 + Math.random() * 2, u.z * 0.5 + z * 6 + hasard(2)], Math.random() < 0.5 ? '#ffb02e' : '#a89e90', 0.22, 0.5, 0.5, 1);
+    for (const b of mien ? rivaux : [moi]) {
+      const k = b.corps.position; if (b.morte || monde.time < b.fauchee || Math.hypot(k.x - q.x, k.z - q.z) > 2.9 || Math.abs(k.y - p.y) > 3.5) continue;
+      b.fauchee = monde.time + 0.9; bosseler(b, k.vadd(new C.Vec3(-x, 0.4, -z)), 24); bruitDeChoc(1, 0.4, true); etat.secousse = Math.max(etat.secousse, mien ? 0.5 : 1);
+      for (let i = 0; i < 20; i++) jeter(k, [u.x * 0.4 + x * 10 + hasard(8), 4 + hasard(4), u.z * 0.4 + z * 10 + hasard(8)], i % 2 ? '#ffb02e' : b.profil.couleur, 0.22, 0.7);
+      if (mien) { intacte(v, () => { projeter(b, u.x * 0.5 + x * 21, 9, u.z * 0.5 + z * 21); if (b === chef) entamer(b, 0.14); else blesser(b, 75); }); gagner('coup', undefined, undefined, 'Pulvérisée'); }
+      else { const w = b.corps.velocity; w.x += x * 11; w.z += z * 11; w.y += 4; b.corps.angularVelocity.y += hasard(3); b.avantDV.copy(w); abimer(0.12); }
+    }
+    for (const k of zombies) if (!k.vol && Math.hypot(k.x - q.x, k.z - q.z) < 2.6 && Math.abs(k.y - p.y) < 4 && (mien || !k.prise)) faucher(k, { x: x * 20 + hasard(4), z: z * 20 + hasard(4) }, mien);
+    if (mien) for (const k of colosses) if (monde.time > (k.boule ?? 0) && Math.hypot(k.x - q.x, k.z - q.z) < 3.4) { k.boule = monde.time + 0.6; frapper(k, R.vieColosse * 0.5, true); }
+  },
   cortege(v, dt) { // les morts d'à côté se relèvent ; s'il en manque, d'autres sortent de terre près de la voiture
     if ((v.seme -= dt) > 0) return;
     v.seme = v === moi ? 0.12 : 0.3;
@@ -1576,7 +1614,7 @@ function animerSpeciaux(dt) {
   if (chef.actif > 0) {
     if ((chef.actif -= dt) <= 0 || chef.morte || !enJeu) { chef.actif = 0; dissoudre(chef); } else OEUVRES[c](chef, dt);
   } else if (enJeu && R.pouvoirChef && !chef.absente && !chef.morte && !moi.morte && !pouvoirs.panne && (chef.repit -= dt) <= 0 && chef.haut.y > 0.5
-    && ({ machoires: l < 17 && devant > 0.7, feu: l < 35 && devant < -0.5, cortege: l < 45 })[c]) { // chacun attend d'être bien placé
+    && ({ machoires: l < 17 && devant > 0.7, feu: l < 35 && devant < -0.5, cortege: l < 45, boulet: l < 14 })[c]) { // chacun attend d'être bien placé
     chef.actif = SPECIAUX[c].duree; chef.repit = R.pouvoirChef; annoncer(`${chef.type.nom} : ${SPECIAUX[c].nom} !`, 1.4); lancer(chef, c);
   }
   for (let i = flammes.length - 1; i >= 0; i--) {
@@ -1641,7 +1679,9 @@ function lireProgres() { // en bêta, tout est ouvert, dans une sauvegarde à pa
   try { Object.assign(progres, JSON.parse(memoire.lire(cleProgres))); } catch {}
   Object.assign(progres, beta && tout);
   progres.ouverts ??= [progres.ouvert, progres.ouvert - 1]; // une sauvegarde d'avant les niveaux : ce qu'elle avait gagné ouvre « Normal »
-  progres.ouverts = NIVEAUX.map((_, n) => borne(progres.ouverts[n] ?? -1, n ? -1 : 0, dernier)); delete progres.ouvert; // par niveau, le dernier circuit ouvert (−1 : aucun)
+  progres.ouverts = NIVEAUX.map((_, n) => borne(progres.ouverts[n] ?? -1, n ? -1 : 0, dernier));
+  for (let n = NIVEAUX.length - 2; n >= 0; n--) if (progres.ouverts[n + 1] >= 0) progres.ouverts[n] = Math.max(progres.ouverts[n], Math.min(dernier, progres.ouverts[n + 1] + 1)); // un circuit ajouté après coup s'ouvre à qui a gagné le précédent
+  delete progres.ouvert; // par niveau, le dernier circuit ouvert (−1 : aucun)
   progres.niveau = borne(progres.niveau | 0, 0, NIVEAUX.length - 1); if (progres.ouverts[progres.niveau] < 0) progres.niveau = 0;
   progres.circuit = borne(progres.circuit | 0, 0, progres.ouverts[progres.niveau]);
 }

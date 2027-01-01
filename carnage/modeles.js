@@ -110,6 +110,10 @@ export const PLANTES = {
       cote([[-0.1, 1.4, 0, 0.18], [-0.52, 1.38, -0.1, 0.19], [-0.8, 1.65, -0.14, 0.2], [-0.84, 2.5, -0.14, 0.17]], 14), fin && cote([[0, 2.5, 0.1, 0.14], [0.03, 2.5, 0.5, 0.15], [0.03, 2.75, 0.66, 0.16], [0.02, 3.2, 0.66, 0.13]], 12),
       fin && [[0, 4.82, 0], [0.9, 3.7, 0.02], [0.12, 4.74, 0.14]].map(([x, y, z], i) => [suite(5, k => boule(x + cos(k * 1.26) * 0.07, y, z + sin(k * 1.26) * 0.07, 0.06, 0.035, 0.06, i ? '#e2437f' : '#ff8fb0', { n: 6, m: 4 })), boule(x, y + 0.03, z, 0.04, 0.04, 0.04, '#ffd23f', { n: 6, m: 4 })]), fin && suite(4, i => rocher(cos(i * 2) * 0.55, 0, sin(i * 2) * 0.55, 0.16 + 0.1 * alea(i), i, '#a58a68'))];
   },
+  lampadaire: fin => { // tourné vers la rue (+x), un peu tordu
+    const M = '#565c63'; return [tour([[0.26, -0.4], [0.26, 0.5], [0.18, 0.62], [0.12, 0.7]], '#3f444a', { n: fin ? 10 : 5 }), tube([[0, 0.5, 0, 0.11], [0.03, 3.6, 0.04, 0.09], [0.12, 5.6, 0.05, 0.075], [0.6, 6.5, 0.05, 0.065], [1.5, 6.75, 0.05, 0.06]], M, { n: fin ? 8 : 4, lisse: fin ? 3 : 1 }), pave([1.1, 0.16, 0.42, 1.85, 6.72, 0.05, M], fin ? 0.05 : 0), pave([0.85, 0.06, 0.3, 1.88, 6.62, 0.05, '#fff1c4'], 0),
+      fin && [pave([0.3, 0.42, 0.04, 0.1, 2.4, 0.14, '#c9bfae'], 0.01), pave([0.16, 0.5, 0.2, -0.14, 1.5, 0, '#3f444a'], 0.02)]];
+  },
   arbreMort: fin => { // un tronc tordu qui se divise quatre fois
     const o = [], pousse = (p, d, r, l, k, g) => {
       const q = p.map((v, i) => v + d[i] * l), m = p.map((v, i) => v + d[i] * l * 0.5 + (alea(g + i) - 0.5) * l * 0.22);
@@ -134,6 +138,8 @@ function caisson(fin) {
   return [pave([1.24, 1.24, 1.24, 0, 1.2, 0, V], fin ? 0.1 : 0), [-1, 1].flatMap(h => [-1, 1].flatMap(s => [pave([1.46, 0.2, 0.2, 0, 1.2 + h * 0.63, s * 0.63, B], r), pave([0.2, 0.2, 1.46, s * 0.63, 1.2 + h * 0.63, 0, B], r), pave([0.2, 1.46, 0.2, h * 0.63, 1.2, s * 0.63, B], r)])),
     ...[0, 1, 2, 3].map(k => { const c = k * PI / 2; return [place(boule(0, 0, 0, 0.05, 0.27, 0.27, '#f4f0ff', { n: fin ? 12 : 6, m: fin ? 6 : 3 }), { x: cos(c) * 0.63, y: 1.2, z: -sin(c) * 0.63, cap: c }), fin && place(decoupe([[0.06, 0.2], [-0.13, -0.02], [0, -0.02], [-0.06, -0.2], [0.13, 0.03], [0, 0.03]], 0, 0.03, V, { plier: (x, y, z) => [z, y, x], centre: [0, 0] }), { x: cos(c) * 0.67, y: 1.2, z: -sin(c) * 0.67, cap: c })]; })].flat(9).filter(Boolean);
 }
+// De loin, d'un pavé collé à une façade on ne garde que la face qu'on voit, tournée vers +x.
+const facette = ([l, h, e, x, y, z, c]) => nappe([1, -1].map(a => [1, -1].map(b => [x + l / 2, y + a * h / 2, z + b * e / 2])), c);
 export const OBJETS = {
   caisse: fin => [pave([1.28, 1.28, 1.28, 0, 0.7, 0, '#5c4127'], 0), suite(3, i => deux(s => [planche([1.36, 0.4, 0.07, 0, 0.24 + i * 0.46, s * 0.64], i + (s > 0), fin), planche([0.07, 0.4, 1.36, s * 0.64, 0.24 + i * 0.46, 0], i + 2 + (s > 0), fin)])), suite(4, i => planche([0.32, 0.07, 1.36, (i - 1.5) * 0.345, 1.345, 0], i, fin)),
     deux(s => deux(t => pave([0.16, 1.4, 0.16, s * 0.62, 0.7, t * 0.62, '#8a5f34'], fin ? 0.03 : 0))), deux(s => pave([1.5, 0.15, 0.05, 0, 0.7, s * 0.69, '#8a5f34', s * 0.72], fin ? 0.02 : 0)), fin && deux(s => deux(t => [0.14, 1.26].map(y => boule(s * 0.62, y, t * 0.705, 0.03, 0.03, 0.02, FER, { n: 5, m: 3 }))))],
@@ -146,15 +152,36 @@ export const OBJETS = {
   immeuble: fin => { // dix-sept mètres de béton fatigué, 14 m de côté
     const C = '#8d8a94', S = '#6f6b74', V = '#2a3038', r = fin ? 0.06 : 0, o = [pave([13.5, 20, 13.5, 0, 6.9, 0, C], 0), pave([14, 4.2, 14, 0, -1.6, 0, S], r), [4.6, 8.4, 12.2].map(y => pave([14, 0.3, 14, 0, y, 0, '#a39fa8'], r)), pave([14.3, 0.5, 14.3, 0, 16.6, 0, '#5f5b66'], r), deux(s => [pave([14.1, 0.8, 0.35, 0, 17, s * 6.9, '#77737e'], r), pave([0.35, 0.8, 13.5, s * 6.9, 17, 0, '#77737e'], r)])];
     for (let f = 0; f < 4; f++) for (let e = 0; e < 4; e++) for (let i = 0; i < 4; i++) {
-      const k = f * 31 + e * 7 + i, x = (i - 1.5) * 3.1, y = [2.9, 6.5, 10.3, 14.3][e], t = { cap: f * PI / 2 }, b = (...d) => place(pave(d, d.r ?? 0), t), t3 = alea(k);
+      const k = f * 31 + e * 7 + i, x = (i - 1.5) * 3.1, y = [2.9, 6.5, 10.3, 14.3][e], t = { cap: f * PI / 2 }, b = (...d) => place(fin ? pave(d, 0) : facette(d), t), t3 = alea(k);
       if (!e && i === 1) { o.push(b(0.3, 3, 2.1, 6.72, 1.7, x, '#4a3a30'), b(0.4, 0.3, 2.6, 6.85, 3.3, x, S)); continue; } // l'entrée
       o.push(b(0.12, 2.1, 1.7, 6.74, y, x, t3 > 0.85 ? '#e8b55a' : V));
       if (fin) o.push(place(pave([0.34, 0.16, 2.1, 6.86, y - 1.15, x, '#b5b1ba']), t), b(0.2, 0.14, 1.9, 6.8, y + 1.1, x, S), b(0.18, 2.1, 0.09, 6.78, y, x, '#4c4a55'), deux(s => b(0.2, 2.2, 0.12, 6.8, y, x + s * 0.9, S)));
-      if (t3 < 0.22) o.push([-0.55, 0.05, 0.6].map((h, q) => place(pave([0.07, 0.34, 2.1, 6.9, y + h, x, bois[(k + q) % 4]], r && 0.02), t))); // condamnée
+      if (t3 < 0.22) o.push([-0.55, 0.05, 0.6].map((h, q) => place(fin ? pave([0.07, 0.34, 2.1, 6.9, y + h, x, bois[(k + q) % 4]], 0.02) : facette([0.07, 0.34, 2.1, 6.9, y + h, x, bois[(k + q) % 4]]), t))); // condamnée
       else if (fin && t3 > 0.7 && e) o.push(place(pave([0.7, 0.6, 0.9, 7.05, y - 0.8, x, '#c9c5bb']), t)); // un climatiseur
     }
     if (fin) o.push(suite(14, i => { const a = i * 0.9, d = 7.2 + alea(i) * 0.9, q = abs(cos(a)) > abs(sin(a)) ? 1 / abs(cos(a)) : 1 / abs(sin(a)); return rocher(cos(a) * d * q, 0, sin(a) * d * q, 0.3 + 0.5 * alea(i + 3), i, i % 2 ? '#8d8a94' : '#77737e'); }));
     o.push(tour([[0, 1.3], [1.5, 1.3], [1.5, 1.3], [1.55, 1.9], [1.5, 3.6], [1.5, 3.6], [0, 4.5]], '#7a5136', { n: fin ? 16 : 8, x: -3.4, y: 16.8, z: 3 }), deux(s => deux(t => tube([[-3.4 + s, 16.8, 3 + t, 0.09], [-3.4 + s * 0.9, 18.2, 3 + t * 0.9, 0.09]], FER, { n: 5 }))), pave([2.2, 1.3, 1.8, 3, 17.4, -2.5, '#9a969f'], r), tube([[4.5, 16.8, 4.5, 0.05], [4.5, 21, 4.5, 0.03]], FER, { n: 5 }), tube([[4.1, 20, 4.5, 0.03], [4.9, 20, 4.5, 0.03]], FER, { n: 4 }));
+    return o;
+  },
+  tour: fin => { // trente-sept mètres de bureaux vides, 16 m de côté : bandes de vitres, piliers, un coin arraché
+    const C = '#a7a2a0', V = '#27313a', r = fin ? 0.06 : 0, n = 9, o = [pave([15.2, 42, 15.2, 0, 15.6, 0, V], 0), pave([16, 5.4, 16, 0, 0.6, 0, '#6d6966'], r), pave([16.4, 1.2, 16.4, 0, 36.7, 0, '#77726f'], r), pave([7, 2.6, 6, -1.5, 38.4, 1, '#8a8583'], r), tube([[5.5, 37, -5, 0.12], [5.5, 46, -5, 0.05]], FER, { n: 5 }), boule(5.5, 46, -5, 0.22, 0.22, 0.22, '#ff2f16', { n: 6, m: 4 })];
+    for (let i = 0; i < n; i++) o.push(pave([16, 1.5, 16, 0, 5 + i * 3.7, 0, C], 0)); // un plancher par étage
+    o.push(deux(s => deux(t => pave([1.5, 36, 1.5, s * 7.4, 18.5, t * 7.4, '#8f8a88'], 0))));
+    for (let f = 0; f < 4; f++) {
+      const t = { cap: f * PI / 2 }, b = (...d) => place(fin ? pave(d, 0) : facette(d), t);
+      if (fin) for (let i = 0; i < 5; i++) o.push(b(0.35, 31, 0.3, 7.9, 20.5, (i - 2) * 2.5, '#8f8a88'));
+      for (let i = 0; i < (fin ? 12 : 5); i++) { const k = alea(f * 17 + i), e = Math.floor(alea(f * 29 + i * 3) * 8), z = (Math.floor(alea(f * 11 + i * 5) * 5) - 2) * 2.5; o.push(b(0.12, 1.9, 2.0, 7.62, 6.85 + e * 3.7, z, k > 0.55 ? '#e8c06a' : k > 0.25 ? '#3d4c58' : '#0d1013')); } // allumée, reflet, brisée
+      o.push(b(0.3, 3.2, 3.6, 7.95, 1.5, 0, '#1d2329'), b(0.9, 0.3, 4.6, 8, 3.4, 0, '#55514f'));
+    }
+    return o;
+  },
+  boutique: fin => { // quatre vitrines de chaque côté, stores de toile, rideaux de fer ; le toit, à six mètres, est plat
+    const M = '#b59f8c', r = fin ? 0.05 : 0, STORES = ['#b8412f', '#2f7d74', '#d8a032', '#5a4a86', '#3f6fa3', '#a8553a', '#6f8a3c', '#c96a8a'], o = [pave([26, 9, 12, 0, 1.5, 0, M], 0), pave([26.4, 0.5, 12.4, 0, 5.9, 0, '#7d6c5e'], r), pave([26.2, 0.9, 12.2, 0, 0, 0, '#6a5f57'], r), pave([2.4, 1.2, 1.8, -7, 6.6, 2, '#9a969f'], r), pave([1.6, 0.9, 1.6, 6, 6.5, -2.5, '#8a8583'], r)];
+    for (const s of [1, -1]) for (let i = 0; i < 4; i++) {
+      const k = i + (s > 0 ? 4 : 0), x = (i - 1.5) * 6.3, c = STORES[k], ferme = alea(k + 2) > 0.55, b = (l, h, e, u, y, z, t, a = 0) => pave([l, h, e, x + u, y, s * (6 + z), t, a], 0);
+      o.push(b(5, 2.7, 0.14, 0, 1.75, 0.02, ferme ? '#7f858a' : '#1b2229'), b(5.5, 0.8, 0.22, 0, 3.9, 0.08, c), nappe(suite(fin ? 9 : 3, j => { const u = x - 2.7 + 5.4 * j / (fin ? 8 : 2); return [[u, 3.5, s * 6.05], [u, 3.1, s * 6.5], [u, 2.85, s * 6.5]]; }), c, { envers: s > 0, teint: j => j % 2 ? '#e9dfcc' : c }), nappe(suite(2, j => { const u = x - 2.7 + 5.4 * j; return [[u, 3.5, s * 6.05], [u, 3.1, s * 6.5], [u, 2.85, s * 6.5]]; }), '#3a342f', { envers: s < 0 }));
+      if (fin) o.push(ferme ? suite(8, j => b(5, 0.06, 0.06, 0, 0.55 + j * 0.34, 0.1, '#5c6166')) : [b(0.12, 2.7, 0.1, -0.9, 1.75, 0.1, '#8a8078'), b(1.6, 0.9, 0.08, 1, 1.1, 0.08, alea(k) > 0.5 ? '#e8c06a' : '#3d4c58')], suite(5, j => b(0.34, 0.42, 0.06, -1.6 + j * 0.8, 3.9, 0.2, alea(k * 5 + j) > 0.2 ? '#f2e6d0' : c)), b(1.2, 1.0, 0.1, -1.4, 5, 0.03, '#2a3038'), b(1.2, 1.0, 0.1, 1.4, 5, 0.03, alea(k + 9) > 0.6 ? '#e8b55a' : '#2a3038'));
+    }
     return o;
   },
   hangar: fin => { // tôle ondulée ; le toit reste plat, on atterrit dessus

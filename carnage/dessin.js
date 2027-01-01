@@ -3,10 +3,10 @@ import * as THREE from 'three';
 import { TYPES, ZOMBIES } from './monde.js';
 import { fondre, pave, tube, tour } from './formes.js';
 import { zombie, PLUS, YEUX, colosse, brasColosse, PLANTES, TRAINE, OBJETS, fanion, montant, chair } from './modeles.js';
-import { voiture, marteau, PIVOT, eclair, ELECTRODE, mobiles, livreur, pneu, GROSSEUR, VITRE } from './carrosseries.js';
+import { voiture, garee, marteau, PIVOT, eclair, ELECTRODE, mobiles, livreur, pneu, GROSSEUR, VITRE } from './carrosseries.js';
 import {
   brancher, borne, vers, R, pouvoirs, etat, monde, CASE, N, DEMI, carte, route, pointRoute, niveaux, hauteur, nature, LARGEUR, EPAISSEUR, REBORD, pistes, portes, passerelles,
-  tablier, sol, RAYON, moi, chef, rivaux, voitures, troupe, lieuPrise, TAILLE, MILIEU, TROUPE, zombies, hausse, GEANT, PORTEE, ECRASE, colosses, MORCEAUX, morceaux, murs, repousser,
+  tablier, sol, RAYON, moi, rivaux, voitures, troupe, lieuPrise, TAILLE, MILIEU, TROUPE, zombies, hausse, GEANT, PORTEE, ECRASE, colosses, MORCEAUX, morceaux, murs, repousser,
   partie,
 } from './regles.js';
 import { scene, rendu, etage, caches, eclairer, rendre as composer } from './image.js';
@@ -78,11 +78,12 @@ function deuxFinesses(forme, max, net, rayon, loin = 420, habit) {
   t.simple.castShadow = false;
   t.trier = () => {
     let a = 0, b = 0;
-    for (const m of t.rangs) if (m) {
+    t.rangs.forEach((m, k) => { if (!m) return;
       const e = m.elements, x = e[12], y = e[13], z = e[14], d = Math.hypot(x - lieux.x, z - lieux.z);
-      if (d > loin || !visible(x, y + rayon * 0.5, z, rayon)) continue;
-      if (d < net) t.pres.setMatrixAt(a++, m); else t.simple.setMatrixAt(b++, m);
-    }
+      if (d > loin || !visible(x, y + rayon * 0.5, z, rayon)) return;
+      const q = d < net ? t.pres : t.simple, i = d < net ? a++ : b++; q.setMatrixAt(i, m); if (t.teintes) q.setColorAt(i, t.teintes[k * 7 % t.teintes.length]); // chaque façade garde sa couleur
+    });
+    if (t.teintes && a + b) for (const q of [t.pres, t.simple]) if (q.instanceColor) q.instanceColor.needsUpdate = true;
     t.pres.count = a; t.simple.count = b; t.pres.instanceMatrix.needsUpdate = t.simple.instanceMatrix.needsUpdate = true;
   };
   return t;
@@ -143,7 +144,7 @@ function vetir(v) { // les tôles et les roues du véhicule que les règles vien
   tole(voiture(p, p.niveaux ?? { parechocs: 2, moteur: 2, blindage: 1 }, v === moi ? 1 : 0));
   v.marteau = p.modele === 'enclume' ? tole(marteau(p.couleur)) : null;
   const luire = (pieces, o) => { const t = new THREE.Mesh(modele(pieces), new THREE.MeshBasicMaterial(o)); v.auto.add(t); v.lueurs.push(t); return t; };
-  v.lueurs = []; v.arcs = p.modele === 'anguille' ? [1, 2, 3].map(i => { const a = luire(eclair(i * 20)); a.userData.k = i / 3; return a; }) : [];
+  v.lueurs = []; v.arcs = v === moi && p.modele === 'anguille' ? [1, 2, 3].map(i => { const a = luire(eclair(i * 20)); a.userData.k = i / 3; return a; }) : [];
   v.mobiles = {}; v.fougue = 0;
   for (const { nom, ou, a = 0, lueur, pieces } of mobiles(p, v === moi ? 1 : 0)) {
     const t = v.mobiles[nom] = lueur ? luire(pieces, { vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }) : tole(pieces);
@@ -155,7 +156,7 @@ function vetir(v) { // les tôles et les roues du véhicule que les règles vien
     r.axe.geometry = v !== moi ? formeRoue.geometry : ['teigne', 'guillotine'].includes(p.modele) ? roueSport : belleRoue;
     r.axe.castShadow = v === moi; // l'ombre de la caisse couvre celle des roues
     r.pivot.position.set(x, -0.3, z - Math.sign(z) * (0.16 * large + 0.02)); r.axe.scale.set(k, k, -Math.sign(z) * large); r.axe.position.y = RAYON * (k - 1); // dessinée sous l'aile, jante dehors ; plus grande, elle reste posée au sol
-    r.axe.visible = p.modele !== 'bourrasque' && !(p.modele === 'toupie' && i === 1); if (p.modele === 'toupie' && i < 2) r.pivot.position.z = 0; // un trois-roues ; un hydroglisseur n'en a pas
+    r.axe.visible = r.montee = p.modele !== 'bourrasque' && !(p.modele === 'toupie' && i === 1); if (p.modele === 'toupie' && i < 2) r.pivot.position.z = 0; // un trois-roues ; un hydroglisseur n'en a pas
     r.epaisse = large;
   });
 }
@@ -170,7 +171,7 @@ function gresiller(dt) { // un arc grimpe entre les électrodes, se rompt, repar
   });
 }
 let heure = 0;
-function actionner(v, dt) { // à moi ou au chef : ce qui s'anime tant que le pouvoir dure
+function actionner(v, dt) { // les pièces qui bougent, plus encore tant que le pouvoir dure
   const m = v.mobiles, actif = !v.morte && (v === moi ? pouvoirs[v.profil.special] > 0 : v.actif > 0), f = v.fougue += ((actif ? 1 : 0) - v.fougue) * Math.min(1, dt * 7);
   if (m.haut) { // la mâchoire claque, les rouleaux s'emballent ; sinon ils tournent avec les roues
     const k = f * Math.abs(Math.sin(heure * 9)), w = v.morte ? 0 : dt * (v.corps.velocity.length() * 0.12 + 15 * f);
@@ -196,6 +197,10 @@ function actionner(v, dt) { // à moi ou au chef : ce qui s'anime tant que le po
     if (v.auSol && !v.morte && v.allure > 4 && Math.random() < dt * 45) { const c = Math.random() < 0.5 ? -1 : 1, u = v.corps.velocity; jeter(pied.copy(v.lieu).addScaledVector(v.droite, c * 1.1).addScaledVector(v.avant, Math.random() * 3 - 2).addScaledVector(v.haut, -0.6), [u.x * 0.4 + v.droite.x * c * 3, 0.8, u.z * 0.4 + v.droite.z * c * 3], '#cbb48a', 0.3, 0.5, 0.1, 2); } // la jupe chasse la poussière
   }
   if (m.trompe || v.gros) v.roues.forEach(r => { const k = r.taille * (1 + 0.5 * v.gros); r.axe.scale.set(k, k, Math.sign(r.axe.scale.z) * r.epaisse * (1 + 0.25 * v.gros)); r.axe.position.y = RAYON * (k - 1 - 1.6 * v.gros); });
+  if (m.fleche) { // la flèche s'allonge et tourne, la boule s'écarte en grossissant ; puis tout revient se poser à l'arrière
+    const t = m.fleche.rotation, k = 1 + 1.3 * f; if (actif) t.y = v.ronde; else t.y += (Math.round(t.y / (2 * Math.PI)) * 2 * Math.PI - t.y) * Math.min(1, dt * 5);
+    m.fleche.scale.set(k, 1, 1); m.boule.rotation.order = 'YZX'; m.boule.rotation.set(0, t.y, -1.1 * f); m.boule.scale.setScalar(1 + f); m.boule.position.set(-0.75 - 1.55 * k * Math.cos(t.y), 2.45, 1.55 * k * Math.sin(t.y));
+  }
   if (m.couvercle) { // le cercueil s'ouvre et bat ; entrouvert le reste du temps
     m.couvercle.rotation.x = -0.14 - f * (1.35 + 0.12 * Math.sin(heure * 13)); m.lueur.visible = f > 0.05; m.lueur.material.color.setScalar(f * (1.3 + 0.3 * Math.sin(heure * 17)));
   }
@@ -229,7 +234,7 @@ function rouler() { // chaque voiture là où la physique l'a mise
     if (gene === v.gene) continue;
     v.gene = gene;
     for (const t of v.toles) { t.material.transparent = gene; t.material.opacity = gene ? 0.2 : 1; t.material.depthWrite = !gene; t.material.needsUpdate = true; }
-    for (const q of v.roues) q.axe.visible = !gene;
+    for (const q of v.roues) q.axe.visible = q.montee && !gene;
   }
 }
 
@@ -346,13 +351,15 @@ function dessinerMorceaux() { // la chair est ronde, le bois et la tôle ont des
 }
 
 // ---------- Objets ----------
-const modeles = {}, NET = { immeuble: [60, 15], hangar: [80, 17], rampe: [60, 14], camion: [45, 6] };
-const FORMES = { ...OBJETS, tremplin: OBJETS.rampe, envol: OBJETS.rampe, bus: livreur, arbre: PLANTES.cactus };
+const modeles = {}, NET = { immeuble: [36, 15], tour: [55, 26], boutique: [45, 15], garee: [30, 3], hangar: [80, 17], rampe: [60, 14], camion: [45, 6] };
+const FORMES = { ...OBJETS, tremplin: OBJETS.rampe, envol: OBJETS.rampe, bus: livreur, garee, arbre: PLANTES.cactus };
 for (const [nom, t] of Object.entries(TYPES)) {
   const f = FORMES[nom] ?? (() => [[0, 0, 0, 0, 0, 0, '#000']]), [net, rayon] = NET[nom] ?? (nom === 'tremplin' || nom === 'envol' ? NET.rampe : nom === 'bus' ? NET.camion : nom === 'sablier' ? [25, 60] : [32, nom === 'arbre' ? 5 : 1.6]);
   modeles[nom] = deuxFinesses(fin => f(fin, t), 200, net, rayon, 420, nom === 'arbre' ? sec({ translucide: 0.9 }) : undefined);
 }
-for (const m of [modeles.immeuble, modeles.hangar, modeles.tremplin, modeles.envol]) m.simple.castShadow = true;
+const FACADES = ['#ffffff', '#d9a58c', '#c9c0a8', '#a9b7c4', '#e6d3b0', '#b9a3a0'].map(c => new THREE.Color(c)); for (const nom of ['immeuble', 'tour', 'boutique']) modeles[nom].teintes = FACADES;
+modeles.garee.teintes = ['#b04a3a', '#4f7f9c', '#d8d2c4', '#5f7a55', '#c9a24f', '#55535c'].map(c => new THREE.Color(c));
+for (const m of [modeles.immeuble, modeles.tour, modeles.boutique, modeles.hangar, modeles.tremplin, modeles.envol]) m.simple.castShadow = true;
 modeles.sablier.pres.castShadow = modeles.caisson.pres.castShadow = false;
 
 // ---------- Ce qui traîne par terre : pierres, touffes, crânes. Tiré une fois par circuit, montré seulement près de la caméra, sans choc ----------
@@ -473,7 +480,7 @@ addEventListener('resize', dimensionner); dimensionner();
 function dessiner(dt, reel) { // dt : temps du jeu, ralenti par les gros chocs ; reel : temps du joueur
   lieux.copy(camera.position); camera.updateMatrixWorld(); champVu.setFromProjectionMatrix(vue.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); // ce que la caméra voyait à l'image d'avant : les marges suffisent
   for (const nom in modeles) modeles[nom].trier(); trainer();
-  heure += dt; marteler(dt); gresiller(dt); actionner(moi, dt); actionner(chef, dt); rouler();
+  heure += dt; marteler(dt); gresiller(dt); for (const v of voitures) actionner(v, dt); rouler();
   dessinerZombies(dt); dessinerColosses(); dessinerMorceaux(); dessinerPortes(); cadrer(reel); eclairer(regard, reel, rhabiller); animerParticules(dt, camera);
 }
 const rendre = () => composer(camera);
