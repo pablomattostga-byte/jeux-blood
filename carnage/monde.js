@@ -8,6 +8,7 @@ const FORMES = {
   buggy: { modele: 'compacte', caisse: [3.1, 0.6, 1.6], cabine: [1.3, 0.62, 1.25, -0.2], capot: [-0.68, 0.6] },
   camion: { modele: 'camion', caisse: [4.5, 0.9, 2.1], cabine: [1.3, 0.75, 1.8, 0.8], capot: [1.75, 0.7] },
   enclume: { modele: 'enclume', caisse: [4.5, 0.9, 2.1], cabine: [1.3, 0.75, 1.8, 0.8], capot: [1.95, 0.98] },
+  anguille: { modele: 'anguille', caisse: [4.3, 0.5, 1.75], cabine: [1.5, 0.42, 1.3, -0.45], capot: [0.98, 0.34] },
   coupe: { modele: 'coupe', caisse: [4.3, 0.5, 1.75], cabine: [1.5, 0.42, 1.3, -0.45], capot: [1.4, 0.3] },
   fourgon: { modele: 'fourgon', caisse: [4.2, 0.75, 1.95], cabine: [3, 0.95, 1.75, -0.4], capot: [1.65, 0.6] },
   epave: { modele: 'toutterrain', caisse: [3.8, 0.55, 1.7], cabine: [1, 0.45, 1.3, -0.7], capot: [1.3, 0.4] },
@@ -32,7 +33,7 @@ export const VEHICULES = [
     masse: 0.6, vitesse: 0.92, acceleration: 1.25, adherence: 1.4, coup: 0.7, terrain: 0.8, controle: 1.15, courbe: 1.15 },
   { nom: 'Enclume', special: 'onde', prix: 4000, mot: 'Lente à lancer, pénible à dévier. Rien ne l’arrête, pas même le sable.', couleur: '#d99a1c', ...FORMES.enclume,
     masse: 2.4, vitesse: 0.9, acceleration: 0.8, direction: 0.8, adherence: 0.85, coup: 1.6, terrain: 0.4, controle: 0.7, courbe: 0.85, angle: 0.8, charge: 1.2 },
-  { nom: 'Anguille', special: 'arc', prix: 2500, mot: 'Faite pour glisser : le turbo monte vite. Mais elle cogne peu.', couleur: '#e2437f', ...FORMES.coupe,
+  { nom: 'Anguille', special: 'arc', prix: 2500, mot: 'Faite pour glisser : le turbo monte vite. Mais elle cogne peu.', couleur: '#e2437f', ...FORMES.anguille,
     masse: 0.85, vitesse: 1.1, coup: 0.8, terrain: 1.3, controle: 1.2, courbe: 1.1, angle: 1.3, charge: 0.75 },
   // Les voitures des chefs : pas à vendre, on les gagne en détruisant le chef du circuit (chef : ce qu'il vaut comme adversaire)
   { nom: 'Broyeuse', special: 'machoires', trophee: 0, mot: 'Treize tonnes de mauvaise humeur. Elle pousse tout ce qui dépasse.', couleur: '#7d8a2e', ...FORMES.benne,

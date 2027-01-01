@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { TYPES, ZOMBIES } from './monde.js';
 import { fondre, pave, tube, tour } from './formes.js';
 import { zombie, PLUS, colosse, brasColosse, PLANTES, TRAINE, OBJETS, fanion, montant, chair } from './modeles.js';
-import { voiture, marteau, PIVOT, livreur, pneu, GROSSEUR, VITRE } from './carrosseries.js';
+import { voiture, marteau, PIVOT, eclair, ELECTRODE, livreur, pneu, GROSSEUR, VITRE } from './carrosseries.js';
 import {
   brancher, borne, vers, R, pouvoirs, etat, monde, CASE, N, DEMI, carte, route, pointRoute, niveaux, hauteur, nature, LARGEUR, EPAISSEUR, REBORD, pistes, portes, passerelles,
   tablier, sol, RAYON, moi, rivaux, voitures, TAILLE, MILIEU, TROUPE, zombies, hausse, GEANT, PORTEE, ECRASE, colosses, MORCEAUX, morceaux, murs, repousser,
@@ -138,16 +138,27 @@ for (const v of voitures) {
 }
 function vetir(v) { // les tôles et les roues du véhicule que les règles viennent de lui donner
   const p = v.profil, [l, , e] = p.caisse, [k1, k2] = GROSSEUR[p.modele] ?? [1, 1];
-  for (const t of v.toles.splice(0)) { v.auto.remove(t); t.geometry.dispose(); t.material.dispose(); }
+  for (const t of [...v.toles.splice(0), ...v.arcs?.splice(0) ?? []]) { v.auto.remove(t); t.geometry.dispose(); t.material.dispose(); }
   const tole = pieces => { const t = new THREE.Mesh(modele(pieces, true), peinture()); t.castShadow = t.receiveShadow = true; v.auto.add(t); v.toles.push(t); return t; };
   tole(voiture(p, p.niveaux ?? { parechocs: 2, moteur: 2, blindage: 1 }, v === moi ? 1 : 0));
   v.marteau = p.modele === 'enclume' ? tole(marteau(p.couleur)) : null;
+  v.arcs = p.modele === 'anguille' ? [1, 2, 3].map(i => { const a = new THREE.Mesh(modele(eclair(i * 20)), new THREE.MeshBasicMaterial()); a.userData.k = i / 3; v.auto.add(a); return a; }) : [];
   for (const t of v.toles) { t.userData.neuf = t.geometry.attributes.position.array.slice(); t.userData.couleur = t.material.color.clone(); }
   v.roues.forEach((r, i) => {
     const x = (i < 2 ? 1 : -1) * (l / 2 - 0.68), z = (i % 2 ? 1 : -1) * (e / 2 - 0.02), k = i < 2 ? k1 : k2, large = p.modele === 'teigne' && i > 1 ? 1.25 : 1;
     r.axe.geometry = v !== moi ? formeRoue.geometry : p.modele === 'teigne' ? roueSport : belleRoue;
     r.axe.castShadow = v === moi; // l'ombre de la caisse couvre celle des roues
     r.pivot.position.set(x, -0.3, z - Math.sign(z) * (0.16 * large + 0.02)); r.axe.scale.set(k, k, -Math.sign(z) * large); r.axe.position.y = RAYON * (k - 1); // dessinée sous l'aile, jante dehors ; plus grande, elle reste posée au sol
+  });
+}
+const ARC = new THREE.Color('#25c4ff').multiplyScalar(1.5), ARC_VIF = new THREE.Color('#9cecff').multiplyScalar(1.5); // plus clairs que du blanc : ils débordent de lumière
+function gresiller(dt) { // un arc grimpe entre les électrodes, se rompt, repart d'en bas ; pendant le court-circuit, les trois à la fois
+  moi.arcs.forEach((a, i) => {
+    const fort = pouvoirs.arc > 0, d = a.userData; a.visible = !moi.morte && (fort || !i) && (d.k += dt * (fort ? 3.2 : 1.3)) > 0;
+    if (d.k > 1) d.k = fort ? 0.05 : -0.1 - Math.random() * 0.5; // entre deux grimpées, un répit
+    if (!a.visible || (d.tic = (d.tic ?? 0) - dt) > 0) return;
+    d.tic = 0.045; const [x, y, z] = ELECTRODE(d.k), h = (fort ? 0.085 : 0.06) * (0.7 + Math.random() * 0.6); // il change de forme vingt fois par seconde
+    a.position.set(x, y, 0); a.scale.set(Math.random() < 0.5 ? h : -h, Math.random() < 0.5 ? h : -h, Math.random() < 0.5 ? z : -z); a.material.color.copy(Math.random() < (fort ? 0.5 : 0.25) ? ARC_VIF : ARC);
   });
 }
 let frappe = 0; // secondes où le marteau reste planté au sol
@@ -413,7 +424,7 @@ addEventListener('resize', dimensionner); dimensionner();
 function dessiner(dt, reel) { // dt : temps du jeu, ralenti par les gros chocs ; reel : temps du joueur
   lieux.copy(camera.position); camera.updateMatrixWorld(); champVu.setFromProjectionMatrix(vue.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); // ce que la caméra voyait à l'image d'avant : les marges suffisent
   for (const nom in modeles) modeles[nom].trier(); trainer();
-  marteler(dt); rouler();
+  marteler(dt); gresiller(dt); rouler();
   dessinerZombies(dt); dessinerColosses(); dessinerMorceaux(); dessinerPortes(); cadrer(reel); eclairer(regard, reel, rhabiller); animerParticules(dt, camera);
 }
 const rendre = () => composer(camera);
