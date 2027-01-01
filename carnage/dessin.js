@@ -3,9 +3,9 @@ import * as THREE from 'three';
 import { TYPES, ZOMBIES } from './monde.js';
 import { fondre, pave, tube, tour } from './formes.js';
 import { zombie, PLUS, colosse, brasColosse, PLANTES, TRAINE, OBJETS, fanion, montant, chair } from './modeles.js';
-import { voiture, livreur, pneu, GROSSEUR, VITRE } from './carrosseries.js';
+import { voiture, marteau, PIVOT, livreur, pneu, GROSSEUR, VITRE } from './carrosseries.js';
 import {
-  brancher, borne, vers, R, etat, monde, CASE, N, DEMI, carte, route, pointRoute, niveaux, hauteur, nature, LARGEUR, EPAISSEUR, REBORD, pistes, portes, passerelles,
+  brancher, borne, vers, R, pouvoirs, etat, monde, CASE, N, DEMI, carte, route, pointRoute, niveaux, hauteur, nature, LARGEUR, EPAISSEUR, REBORD, pistes, portes, passerelles,
   tablier, sol, RAYON, moi, rivaux, voitures, TAILLE, MILIEU, TROUPE, zombies, hausse, GEANT, PORTEE, ECRASE, colosses, MORCEAUX, morceaux, murs, repousser,
   partie,
 } from './regles.js';
@@ -46,6 +46,7 @@ function terrasser() { // le sol
 }
 
 // ---------- Des formes calculées (formes.js) aux objets de Three.js ----------
+const COUP = 3.15; // le demi-tour du marteau, en radians
 const VERRE = [0.06, 0], NOIR = [0.9, 0], METAL = [0.38, 0.8], PEINTURE = [0.3, 0.2], ROUILLE = [0.85, 0.3]; // rugosité, métal
 function matiere(c) { // d'après la couleur, pour les tôles
   if (c === VITRE) return VERRE;
@@ -138,8 +139,9 @@ for (const v of voitures) {
 function vetir(v) { // les tôles et les roues du véhicule que les règles viennent de lui donner
   const p = v.profil, [l, , e] = p.caisse, [k1, k2] = GROSSEUR[p.modele] ?? [1, 1];
   for (const t of v.toles.splice(0)) { v.auto.remove(t); t.geometry.dispose(); t.material.dispose(); }
-  const tole = new THREE.Mesh(modele(voiture(p, p.niveaux ?? { parechocs: 2, moteur: 2, blindage: 1 }, v === moi ? 1 : 0), true), peinture());
-  tole.castShadow = tole.receiveShadow = true; v.auto.add(tole); v.toles.push(tole);
+  const tole = pieces => { const t = new THREE.Mesh(modele(pieces, true), peinture()); t.castShadow = t.receiveShadow = true; v.auto.add(t); v.toles.push(t); return t; };
+  tole(voiture(p, p.niveaux ?? { parechocs: 2, moteur: 2, blindage: 1 }, v === moi ? 1 : 0));
+  v.marteau = p.modele === 'enclume' ? tole(marteau(p.couleur)) : null;
   for (const t of v.toles) { t.userData.neuf = t.geometry.attributes.position.array.slice(); t.userData.couleur = t.material.color.clone(); }
   v.roues.forEach((r, i) => {
     const x = (i < 2 ? 1 : -1) * (l / 2 - 0.68), z = (i % 2 ? 1 : -1) * (e / 2 - 0.02), k = i < 2 ? k1 : k2, large = p.modele === 'teigne' && i > 1 ? 1.25 : 1;
@@ -147,6 +149,15 @@ function vetir(v) { // les tôles et les roues du véhicule que les règles vien
     r.axe.castShadow = v === moi; // l'ombre de la caisse couvre celle des roues
     r.pivot.position.set(x, -0.3, z - Math.sign(z) * (0.16 * large + 0.02)); r.axe.scale.set(k, k, -Math.sign(z) * large); r.axe.position.y = RAYON * (k - 1); // dessinée sous l'aile, jante dehors ; plus grande, elle reste posée au sol
   });
+}
+let frappe = 0; // secondes où le marteau reste planté au sol
+function marteler(dt) { // l'onde de choc : il s'arme pendant le bond, passe par-dessus la benne et touche le sol avec la voiture
+  const m = moi.marteau, p = moi.corps.position; if (!m) return;
+  let but = 0, vite = 5;
+  if (pouvoirs.onde && !moi.morte) { const tombe = moi.chute >= 0.6; but = tombe ? COUP * (1 - borne((p.y - sol(p.x, p.z, p.y) - 1.3) / 6, 0, 0.8)) : -0.3; vite = tombe ? 40 : 9; frappe = tombe ? 0.45 : 0; }
+  else if (frappe > 0) { frappe -= dt; but = COUP; vite = 60; }
+  const a = m.rotation.z += (but - m.rotation.z) * Math.min(1, dt * vite), k = 1 + 0.4 * borne(a / COUP, 0, 1); // il grandit en frappant : sinon il n'atteindrait pas le sol
+  m.scale.setScalar(k); m.position.set(PIVOT[0] - k * (PIVOT[0] * Math.cos(a) - PIVOT[1] * Math.sin(a)), PIVOT[1] - k * (PIVOT[0] * Math.sin(a) + PIVOT[1] * Math.cos(a)), 0);
 }
 function calciner(v) { for (const t of v.toles) { t.material.color.set('#1b1817'); t.material.froisse.value = 1; } for (const r of v.roues) r.pivot.visible = false; }
 function refaire(v) { for (const t of v.toles) t.material.color.copy(t.userData.couleur); for (const r of v.roues) r.pivot.visible = true; debosseler(v); }
@@ -402,7 +413,7 @@ addEventListener('resize', dimensionner); dimensionner();
 function dessiner(dt, reel) { // dt : temps du jeu, ralenti par les gros chocs ; reel : temps du joueur
   lieux.copy(camera.position); camera.updateMatrixWorld(); champVu.setFromProjectionMatrix(vue.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); // ce que la caméra voyait à l'image d'avant : les marges suffisent
   for (const nom in modeles) modeles[nom].trier(); trainer();
-  rouler();
+  marteler(dt); rouler();
   dessinerZombies(dt); dessinerColosses(); dessinerMorceaux(); dessinerPortes(); cadrer(reel); eclairer(regard, reel, rhabiller); animerParticules(dt, camera);
 }
 const rendre = () => composer(camera);

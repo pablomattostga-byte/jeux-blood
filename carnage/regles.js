@@ -1288,6 +1288,9 @@ const OEUVRES = {
     if (!v.auSol && bas > 1.3 && v.chute < 2.5) { u.y = -26; v.avantDV.copy(u); return; }
     u.y = Math.max(u.y, 0); v.avantDV.copy(u);
     onde(p, SPECIAUX.onde.couleur); secouer(p.clone(), 25, 9, SPECIAUX.onde.couleur, 25, true); eteindre('onde');
+    const la = p.vadd(v.avant.scale(-3)); la.y = sol(la.x, la.z, p.y) + 0.2; // le marteau touche le sol : gerbe d'étincelles et coup d'enclume
+    for (let i = 0; i < 30; i++) jeter(la, [u.x * 0.4 + hasard(9), 3 + Math.random() * 7, u.z * 0.4 + hasard(9)], i % 3 ? '#ffb02e' : '#fff1c4', 0.2, 0.7, 0.9, 1);
+    [1046, 1568, 2637].forEach((hz, i) => note(hz, 0.7 - i * 0.15, 0.12, 'triangle'));
   },
   arc(v, dt) {
     const p = v.corps.position, u = v.corps.velocity;
