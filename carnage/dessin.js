@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 import { TYPES, ZOMBIES } from './monde.js';
 import { fondre, pave, tube, tour } from './formes.js';
-import { zombie, PLUS, colosse, brasColosse, PLANTES, TRAINE, OBJETS, fanion, montant, chair } from './modeles.js';
+import { zombie, PLUS, YEUX, colosse, brasColosse, PLANTES, TRAINE, OBJETS, fanion, montant, chair } from './modeles.js';
 import { voiture, marteau, PIVOT, eclair, ELECTRODE, mobiles, livreur, pneu, GROSSEUR, VITRE } from './carrosseries.js';
 import {
   brancher, borne, vers, R, pouvoirs, etat, monde, CASE, N, DEMI, carte, route, pointRoute, niveaux, hauteur, nature, LARGEUR, EPAISSEUR, REBORD, pistes, portes, passerelles,
-  tablier, sol, RAYON, moi, chef, rivaux, voitures, TAILLE, MILIEU, TROUPE, zombies, hausse, GEANT, PORTEE, ECRASE, colosses, MORCEAUX, morceaux, murs, repousser,
+  tablier, sol, RAYON, moi, chef, rivaux, voitures, troupe, lieuPrise, TAILLE, MILIEU, TROUPE, zombies, hausse, GEANT, PORTEE, ECRASE, colosses, MORCEAUX, morceaux, murs, repousser,
   partie,
 } from './regles.js';
 import { scene, rendu, etage, caches, eclairer, rendre as composer } from './image.js';
@@ -126,12 +126,12 @@ function rhabiller() { // les mêmes objets, dans la matière que permet la qual
   const m = decor[0].material; if (!!m.isMeshStandardMaterial !== etage.solRiche) { decor[0].material = terrain(m.map, carte, etage.solRiche); m.dispose(); }
   if (!!formeRoue.material.isMeshStandardMaterial === etage.reflets) return;
   formeRoue.material.dispose(); formeRoue.material = peinture();
-  for (const v of voitures) {
+  for (const v of troupe) {
     for (const r of v.roues) r.axe.material = formeRoue.material;
     for (const t of v.toles) { const a = t.material, { opacity, transparent, depthWrite } = a; t.material = Object.assign(peinture(), { opacity, transparent, depthWrite }); t.material.color.copy(a.color); t.material.froisse.value = a.froisse.value; a.dispose(); }
   }
 }
-for (const v of voitures) {
+for (const v of troupe) {
   v.auto = new THREE.Group(); v.toles = []; scene.add(v.auto);
   v.roues = Array.from({ length: 4 }, () => { const pivot = new THREE.Group(), axe = formeRoue.clone(); axe.castShadow = true; pivot.add(axe); v.auto.add(pivot); return { pivot, axe }; });
   vetir(v);
@@ -213,6 +213,7 @@ function marteler(dt) { // l'onde de choc : il s'arme pendant le bond, passe par
 function calciner(v) { for (const t of v.toles) { t.material.color.set('#1b1817'); t.material.froisse.value = 1; } for (const r of v.roues) r.pivot.visible = false; }
 function refaire(v) { for (const t of v.toles) t.material.color.copy(t.userData.couleur); for (const r of v.roues) r.pivot.visible = true; debosseler(v); }
 function rouler() { // chaque voiture là où la physique l'a mise
+  for (const v of troupe) v.auto.visible = !v.absente;
   for (const v of voitures) {
     v.auto.position.copy(v.lieu); v.auto.quaternion.copy(v.tourne); v.auto.scale.y = v.plate ? 0.45 : 1;
     if (v.toupille) v.auto.rotateY(v.toupille);
@@ -263,8 +264,9 @@ const foules = [1, 0].map(fin => troupeau(zombie(fin), TROUPE, sec(chairs), true
 foules[0].customDepthMaterial = grener(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), { vivant: true, ombre: true }); foules[1].castShadow = false;
 for (const [g, k] of Object.entries(ZOMBIES)) if (g !== 'colosse') {
   peau[g] = new THREE.Color(...k.teinte);
-  if (PLUS[g]) attributs[g] = troupeau(PLUS[g](1), 12);
+  if (PLUS[g]) attributs[g] = g === 'traqueur' || g === 'enrage' ? troupeau(PLUS[g](1), 12, sec(chairs), true) : troupeau(PLUS[g](1), 12); // leurs membres bougent
 }
+const braises = troupeau(YEUX(), 24, grener(new THREE.MeshBasicMaterial({ fog: false, vertexColors: true }), { vivant: true, ombre: true }), true), ROUGE = new THREE.Color(5, 0.5, 0.1), AMBRE = new THREE.Color(4, 2, 0.3); braises.castShadow = false;
 const SPECTRE = new THREE.Color(1.7, 1.3, 3.2), CLAIR = new THREE.Color(3, 2.2, 1.6), BLANC = new THREE.Color(1, 1, 1);
 const ondes = Array.from({ length: 4 }, () => { // le cri se voit : des cercles qui s'élargissent
   const o = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#d9c8ff', transparent: true, depthWrite: false, side: THREE.DoubleSide }));
@@ -274,30 +276,36 @@ function onde(z, couleur = '#d9c8ff') { const o = ondes.reduce((a, b) => a.t > b
 function dessinerZombies(dt) {
   for (const g in attributs) attributs[g].count = 0;
   for (const f of foules) f.count = 0;
+  braises.count = 0;
   zombies.forEach((z, rang) => {
     const d = Math.hypot(z.x - lieux.x, z.z - lieux.z);
     if (z.vol && !z.corps || d > 330 || !z.prise && !visible(z.x, z.y + 1, z.z, 2.5)) return;
     const foule = foules[d < PROCHE ? 0 : 1], i = foule.count++;
     const furieux = z.spectre || z.genre === 'enrage' || z.furie > monde.time;
     foule.setColorAt(i, z.spectre ? SPECTRE : peau[furieux ? 'enrage' : z.genre]);
-    moule.position.set(z.x, z.y, z.z); moule.rotation.set(Math.sin(z.phase) * 0.16, z.cap, furieux || z.genre === 'kamikaze' ? -0.35 : z.genre === 'hurleur' ? 0.15 : -0.12, 'YXZ');
-    moule.scale.setScalar(z.vol ? 0 : z.pousse * TAILLE * hausse(z)); moule.updateMatrix();
-    if (z.prise) { moule.position.set(...z.prise); moule.rotation.set(0, z.prise[3], -0.45 + Math.sin(z.phase) * 0.12, 'YXZ'); moule.updateMatrix(); moule.matrix.premultiply(moi.auto.matrixWorld); }
+    const patte = z.genre === 'enrage' && !z.corps, k = z.pousse * TAILLE * hausse(z); // le grimpeur court à quatre pattes
+    moule.position.set(z.x, z.y, z.z); if (patte) { moule.position.x -= Math.cos(z.cap) * 1.1 * k; moule.position.z += Math.sin(z.cap) * 1.1 * k; moule.position.y += (0.5 + 0.07 * Math.sin(z.phase * 2)) * k; }
+    moule.rotation.set(patte ? 0 : Math.sin(z.phase) * 0.16, z.cap, patte ? -1.35 + 0.12 * Math.cos(z.phase) : z.cible && z.course > 0 ? -0.5 : furieux || z.genre === 'kamikaze' ? -0.35 : z.genre === 'hurleur' ? 0.15 : -0.12, 'YXZ');
+    moule.scale.setScalar(z.vol ? 0 : k); moule.updateMatrix();
+    if (z.prise) { const q = lieuPrise(z.prise, z.monte), haut = Math.min(1, z.monte); moule.position.set(q[0], q[1], q[2]); moule.rotation.set(Math.sin(z.phase) * 0.12, q[3], -1.1 + 0.3 * haut - 0.12 * Math.abs(Math.sin(z.phase)), 'YXZ'); moule.updateMatrix(); moule.matrix.premultiply(moi.auto.matrixWorld); }
     if (z.corps) { // le modèle est posé sur ses pieds, le corps tourne autour de son milieu
       const m = z.corps, t = borne((R.dureeMorceaux - m.age) * 2, 0.001, 1) * TAILLE;
       pied.set(0, -MILIEU, 0).applyQuaternion(m.q).add(m.p);
       moule.matrix.compose(pied, m.q, grandeur.setScalar(t));
     }
-    foule.setMatrixAt(i, moule.matrix); foule.vie.setXYZ(i, z.phase, z.corps ? 1.1 : z.prise ? 0.25 : furieux || z.genre === 'kamikaze' ? 0.85 : 0.5, z.corps || z.prise ? 1 : 0); const h = HABITS[rang % HABITS.length]; foule.habit.setXYZ(i, h.r, h.g, h.b);
+    foule.setMatrixAt(i, moule.matrix); foule.vie.setXYZ(i, z.phase, z.corps ? 1.1 : z.prise ? 0.25 : furieux || z.genre === 'kamikaze' ? 0.85 : 0.5, z.corps ? 1 : z.prise ? 3 : patte ? 2 : 0); const h = HABITS[rang % HABITS.length]; foule.habit.setXYZ(i, h.r, h.g, h.b);
+    if (!z.corps && !z.vol && (z.genre === 'enrage' || z.genre === 'traqueur') && braises.count < 24) { braises.setColorAt(braises.count, z.genre === 'enrage' ? ROUGE : z.cible ? ROUGE : AMBRE); braises.vie.setXYZ(braises.count, foule.vie.getX(i), foule.vie.getY(i), foule.vie.getZ(i)); braises.setMatrixAt(braises.count++, moule.matrix); }
     const sac = attributs[z.genre];
     if (sac && !z.vol && !z.corps && sac.count < 12) {
       if (z.genre === 'kamikaze') sac.setColorAt(sac.count, Math.sin(monde.time * (z.bip < 0.4 ? 30 : 8)) > 0 ? CLAIR : BLANC); // elle clignote
+      sac.vie?.setXYZ(sac.count, z.phase, foule.vie.getY(i), foule.vie.getZ(i));
       sac.setMatrixAt(sac.count++, moule.matrix);
     }
   });
+  braises.instanceMatrix.needsUpdate = braises.vie.needsUpdate = true; if (braises.instanceColor) braises.instanceColor.needsUpdate = true;
   moule.rotation.order = 'XYZ';
   for (const f of foules) { f.instanceMatrix.needsUpdate = f.vie.needsUpdate = f.habit.needsUpdate = true; if (f.instanceColor) f.instanceColor.needsUpdate = true; }
-  for (const g in attributs) { attributs[g].instanceMatrix.needsUpdate = true; if (attributs[g].instanceColor) attributs[g].instanceColor.needsUpdate = true; }
+  for (const g in attributs) { attributs[g].instanceMatrix.needsUpdate = true; if (attributs[g].vie) attributs[g].vie.needsUpdate = true; if (attributs[g].instanceColor) attributs[g].instanceColor.needsUpdate = true; }
   ondes.forEach(o => { o.t += dt; o.visible = o.t < 0.8; if (o.visible) { o.scale.setScalar(1 + o.t * 26); o.material.opacity = 0.55 * (1 - o.t / 0.8); } });
 }
 

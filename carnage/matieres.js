@@ -56,11 +56,21 @@ const TRAVERSE = `{ // la lumière qui traverse : forte à contre-jour, douce su
 }\n`;
 const remplacer = (texte, paires) => paires.reduce((s, [ou, quoi]) => s.replace(`#include <${ou}>`, quoi), texte);
 
-// Les membres tournent autour de leur attache (os.xy), dans le sens de la marche. vie : le pas, l'ampleur, le désordre (un corps qui vole)
+// Les membres tournent autour de leur attache (os.xy), dans le sens de la marche. vie : le pas, l'ampleur, et l'attitude :
+// 0 debout, 1 un corps qui vole, 2 au galop à quatre pattes (bras et jambes opposés), 3 accroché, qui martèle des deux bras
 const MEMBRES = `attribute vec4 os; attribute vec3 vie, habit;
 vec3 bouger( vec3 p, float lieu ) {
   float a = 0., s = sin( vie.x ), m = os.z;
-  if ( m > 4.5 ) a = 0.13 * sin( vie.x * 0.5 ) + vie.z * 0.5; // la tête dodeline
+  if ( m > 0.5 && vie.z > 1.5 ) {
+    bool galop = vie.z < 2.5; float cote = mod( m, 2. ) < 0.5 ? 1. : - 1.;
+    if ( m > 4.5 ) a = galop ? 1.1 + 0.12 * s : 0.45 + 0.2 * sin( vie.x * 2. );
+    else if ( m > 2.5 ) a = galop ? - 0.7 * sin( vie.x + cote * 0.3 ) : mix( - 0.55, 1.5, smoothstep( 0., 1., 0.5 + 0.5 * s * cote ) );
+    else {
+      a = galop ? 1.75 + 0.7 * sin( vie.x - cote * 0.3 ) : 1.5 + cote * 0.25;
+      if ( position.y < 0.5 ) { float k = - 1.25 * smoothstep( 0.5, 0.42, position.y ), x = cos( k ), y = sin( k ); vec2 g = vec2( 0.045, 0.46 ) * lieu, j = p.xy - g; p.xy = vec2( j.x * x - j.y * y, j.x * y + j.y * x ) + g; } // le genou plié
+    }
+  }
+  else if ( m > 4.5 ) a = 0.13 * sin( vie.x * 0.5 ) + vie.z * 0.5; // la tête dodeline
   else if ( m > 2.5 ) a = ( m > 3.5 ? 1. : - 1. ) * s * 0.22 * vie.y + vie.z * ( m > 3.5 ? 1.1 : - 0.9 ); // les bras
   else if ( m > 0.5 ) { a = ( m > 1.5 ? 1. : - 1. ) * s * vie.y; a -= max( 0., - a ) * 0.0 + 0.9 * vie.y * smoothstep( 0.5, 0.3, position.y / os.y ) * max( 0., cos( vie.x ) * ( m > 1.5 ? 1. : - 1. ) ); } // les jambes, le genou plie quand elle revient
   else return p;

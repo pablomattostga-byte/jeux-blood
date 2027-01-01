@@ -80,9 +80,9 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
 #garage p{margin:0;font-size:14px;text-align:center;font-weight:500;text-wrap:balance}
 #notes{display:grid;gap:5px;font-size:14px}
 #credits{font-size:14px;font-weight:700;color:#ffd23f}
-#choix{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+#choix{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 #pieces{display:grid;gap:6px}#pieces[hidden],#notes[hidden]{display:none}#pieces button{display:flex;justify-content:space-between;align-items:center;background:#3a3634;font-size:15px}#pieces .non{color:#a59d96}#atelier:disabled{opacity:.4}
-#choix button{padding:0 6px;font-size:15px;background:#3a3634}
+#choix button{padding:0 4px;font-size:14px;background:#3a3634}
 #partir.non{background:#4a4542;color:#cfc8c2}
 #notes div{display:grid;grid-template-columns:90px 1fr;align-items:center}
 #notes i{height:10px;border-radius:5px;background:#ffffff24;overflow:hidden}
@@ -135,6 +135,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
   <button id="copier-monde">Copier le monde</button><button id="fini">Jouer</button>
 </div>
 <div id="panneau" hidden>
+  <button id="flou"></button>
   <button id="copier">Copier les valeurs</button>
   <button id="defaut">Valeurs d’origine</button>
   <button id="garer">Garage</button>
@@ -147,7 +148,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
   <p id="mot"></p>
   <div id="notes"></div>
   <div id="pieces" hidden></div>
-  <div id="choix"><button id="mode"></button><button id="circuit"></button><button id="atelier"></button></div>
+  <div id="choix"><button id="mode"></button><button id="circuit"></button><button id="niveau"></button><button id="atelier"></button></div>
   <p id="but"></p>
   <button id="partir">Partir</button>
 </div>

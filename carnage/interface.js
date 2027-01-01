@@ -1,10 +1,10 @@
 // Ce qui se lit et se touche : compteurs, garage, commandes, réglages, éditeur. Aucune règle ici.
 import { REGLAGES } from './reglages.js';
-import { VEHICULES, CARACTERES, TYPES, POUVOIRS, SPECIAUX, CIRCUITS, ATELIER } from './monde.js';
+import { VEHICULES, CARACTERES, TYPES, POUVOIRS, SPECIAUX, CIRCUITS, ATELIER, NIVEAUX, CHEF_DES, ZOMBIES } from './monde.js';
 import {
   brancher, borne, memoire, R, origine, base, pouvoirs, etat, capRoute, NEUTRE, moi, chef, rivaux, remettre, objets, asseoir, ajouts, retraits, poserObjet, oterObjet,
   partie, progres, beta, BUTS, viser3, commencer, prixReparation, reparable, payerReparation, cloturer, aMoi, niveau, voiture, choisirVoiture, acheter, prixPiece,
-  ameliorable, ameliorer, auMaximum, aSpecial, specialAchetable, acheterSpecial, chargee, utiliser, changerMode, changerCircuit, rentrer,
+  ameliorable, ameliorer, auMaximum, aSpecial, specialAchetable, acheterSpecial, chargee, utiliser, changerMode, changerStade, rentrer,
 } from './regles.js';
 import { regard, regarder, porte, debosseler, formerFantome, placerFantome, dimensionner } from './dessin.js';
 import { note } from './sons.js';
@@ -31,7 +31,7 @@ function tableau() {
   const p = partie;
   const jauge = Math.round(borne(moi.vie, 0, 1) * 100); // la jauge n'apparaît qu'entamée
   if (ecrits.vie !== jauge) { ecrits.vie = jauge; $('etat').hidden = jauge > 99; $('vie').style.width = jauge + '%'; $('vie').style.background = jauge < 35 ? '#ff3b1f' : jauge < 65 ? '#ffb02e' : '#8fd14a'; }
-  ecrire('buts', Object.keys(BUTS).map(k => `${BUTS[k][0]} ${p[k]}/${viser3(k)}` + (k === 'tour' ? `, arceaux ${p.arceaux}/${R.arceaux}` : '')).join('\n') + `\n${chef.type.nom} ${chef.vaincu ? 'hors jeu' : Math.ceil(chef.vie * 100) + ' %'}`);
+  ecrire('buts', Object.keys(BUTS).map(k => `${BUTS[k][0]} ${p[k]}/${viser3(k)}` + (k === 'tour' ? `, arceaux ${p.arceaux}/${R.arceaux}` : '')).join('\n') + (chef.absente ? '' : `\n${chef.type.nom} ${chef.vaincu ? 'hors jeu' : Math.ceil(chef.vie * 100) + ' %'}`));
   if (p.finie) { if (p.finie > 1.2 && $('fin').hidden) bilan(); return; } // le bilan arrive un peu après, pour ne pas le toucher par erreur
   ecrire('chrono', p.survie ? '♥'.repeat(Math.min(p.vies, 6)) || '0' : R.depart ? Math.ceil(p.chrono) : '∞');
   $('chrono').classList.toggle('urgent', p.survie ? p.vies < 2 : !!R.depart && p.chrono < 10);
@@ -45,8 +45,8 @@ function bilan() {
   const min = Math.floor(p.duree / 60), sec = String(Math.floor(p.duree % 60)).padStart(2, '0');
   $('bilan-titre').textContent = p.titre;
   $('bilan-score').textContent = p.score;
-  $('bilan-record').textContent = `${p.nouveau ? `${CIRCUITS[progres.ouvert].nom} débloqué. ` : ''}${p.score > record ? 'Nouveau record. ' : `Record : ${record}. `}+${credits} crédits`;
-  $('changer').textContent = p.nouveau ? 'Circuit suivant' : 'Garage';
+  $('bilan-record').textContent = `${p.ouvre?.length ? `Débloqué : ${p.ouvre.join(', ')}. ` : ''}${p.score > record ? 'Nouveau record. ' : `Record : ${record}. `}+${credits} crédits`;
+  $('changer').textContent = p.nouveau ? (p.nouveau[1] > progres.niveau ? `Passer en ${NIVEAUX[p.nouveau[1]].nom}` : 'Circuit suivant') : 'Garage';
   const n = (k, mot) => `${k} ${mot}${k > 1 ? 's' : ''}`, total = objets.filter(o => o.nom === 'sablier').length;
   $('bilan-detail').textContent = `${n(p.zombie, 'zombie')}, ${n(p.explosion, 'voiture')}, ${n(p.colosse, 'colosse')}, ${n(p.tour, 'tour')}, ${p.sablier} sablier${p.sablier > 1 ? 's' : ''} sur ${total}, ${n(p.caisson, 'caisson')}, ${n(p.passerelle, 'passerelle')}, ${n(p.derapage, 'turbo')}, ${n(p.figure, 'acrobatie')}, vol le plus long ${p.volMax.toFixed(1).replace('.', ',')} s, enchaînement ×${p.meilleur}, tenu ${min}:${sec}`;
   $('fin').hidden = false;
@@ -96,18 +96,21 @@ function prendre(k) {
   }));
   afficherChoix();
 }
-let vu = progres.circuit; // le circuit montré ; un circuit fermé se regarde mais ne se joue pas
+let vu = progres.circuit, vuN = progres.niveau; // le circuit et le niveau montrés ; fermés, ils se regardent mais ne se jouent pas
+const estFerme = () => vu > progres.ouverts[vuN];
+const nouveautes = p => Object.values(ZOMBIES).filter(z => z.pluriel && z.des === p).map(z => z.pluriel); // ceux qui arrivent à ce palier
 function afficherChoix() {
-  const v = VEHICULES[voiture], c = CIRCUITS[vu], ferme = vu > progres.ouvert;
+  const v = VEHICULES[voiture], c = CIRCUITS[vu], ferme = estFerme(), arrivent = nouveautes(vu + 2 * vuN);
   $('credits').textContent = beta ? 'Bêta : tout est ouvert' : `${progres.credits} crédits`;
   $('mode').textContent = progres.survie ? `Survie : ${R.vies} vies` : 'Contre la montre';
   $('circuit').textContent = `${vu + 1}. ${c.nom}`;
+  $('niveau').textContent = NIVEAUX[vuN].nom;
   const s = SPECIAUX[v.special];
-  $('but').textContent = etabli ? `${s.nom} : ${s.mot}` : ferme ? `Fermé : gagne d'abord ${CIRCUITS[vu - 1].nom}.` : `Pour gagner : ${viser3('tour')} tours, ou ${viser3('explosion')} épaves, ou ${viser3('zombie')} zombies.`;
+  $('but').textContent = etabli ? `${s.nom} : ${s.mot}` : ferme ? `Fermé : gagne d'abord ${vuN ? `${c.nom} en ${NIVEAUX[vuN - 1].nom}` : CIRCUITS[vu - 1].nom}.` : `Pour gagner : ${viser3('tour')} tours, ou ${viser3('explosion')} épaves, ou ${viser3('zombie')} zombies.${arrivent.length ? ` Nouveau : ${arrivent.join(', ')}.` : ''}${vuN ? ` Crédits ×${String(NIVEAUX[vuN].gain).replace('.', ',')}.` : ''}`;
   const trophee = !aMoi(v) && v.trophee !== undefined;
   $('partir').textContent = trophee ? `Chef : ${CIRCUITS[v.trophee].nom}` : ferme ? 'Circuit fermé' : aMoi(v) ? 'Partir' : progres.credits >= v.prix ? `Acheter, ${v.prix} crédits` : `Il faut ${v.prix} crédits`;
   $('partir').classList.toggle('non', trophee || ferme || (!aMoi(v) && progres.credits < v.prix));
-  if (trophee) $('mot').textContent = `Pas à vendre. Détruis son pilote dans ${c === CIRCUITS[v.trophee] ? 'ce circuit' : `« ${CIRCUITS[v.trophee].nom} »`} et ce véhicule est à toi.`;
+  if (trophee) $('mot').textContent = `Pas à vendre. Détruis son pilote dans ${c === CIRCUITS[v.trophee] ? 'ce circuit' : `« ${CIRCUITS[v.trophee].nom} »`}${v.trophee < CHEF_DES ? ', à partir de Normal,' : ''} et ce véhicule est à toi.`;
   $('atelier').textContent = etabli ? 'Retour' : 'Atelier'; $('atelier').disabled = !aMoi(v);
   $('notes').hidden = etabli; $('pieces').hidden = !etabli;
   $('pieces').replaceChildren(...Object.entries(ATELIER).map(([piece, a]) => {
@@ -134,13 +137,15 @@ $('atelier').onclick = e => { etabli = !etabli; afficherChoix(); note(392, 0.08,
 $('mode').onclick = e => { changerMode(); afficherChoix(); note(587, 0.08, 0.12); e.currentTarget.blur(); };
 $('circuit').onclick = e => {
   vu = (vu + 1) % CIRCUITS.length; note(523, 0.08, 0.12); e.currentTarget.blur();
-  if (vu <= progres.ouvert && vu !== progres.circuit) { changerCircuit(vu); garer(); } else afficherChoix();
+  montrerStade();
 };
+$('niveau').onclick = e => { vuN = (vuN + 1) % NIVEAUX.length; note(440 + 90 * vuN, 0.08, 0.12); e.currentTarget.blur(); montrerStade(); };
+function montrerStade() { if (!estFerme() && (vu !== progres.circuit || vuN !== progres.niveau)) { changerStade(vu, vuN); garer(); } else afficherChoix(); }
 function garer() {
-  const avant = [beta, progres.circuit];
+  const avant = beta;
   rentrer();
-  if (beta !== avant[0]) etabli = false; // le curseur a changé : l'autre sauvegarde
-  if (beta !== avant[0] || progres.circuit !== avant[1]) vu = progres.circuit;
+  if (beta !== avant) etabli = false; // le curseur a changé : l'autre sauvegarde
+  vu = progres.circuit; vuN = progres.niveau;
   prendre(voiture); $('fin').hidden = true;
   $('panneau').hidden = true; $('ouvrir').textContent = '☰';
   $('garage').hidden = false; document.body.classList.add('au-garage');
@@ -150,7 +155,7 @@ $('suivante').onclick = () => { prendre(voiture + 1); note(494, 0.08, 0.12); };
 $('partir').onclick = e => {
   const v = VEHICULES[voiture];
   e.currentTarget.blur();
-  if (vu > progres.ouvert) { note(160, 0.2, 0.2, 'square'); return; }
+  if (estFerme()) { note(160, 0.2, 0.2, 'square'); return; }
   if (!aMoi(v)) { // acheter d'abord, partir ensuite
     if (!acheter()) { note(160, 0.2, 0.2, 'square'); return; }
     prendre(voiture);
@@ -236,6 +241,10 @@ async function copier(b, texte) {
   catch { $('panneau').hidden = false; $('texte').hidden = false; $('texte').value = texte; $('texte').select(); b.textContent = 'À copier'; }
   setTimeout(() => { b.textContent = nom; }, 2000);
 }
+function montrerFlou() { $('flou').textContent = `Flou de vitesse : ${R.flou ? 'oui' : 'non'}`; }
+$('flou').onclick = e => { R.flou = R.flou ? 0 : origine.flou; curseurs.flou(); noter(); e.currentTarget.blur(); };
+const curseurFlou = curseurs.flou; curseurs.flou = () => { curseurFlou(); montrerFlou(); }; montrerFlou();
+$('r-flou').addEventListener('input', montrerFlou);
 $('copier').onclick = () => copier($('copier'), 'Réglages Carnage ' + JSON.stringify(R));
 
 // ---------- Éditeur : on roule, l'objet flotte devant la voiture, on le pose ----------

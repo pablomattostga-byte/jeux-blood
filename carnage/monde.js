@@ -75,19 +75,31 @@ export const CARACTERES = {
   froussard: { nom: 'Froussard', portee: 45, hargne: 3, calme: 0, prime: 2 }, // s'enfuit
 };
 
+// La difficulté : un palier de 0 à 8 = le circuit (0 à 2) + 2 × le niveau choisi (0 à 3). « des » (rivaux, zombies) : le palier où ils arrivent.
+// Gagner un circuit ouvre le suivant au même niveau, et le même circuit au niveau au-dessus. gain : ce que valent les crédits.
+export const NIVEAUX = [{ nom: 'Facile', gain: 1 }, { nom: 'Normal', gain: 1.4 }, { nom: 'Difficile', gain: 2 }, { nom: 'Enfer', gain: 3 }];
+export const DURETE = { // par palier : ce qui multiplie les réglages
+  agressivite: [0.35, 0.55, 0.75, 0.9, 1, 1.15, 1.3, 1.45, 1.6],
+  allure: [0.85, 0.9, 0.95, 0.98, 1, 1.03, 1.06, 1.09, 1.12],
+  solidite: [0.7, 0.8, 0.9, 1, 1, 1.1, 1.2, 1.35, 1.5],
+  brutalite: [0.5, 0.7, 0.85, 1, 1, 1.1, 1.2, 1.3, 1.4],
+  degats: [0.6, 0.75, 0.9, 1, 1, 1.1, 1.2, 1.35, 1.5], // ceux que tu reçois
+};
+export const CHEF_DES = 1;
+
 // La meute : les mêmes formes, en plus rouillé. masse, solidite et allure multiplient les réglages « Adversaires ».
 export const RIVAUX = [
-  { caractere: 'pilote', couleur: '#2f6f9e', masse: 1, solidite: 1, allure: 1.05, ...FORMES.berline },
-  { caractere: 'zinzin', couleur: '#c9b28a', masse: 0.65, solidite: 0.6, allure: 1.2, ...FORMES.buggy },
-  { caractere: 'bouchon', couleur: '#6b4a8f', masse: 2.6, solidite: 2.2, allure: 0.9, ...FORMES.camion },
-  { caractere: 'belier', couleur: '#7a3b22', masse: 0.9, solidite: 0.8, allure: 1.15, ...FORMES.epave },
-  { caractere: 'crampon', couleur: '#4f6b3a', masse: 1.8, solidite: 1.5, allure: 0.95, ...FORMES.fourgon },
-  { caractere: 'pilote', couleur: '#2b2a2d', masse: 0.9, solidite: 0.8, allure: 1.2, ...FORMES.coupe },
-  { caractere: 'crampon', couleur: '#a8a096', masse: 1, solidite: 1, allure: 1, ...FORMES.berline },
-  { caractere: 'belier', couleur: '#8c2f2a', masse: 1.9, solidite: 1.6, allure: 0.92, ...FORMES.fourgon },
-  { caractere: 'kamikaze', couleur: '#5f7f86', masse: 0.7, solidite: 0.7, allure: 1.1, ...FORMES.epave },
-  { caractere: 'froussard', couleur: '#b07a3c', masse: 0.65, solidite: 0.6, allure: 1.15, ...FORMES.buggy },
-  { caractere: 'bouchon', couleur: '#55504a', masse: 2.4, solidite: 2, allure: 0.88, ...FORMES.camion },
+  { des: 0, caractere: 'pilote', couleur: '#2f6f9e', masse: 1, solidite: 1, allure: 1.05, ...FORMES.berline },
+  { des: 0, caractere: 'zinzin', couleur: '#c9b28a', masse: 0.65, solidite: 0.6, allure: 1.2, ...FORMES.buggy },
+  { des: 4, caractere: 'bouchon', couleur: '#6b4a8f', masse: 2.6, solidite: 2.2, allure: 0.9, ...FORMES.camion },
+  { des: 1, caractere: 'belier', couleur: '#7a3b22', masse: 0.9, solidite: 0.8, allure: 1.15, ...FORMES.epave },
+  { des: 1, caractere: 'crampon', couleur: '#4f6b3a', masse: 1.8, solidite: 1.5, allure: 0.95, ...FORMES.fourgon },
+  { des: 0, caractere: 'pilote', couleur: '#2b2a2d', masse: 0.9, solidite: 0.8, allure: 1.2, ...FORMES.coupe },
+  { des: 0, caractere: 'crampon', couleur: '#a8a096', masse: 1, solidite: 1, allure: 1, ...FORMES.berline },
+  { des: 1, caractere: 'belier', couleur: '#8c2f2a', masse: 1.9, solidite: 1.6, allure: 0.92, ...FORMES.fourgon },
+  { des: 3, caractere: 'kamikaze', couleur: '#5f7f86', masse: 0.7, solidite: 0.7, allure: 1.1, ...FORMES.epave },
+  { des: 0, caractere: 'froussard', couleur: '#b07a3c', masse: 0.65, solidite: 0.6, allure: 1.15, ...FORMES.buggy },
+  { des: 2, caractere: 'bouchon', couleur: '#55504a', masse: 2.4, solidite: 2, allure: 0.88, ...FORMES.camion },
 ];
 
 // Une seule sorte d'objet. Un bloc : longueur, hauteur, épaisseur, x, y, z, couleur, angle.
@@ -169,16 +181,18 @@ export const ZOMBIES = {
   errant: { teinte: [1, 1, 1], blocs: [
     [0.3, 0.8, 0.26, 0, 0.4, -0.17, '#b06a48'], [0.3, 0.8, 0.26, 0, 0.4, 0.17, '#b06a48'], [0.38, 0.75, 0.7, 0, 1.15, 0, '#2f3a52'],
     [0.42, 0.42, 0.42, 0.05, 1.75, 0, '#4fb06c'], [0.75, 0.17, 0.17, 0.45, 1.4, -0.28, '#4fb06c'], [0.75, 0.17, 0.17, 0.45, 1.3, 0.28, '#4fb06c']] },
-  enrage: { nombre: 'enrages', attente: 3, teinte: [2.6, 0.32, 0.3] },
-  gonfle: { nombre: 'gonfles', attente: 6, enHorde: true, teinte: [1.15, 1.2, 0.35], large: 0.7, plus: [
+  enrage: { nombre: 'enrages', des: 2, pluriel: 'grimpeurs', attente: 20, meute: true, teinte: [1.1, 0.4, 0.6], taille: 1.12 },
+  traqueur: { nombre: 'traqueurs', des: 3, pluriel: 'traqueurs', attente: 22, teinte: [0.45, 0.36, 0.78], taille: 1.55, large: 0.6, prime: [3, 100, 'Traqueur'], plus: [
+    [0.7, 0.6, 1.15, -0.1, 1.45, 0, '#454a63'], [0.4, 0.45, 0.4, 0.05, 1.62, -0.45, '#565c7a'], [0.4, 0.45, 0.4, 0.05, 1.62, 0.45, '#565c7a'], [0.3, 0.3, 0.3, 0.2, 1.3, 0, '#ff6a1f'], [0.5, 0.12, 0.12, -0.35, 1.75, -0.2, '#e3d6b8'], [0.5, 0.12, 0.12, -0.35, 1.75, 0.2, '#e3d6b8']] },
+  gonfle: { nombre: 'gonfles', des: 1, pluriel: 'gonflés', attente: 6, enHorde: true, teinte: [1.15, 1.2, 0.35], large: 0.7, plus: [
     [1.15, 1.05, 1.25, 0.1, 1.15, 0, '#b5d83a'], [0.35, 0.35, 0.35, 0.6, 1.4, 0.3, '#e6f07a'], [0.3, 0.3, 0.3, 0.62, 1, -0.32, '#e6f07a'], [0.35, 0.35, 0.35, -0.2, 1.7, 0.45, '#e6f07a'], [0.3, 0.3, 0.3, -0.4, 1.3, -0.5, '#e6f07a']] },
-  hurleur: { nombre: 'hurleurs', attente: 18, enHorde: true, teinte: [1.35, 0.95, 2.6], taille: 1.35, plus: [
+  hurleur: { nombre: 'hurleurs', des: 2, pluriel: 'hurleurs', attente: 18, enHorde: true, prime: [3, 50, 'Hurleur'], teinte: [1.35, 0.95, 2.6], taille: 1.35, plus: [
     [0.08, 0.3, 0.26, 0.27, 1.62, 0, '#14080f'], [0.3, 0.35, 0.5, -0.12, 2.05, 0, '#f4f0ff'], [0.16, 0.9, 0.5, -0.24, 1.6, 0, '#f4f0ff']] },
-  porteur: { nombre: 'porteurs', attente: 30, teinte: [1, 1, 1], plus: [
+  porteur: { nombre: 'porteurs', des: 0, pluriel: '', attente: 30, teinte: [1, 1, 1], plus: [
     [0.85, 0.85, 0.85, -0.6, 1.35, 0, '#8a5cff'], [0.9, 0.16, 0.9, -0.6, 0.98, 0, '#2b2540'], [0.9, 0.16, 0.9, -0.6, 1.72, 0, '#2b2540'], [0.92, 0.6, 0.2, -0.6, 1.35, 0, '#f4f0ff']] },
-  kamikaze: { nombre: 'kamikazes', attente: 12, teinte: [0.5, 0.45, 0.45], plus: [
+  kamikaze: { nombre: 'kamikazes', des: 3, pluriel: 'porteurs de bombe', attente: 12, teinte: [0.5, 0.45, 0.45], plus: [
     [0.8, 0.9, 0.95, -0.55, 1.35, 0, '#d42a1e'], [0.84, 0.2, 0.99, -0.55, 1.35, 0, '#ffd23f'], [0.1, 0.5, 0.1, -0.55, 2, 0, '#1d1b1a'], [0.24, 0.24, 0.24, -0.55, 2.3, 0, '#fff0b0']] },
-  colosse: { epaule: [0.1, 2.8], blocs: [
+  colosse: { des: 4, pluriel: 'colosses', epaule: [0.1, 2.8], blocs: [
     [0.8, 1.2, 0.75, 0, 0.6, -0.55, '#3b3a4a'], [0.8, 1.2, 0.75, 0, 0.6, 0.55, '#3b3a4a'], [1.4, 1.7, 2.2, 0, 2, 0, '#5d3f58'], [0.5, 1, 1.6, 0.75, 1.7, 0, '#7db942'],
     [1.2, 0.6, 2.8, 0, 2.9, 0, '#7db942'], [0.75, 0.7, 0.75, 0.45, 3.35, 0, '#8fd14a'], [0.06, 0.15, 0.16, 0.84, 3.42, -0.18, '#ffb02e'], [0.06, 0.15, 0.16, 0.84, 3.42, 0.18, '#ffb02e']],
   bras: [[0.55, 1.9, 0.55, 0, -0.85, -1.65, '#7db942'], [0.55, 1.9, 0.55, 0, -0.85, 1.65, '#7db942'], [0.9, 0.8, 0.9, 0, -2, -1.65, '#8a4a26'], [0.9, 0.8, 0.9, 0, -2, 1.65, '#8a4a26']] },
