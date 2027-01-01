@@ -37,6 +37,7 @@ export const REGLAGES = {
     tempsCombo: [3, 0.5, 10, 0.5, 'Délai pour enchaîner (s)'],
   },
   'Vies et crédits': {
+    beta: [1, 0, 1, 1, 'Bêta : tout ouvert (1), vraie progression (0), pris en compte au garage'],
     vies: [5, 1, 20, 1, 'Vies en mode Survie'],
     fragilite: [0.6, 0, 4, 0.1, 'Fragilité de ta voiture (×)'],
     renaissance: [2.5, 0.5, 8, 0.5, 'Temps pour renaître (s)'],

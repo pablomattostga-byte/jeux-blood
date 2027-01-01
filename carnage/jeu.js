@@ -1394,10 +1394,17 @@ function animerCourse() {
 const PRIMES = { zombie: ['gainZombie', 10], coup: ['gainCoup', 25], toit: ['gainToit', 50], explosion: ['gainExplosion', 200], porte: ['gainPorte', 50], tour: ['gainTour', 500], passerelle: ['gainPasserelle', 150], colosse: ['gainSablier', 300], sablier: ['gainSablier', 100] };
 const partie = {};
 // Ce que le joueur a gagné, gardé sur son téléphone : crédits, voitures achetées, dernier circuit ouvert
-const progres = { credits: 0, atelier: {}, voitures: [VEHICULES[0].nom], ouvert: 0, circuit: 0, survie: false };
-try { Object.assign(progres, JSON.parse(localStorage.getItem('carnage-progres'))); } catch {}
-progres.ouvert = borne(progres.ouvert | 0, 0, CIRCUITS.length - 1); progres.circuit = borne(progres.circuit | 0, 0, progres.ouvert);
-function garderProgres() { try { localStorage.setItem('carnage-progres', JSON.stringify(progres)); } catch {} }
+const progres = {};
+function lireProgres() { // en bêta, tout est ouvert, dans une sauvegarde à part : la vraie progression ne bouge pas
+  const beta = !!R.beta, cle = beta ? 'carnage-progres-beta' : 'carnage-progres', tout = { credits: 999999, voitures: VEHICULES.map(v => v.nom), ouvert: CIRCUITS.length - 1 };
+  Object.assign(progres, { credits: 0, atelier: {}, voitures: [VEHICULES[0].nom], ouvert: 0, circuit: 0, survie: false });
+  try { Object.assign(progres, JSON.parse(localStorage.getItem(cle))); } catch {}
+  Object.assign(progres, beta && tout);
+  progres.ouvert = borne(progres.ouvert | 0, 0, CIRCUITS.length - 1); progres.circuit = borne(progres.circuit | 0, 0, progres.ouvert);
+  Object.assign(lireProgres, { beta, cle });
+}
+lireProgres();
+function garderProgres() { try { localStorage.setItem(lireProgres.cle, JSON.stringify(progres)); } catch {} }
 // Trois façons de gagner un circuit, une seule suffit
 const BUTS = { tour: ['Tours', 2], explosion: ['Épaves', 1.5], zombie: ['Zombies', 1.5] }; // nom affiché, et combien de fois plus en Survie
 const viser3 = type => Math.ceil(carte.but[type] * (progres.survie ? BUTS[type][1] : 1));
@@ -1475,9 +1482,9 @@ function compter(dt) {
   ecrire('chrono', p.survie ? '♥'.repeat(Math.min(p.vies, 6)) || '0' : R.depart ? Math.ceil(p.chrono) : '∞');
   $('chrono').classList.toggle('urgent', p.survie ? p.vies < 2 : !!R.depart && p.chrono < 10);
   ecrire('buts', Object.keys(BUTS).map(k => `${BUTS[k][0]} ${p[k]}/${viser3(k)}`).join('\n') + `\n${chef.type.nom} ${chef.vaincu ? 'hors jeu' : Math.ceil(chef.vie * 100) + ' %'}`);
-  const prix = Math.ceil((1 - moi.vie) * 100 * R.prixReparation), peut = moi.vie < 0.7 && !moi.morte && progres.credits >= prix; // comme au stand, mais en roulant
+  const prix = Math.ceil((1 - moi.vie) * 100 * R.prixReparation * !lireProgres.beta), peut = moi.vie < 0.7 && !moi.morte && progres.credits >= prix; // comme au stand, mais en roulant
   if ($('reparer').hidden === peut) $('reparer').hidden = !peut;
-  if (peut) ecrire('reparer', `Réparer ${prix} cr`);
+  if (peut) ecrire('reparer', prix ? `Réparer ${prix} cr` : 'Réparer');
   ecrire('score', p.score);
 }
 function bilan() {
@@ -1494,7 +1501,7 @@ function bilan() {
   $('fin').hidden = false;
 }
 $('reparer').onclick = e => {
-  const prix = Math.ceil((1 - moi.vie) * 100 * R.prixReparation); e.currentTarget.blur();
+  const prix = Math.ceil((1 - moi.vie) * 100 * R.prixReparation * !lireProgres.beta); e.currentTarget.blur();
   if (moi.morte || partie.finie || progres.credits < prix) return;
   progres.credits -= prix; garderProgres(); reparer(); annoncer('Réparée'); note(784, 0.12, 0.2); note(1047, 0.2, 0.2, 'triangle', 0.1);
 };
@@ -1530,7 +1537,7 @@ function prendre(k) {
 let vu = progres.circuit; // le circuit montré ; un circuit fermé se regarde mais ne se joue pas
 function afficherChoix() {
   const v = VEHICULES[voiture], c = CIRCUITS[vu], ferme = vu > progres.ouvert;
-  $('credits').textContent = `${progres.credits} crédits`;
+  $('credits').textContent = lireProgres.beta ? 'Bêta : tout est ouvert' : `${progres.credits} crédits`;
   $('mode').textContent = progres.survie ? `Survie : ${R.vies} vies` : 'Contre la montre';
   $('circuit').textContent = `${vu + 1}. ${c.nom}`;
   $('but').textContent = ferme ? `Fermé : gagne d'abord ${CIRCUITS[vu - 1].nom}.` : `Pour gagner : ${viser3('tour')} tours, ou ${viser3('explosion')} épaves, ou ${viser3('zombie')} zombies.`;
@@ -1541,12 +1548,13 @@ function afficherChoix() {
   $('atelier').textContent = etabli ? 'Retour' : 'Atelier'; $('atelier').disabled = !aMoi(v);
   $('notes').hidden = etabli; $('pieces').hidden = !etabli;
   $('pieces').replaceChildren(...Object.entries(ATELIER).map(([piece, a]) => {
-    const n = niveau(v, piece), prix = a.prix[n], b = document.createElement('button');
-    b.id = 'piece-' + piece; b.append(`${a.nom} ${'●'.repeat(n)}${'○'.repeat(a.prix.length - n)}`, Object.assign(document.createElement('span'), { textContent: prix ? `${prix} cr` : 'au maximum' }));
-    b.classList.toggle('non', !prix || progres.credits < prix);
+    const n = niveau(v, piece), prix = lireProgres.beta ? 0 : a.prix[n], b = document.createElement('button');
+    b.id = 'piece-' + piece; b.append(`${a.nom} ${'●'.repeat(n)}${'○'.repeat(a.prix.length - n)}`, Object.assign(document.createElement('span'), { textContent: prix ? `${prix} cr` : lireProgres.beta ? (n < 3 ? 'gratuit' : 'remettre à zéro') : 'au maximum' }));
+    const non = !lireProgres.beta && (!prix || progres.credits < prix);
+    b.classList.toggle('non', non);
     b.onclick = () => {
-      if (!prix || progres.credits < prix) { note(160, 0.2, 0.2, 'square'); return; }
-      progres.credits -= prix; (progres.atelier[v.nom] ??= {})[piece] = n + 1; garderProgres(); prendre(voiture);
+      if (non) { note(160, 0.2, 0.2, 'square'); return; }
+      progres.credits -= prix; (progres.atelier[v.nom] ??= {})[piece] = (n + 1) % (a.prix.length + 1); garderProgres(); prendre(voiture);
       note(196, 0.1, 0.3, 'square'); note(294, 0.1, 0.3, 'square', 0.12); note(587, 0.25, 0.2, 'square', 0.24);
     };
     return b;
@@ -1560,6 +1568,10 @@ $('circuit').onclick = e => {
   if (vu <= progres.ouvert && vu !== progres.circuit) { progres.circuit = vu; garderProgres(); charger(vu); garer(); } else afficherChoix();
 };
 function garer() {
+  if (!!R.beta !== lireProgres.beta) { // le curseur a changé : l'autre sauvegarde
+    if (partie.duree) encaisserCredits(); partie.duree = 0; partie.nouveau = false;
+    lireProgres(); vu = progres.circuit; if (!aMoi(VEHICULES[voiture])) voiture = 0; etabli = false; charger(vu);
+  }
   if (partie.nouveau) { partie.nouveau = false; progres.circuit = vu = progres.ouvert; garderProgres(); charger(vu); }
   commencer(); partie.garage = true; prendre(voiture);
   $('panneau').hidden = true; $('ouvrir').textContent = '☰';

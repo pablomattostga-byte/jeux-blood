@@ -23,6 +23,8 @@ Moche, mais pas mou : caméra, secousses et son des chocs existent en version si
 
 **Progression, à sa demande :** deux modes, « Contre la montre » et « Survie » (cinq vies, pas de chrono). Un circuit se gagne de trois façons, une seule suffit : tours, épaves ou zombies (`but` dans `CIRCUITS`) ; il ouvre le suivant. Le score devient des crédits, pour acheter des voitures au garage ou réparer en roulant. Les chocs, les zombies dangereux et les kamikazes usent la voiture ; à zéro elle explose et renaît ailleurs. Sauvegarde : `carnage-progres` (`progres` dans `jeu.js`).
 
+**Mode bêta :** curseur `beta` de `reglages.js`, à 1 pour l'instant. Voitures, circuits, atelier et réparations sont ouverts et gratuits, dans une sauvegarde à part (`carnage-progres-beta`, `lireProgres`). Le remettre à 0 par défaut à la fin des essais.
+
 **Atelier :** par voiture, trois niveaux de moteur, de pare-chocs et de blindage (`ATELIER` dans `monde.js` : prix et effets) ; chaque niveau se voit sur la voiture (`attirail`).
 
 **Chefs :** un par circuit (Broyeuse, Brasier, Corbillard : les lignes de `VEHICULES` avec `trophee`, `chef` donnant sa masse, sa solidité et son allure d'adversaire). Il fonce sur le joueur, sa vie s'affiche sous les buts, il ne revient pas une fois détruit, et sa voiture, qui n'est pas à vendre, est alors gagnée.
