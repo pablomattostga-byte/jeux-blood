@@ -113,12 +113,14 @@ function baliser() {
   }
   for (const l of carte.passerelles) ajouter(courber(l).courbe);
 }
-function distPiste(x, z) { // à la piste la plus proche ; au-delà de 45 m, peu importe
-  let m = 45 * 45;
-  for (const { points, zone: [a, b, c, d] } of pistes) if (x > a - 45 && x < b + 45 && z > c - 45 && z < d + 45)
-    for (const p of points) { const e = (p.x - x) ** 2 + (p.z - z) ** 2; if (e < m) m = e; }
-  return Math.sqrt(m);
+function pointPiste(x, z, lesquelles = pistes) { // la piste la plus proche : [distance, piste, indice du point] ; au-delà de 45 m, peu importe
+  let m = 45 * 45, piste = null, k = 0;
+  for (const l of lesquelles) { const { points, zone: [a, b, c, d] } = l; if (x > a - 45 && x < b + 45 && z > c - 45 && z < d + 45)
+    for (let i = 0; i < points.length; i++) { const e = (points[i].x - x) ** 2 + (points[i].z - z) ** 2; if (e < m) { m = e; piste = l; k = i; } } }
+  return [Math.sqrt(m), piste, k];
 }
+const distPiste = (x, z) => pointPiste(x, z)[0];
+const capPiste = (l, i) => { const p = l.points, a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)]; return Math.atan2(a.z - b.z, b.x - a.x); };
 const niveaux = [];
 function relever() { // la route suit un sol doux ; les bosses n'apparaissent qu'à l'écart
   const h = niveaux, a = hasardFixe(carte.graine), [p, q, r, s, t, u] = Array.from({ length: 6 }, () => a() * 7);
@@ -263,7 +265,7 @@ function creerVoiture(ligne, type) {
   const v = { // lieu et tourne : là où on la voit, entre deux pas de physique
     corps, vehicule, lieu: corps.interpolatedPosition, tourne: corps.interpolatedQuaternion, avant: new C.Vec3(), haut: new C.Vec3(), droite: new C.Vec3(), avantDV: new C.Vec3(),
     cmd: { volant: 0, gaz: 0, frein: 0, main: 0, saut: 0, haut: 0 }, volant: 0, auSol: 0, tempsAir: 0, tempsSol: 0, figure: null, figures: [], saute: false, touche: -1, tenu: 0, demande: 0, tempsDos: 0, cogne: -9, glisse: 0, allure: 0, vie: 1, morte: 0,
-    type, heurte: -9, charge: 0, palier: 0, turbo: 0, sortie: 0, sens: 0, cap: 0, lance: 0, perte: 0, travers: 0, etape: 0, voie: 0, loin: 0, bloquee: 0, recule: 0, colle: 0, sensRoute: 1, attaque: false, humeur: 0, rancune: 0,
+    type, heurte: -9, charge: 0, palier: 0, turbo: 0, sortie: 0, sens: 0, cap: 0, lance: 0, perte: 0, travers: 0, etape: 0, voie: 0, loin: 0, bloquee: 0, recule: 0, colle: 0, sensRoute: 1, attaque: false, piste: null, rang: 0, sensPiste: 1, guet: 0, humeur: 0, rancune: 0,
   };
   corps.addEventListener('collide', e => { // premier contact, avant que la physique ne réponde
     const k = e.contact, force = Math.abs(k.getImpactVelocityAlongNormal());
@@ -503,14 +505,14 @@ monde.addEventListener('postStep', () => {
 let dernierHeurt = -1;
 function surLaRoute(v, i, voie = 0) { // voie : décalage vers la droite, en mètres
   const p = surRoute(i), c = capRoute(i);
-  v.etape = ((i % route.length) + route.length) % route.length; placer(v, p.x + Math.sin(c) * voie, p.z + Math.cos(c) * voie, c);
+  v.piste = null; v.etape = ((i % route.length) + route.length) % route.length; placer(v, p.x + Math.sin(c) * voie, p.z + Math.cos(c) * voie, c);
 }
 const devant = v => ((v.etape - moi.etape + route.length * 1.5) % route.length) - route.length / 2; // son avance sur moi, en points de route
 // Ce que son caractère lui fait faire : une place sur la largeur de la route, une vitesse, et parfois droit sur moi.
 const plan = { voie: 0, vite: 0, droit: false };
 function decider(v, dt) {
   const nom = v.rancune > 0 && !['froussard', 'chef'].includes(v.type.caractere) ? 'belier' : v.type.caractere, k = CARACTERES[nom]; // une voiture que j'ai cognée m'en veut
-  const p = v.corps.position, q = corps.position, dx = p.x - q.x, dz = p.z - q.z, dist = Math.hypot(dx, dz), c = capRoute(moi.etape);
+  const p = v.corps.position, q = corps.position, dx = p.x - q.x, dz = p.z - q.z, dist = Math.hypot(dx, dz), c = moi.piste ? capPiste(moi.piste, moi.rang) + (moi.sensPiste < 0 ? Math.PI : 0) : capRoute(moi.etape);
   const avance = dx * Math.cos(c) - dz * Math.sin(c), cote = Math.sign(dx * Math.sin(c) + dz * Math.cos(c)) || 1; // devant ou derrière moi, à ma droite ou à ma gauche
   const portee = k.portee * R.agressivite, mienne = Math.max(0, moi.allure), face = nom === 'kamikaze';
   const meute = borne(1 - devant(v) / 250 * R.meute, 0.7, 1.45); // celles de derrière forcent, celles de devant lèvent le pied
@@ -526,7 +528,12 @@ function decider(v, dt) {
   } else if (v.humeur < 0 && dist < portee && partie.duree > 4 && v.haut.y > 0.5 && (!face || (avance > 45 && moi.loin < 10))
     && (nom === 'froussard' || rivaux.filter(a => a.attaque && a.type.caractere !== 'froussard').length < 1 + 2 * R.agressivite)) { // jamais toutes à la fois
     v.attaque = true; v.humeur = k.hargne;
-    if (face) { v.sensRoute = -1; v.etape = pointRoute(p.x, p.z)[0]; }
+    if (face && !v.piste) { v.sensRoute = -1; v.etape = pointRoute(p.x, p.z)[0]; }
+  }
+  if (v.piste) { // sur ma trace : elle revient vite à ma hauteur, puis fonce
+    plan.voie = borne(v.voie, -3, 3); plan.droit = v.attaque && dist < 24 && nom !== 'froussard';
+    plan.vite = v.piste !== moi.piste ? plan.vite : face ? 24 : dist < 24 && !plan.droit ? mienne : borne(mienne + 10, 18, 42);
+    return;
   }
   if (!v.attaque) return;
   if (nom === 'froussard') { plan.voie = moi.voie > 0 ? -6 : 6; plan.vite *= 1.4; }
@@ -542,26 +549,46 @@ function decider(v, dt) {
     else { plan.voie = moi.voie; plan.vite = Math.max(6, mienne - (avance > 16 ? 10 : 4)); }
   }
 }
+const SUIVEURS = ['belier', 'crampon', 'bouchon', 'zinzin', 'kamikaze', 'chef']; // pilote et froussard restent sur la route
+function pister(v, dt) { // je suis sur une piste : les plus hargneuses la prennent derrière moi, le kamikaze arrive par l'autre bout
+  const p = v.corps.position;
+  if (v.piste) {
+    const [d, , k] = pointPiste(p.x, p.z, [v.piste]), bout = v.sensPiste > 0 ? v.piste.points.length - 1 - k : k;
+    v.rang = k;
+    if (d > 40 || bout < 4) { v.piste = null; v.sensRoute = 1; v.etape = pointRoute(p.x, p.z)[0]; }
+    return;
+  }
+  if (!moi.piste || (v.guet -= dt) > 0) return;
+  v.guet = 0.2;
+  const nom = v.rancune > 0 ? 'belier' : v.type.caractere;
+  if (!SUIVEURS.includes(nom) || !v.auSol || tablier(p.x, p.z, p.y) || rivaux.filter(a => a.piste && !a.morte).length >= R.suiveurs) return;
+  const [d, l, k] = pointPiste(p.x, p.z, [moi.piste]), derriere = (moi.rang - k) * moi.sensPiste > 0, pres = p.distanceTo(corps.position) < 60;
+  if (!l || d > (pres ? 30 : 14) || (!derriere && nom !== 'kamikaze')) return;
+  v.piste = l; v.rang = k; v.sensPiste = derriere ? moi.sensPiste : -moi.sensPiste; v.attaque = false; v.humeur = Math.min(v.humeur, 1);
+}
 function conduire(v, dt) {
   const c = v.cmd, p = v.corps.position, vite = Math.max(0, v.allure);
   c.gaz = c.frein = c.volant = 0;
   if (!partie.lancee || partie.garage || v.morte || !R.allureCible || pouvoirs.panne) return;
-  decider(v, dt);
-  const s = v.sensRoute, loin = i => (surRoute(i).x - p.x) ** 2 + (surRoute(i).z - p.z) ** 2;
-  let mieux = 0; // projetée en avant par un choc, elle ne doit pas faire demi-tour
-  for (let k = 3; k < 25; k += 3) if (loin(v.etape + k * s) < loin(v.etape + mieux * s)) mieux = k;
-  v.etape += mieux * s;
-  for (let k = 0; k < 8 && loin(v.etape) < 169; k++) v.etape += s;
-  v.etape = (v.etape + route.length) % route.length;
+  pister(v, dt); decider(v, dt);
+  const l = v.piste, s = l ? v.sensPiste : v.sensRoute, loin = i => (surRoute(i).x - p.x) ** 2 + (surRoute(i).z - p.z) ** 2;
+  if (!l) {
+    let mieux = 0; // projetée en avant par un choc, elle ne doit pas faire demi-tour
+    for (let k = 3; k < 25; k += 3) if (loin(v.etape + k * s) < loin(v.etape + mieux * s)) mieux = k;
+    v.etape += mieux * s;
+    for (let k = 0; k < 8 && loin(v.etape) < 169; k++) v.etape += s;
+    v.etape = (v.etape + route.length) % route.length;
+  }
+  const ici = l ? v.rang + 4 * s : v.etape;
   const voie = borne(plan.voie, -7, 7), angle = (x, z) => Math.atan2((x - p.x) * v.droite.x + (z - p.z) * v.droite.z, (x - p.x) * v.avant.x + (z - p.z) * v.avant.z);
-  const angleVers = i => { const q = surRoute(i), cap = capRoute(i); return angle(q.x + Math.sin(cap) * voie, q.z + Math.cos(cap) * voie); };
-  const d = s > 0 && !plan.droit && tablier(p.x, p.z, p.y); // montée par la rampe, elle suit la passerelle jusqu'au bout
+  const angleVers = i => { const k = l && borne(i, 0, l.points.length - 1), q = l ? l.points[k] : surRoute(i), cap = l ? capPiste(l, k) : capRoute(i); return angle(q.x + Math.sin(cap) * voie, q.z + Math.cos(cap) * voie); };
+  const d = !l && s > 0 && !plan.droit && tablier(p.x, p.z, p.y); // montée par la rampe, elle suit la passerelle jusqu'au bout
   if (d) {
     const l = d.passerelle, q = l.lieu(Math.min(1, d.rang + 3 / l.points.length), borne(voie, -4, 4));
     v.etape = Math.round(l.de + (l.a - l.de) * d.rang);
     c.volant = borne(angle(q.x, q.z) * 1.8, -1, 1); c.gaz = +(vite < Math.max(16, plan.vite)); return;
   }
-  let a = angleVers(v.etape + s * Math.round(vite * 0.12)), virage = Math.abs(angleVers(v.etape + s * (5 + Math.round(vite * 0.45))));
+  let a = angleVers(ici + s * Math.round(vite * 0.12)), virage = Math.abs(angleVers(ici + s * (5 + Math.round(vite * 0.45))));
   if (plan.droit) { // là où je serai
     const q = corps.position, u = corps.velocity, t = Math.min(0.7, Math.hypot(q.x - p.x, q.z - p.z) / 30);
     a = angle(q.x + u.x * t, q.z + u.z * t); virage = Math.abs(a) - 0.4;
@@ -1208,8 +1235,8 @@ const partie = {};
 // Ce que le joueur a gagné, gardé sur son téléphone : crédits, voitures achetées, dernier circuit ouvert
 const progres = {};
 let beta = false, cleProgres = '';
-function lireProgres() { // en bêta, tout est ouvert, dans une sauvegarde à part : la vraie progression ne bouge pas
-  beta = !!R.beta; cleProgres = beta ? 'carnage-progres-beta' : 'carnage-progres';
+function lireProgres() { // en bêta, tout est ouvert, dans une sauvegarde à part : la vraie progression ne bouge pas ; « carnage-progres » garde celle d'avant la remise à zéro
+  beta = !!R.beta; cleProgres = beta ? 'carnage-progres-beta' : 'carnage-progres-2';
   const tout = { credits: 999999, voitures: VEHICULES.map(v => v.nom), ouvert: CIRCUITS.length - 1 };
   Object.assign(progres, { credits: 0, atelier: {}, voitures: [VEHICULES[0].nom], ouvert: 0, circuit: 0, survie: false });
   try { Object.assign(progres, JSON.parse(memoire.lire(cleProgres))); } catch {}
@@ -1347,6 +1374,8 @@ function tater() { // le sol sous mes roues, une fois par image ; un toit ou un 
   const p = corps.position, u = corps.velocity, [ici, d] = pointRoute(p.x, p.z), ou = p.y - hauteur(p.x, p.z) > 1.5 ? 'route' : nature(p.x, p.z, d);
   const c = capRoute(ici), q = surRoute(ici);
   moi.etape = ici; moi.loin = d; moi.voie = (p.x - q.x) * Math.sin(c) + (p.z - q.z) * Math.cos(c);
+  const [e, l, k] = d > LARGE && !tablier(p.x, p.z, p.y) ? pointPiste(p.x, p.z) : [99];
+  if (l && e < 10) { const cap = capPiste(l, k); moi.piste = l; moi.rang = k; if (moi.allure > 2) moi.sensPiste = Math.sign(u.x * Math.cos(cap) - u.z * Math.sin(cap)) || 1; } else moi.piste = null;
   moi.perte = ou === 'route' ? 0 : borne(R[ou] / 100 * moi.profil.terrain, 0, 0.75);
   if (moi.mordue) moi.perte = Math.min(0.85, moi.perte + moi.mordue * R.poidsMort / 100);
   if (ou !== 'route' && moi.perte && moi.auSol && moi.allure > 8 && Math.random() < (ou === 'sable' ? 0.7 : 0.25)) // la poussière le montre
@@ -1370,7 +1399,7 @@ function pas(reel) { // rend le temps écoulé dans le jeu
 }
 
 export {
-  brancher, borne, vers, hasard, memoire, R, origine, base, pouvoirs, pesanteur, etat, monde, CASE, N, DEMI, carte, route, surRoute, capRoute, pointRoute, niveaux, hauteur, nature, LARGEUR, EPAISSEUR, REBORD, pistes, distPiste, portes, passerelles, tablier, sol,
+  brancher, borne, vers, hasard, memoire, R, origine, base, pouvoirs, pesanteur, etat, monde, CASE, N, DEMI, carte, route, surRoute, capRoute, pointRoute, niveaux, hauteur, nature, LARGEUR, EPAISSEUR, REBORD, pistes, distPiste, pointPiste, portes, passerelles, tablier, sol,
   RAYON, NEUTRE, moi, chef, rivaux, voitures, placer, remettre, surLaRoute, renaitre, TAILLE, MILIEU, TROUPE, zombies, hausse, toucher, abimer, GEANT, PORTEE, ECRASE, colosses, MORCEAUX, morceaux,
   objets, murs, charger, asseoir, batir, ajouts, retraits, poserObjet, oterObjet, repousser, indicePorte, partie, progres, beta, garderProgres, BUTS, viser3, commencer, gagner,
   prixReparation, reparable, payerReparation, cloturer, aMoi, niveau, amelioree, voiture, choisirVoiture, acheter, prixPiece, ameliorable, ameliorer, changerMode, changerCircuit, rentrer, pas,

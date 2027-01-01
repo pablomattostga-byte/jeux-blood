@@ -39,7 +39,7 @@ export const REGLAGES = {
     tempsCombo: [3, 0.5, 10, 0.5, 'Délai pour enchaîner (s)'],
   },
   'Vies et crédits': {
-    beta: [1, 0, 1, 1, 'Bêta : tout ouvert (1), vraie progression (0), pris en compte au garage'],
+    beta: [0, 0, 1, 1, 'Bêta : tout ouvert (1), vraie progression (0), pris en compte au garage'],
     vies: [5, 1, 20, 1, 'Vies en mode Survie'],
     fragilite: [0.6, 0, 4, 0.1, 'Fragilité de ta voiture (×)'],
     renaissance: [2.5, 0.5, 8, 0.5, 'Temps pour renaître (s)'],
@@ -88,6 +88,7 @@ export const REGLAGES = {
   Adversaires: {
     allureCible: [95, 0, 200, 5, 'Leur vitesse (km/h, 0 = immobiles)'],
     agressivite: [1, 0, 2, 0.1, 'Agressivité (0 = elles t’ignorent)'],
+    suiveurs: [4, 0, 12, 1, 'Combien peuvent te suivre sur une piste'],
     brutalite: [1, 0, 2.5, 0.1, 'Force de leurs coups'],
     meute: [1, 0, 2, 0.1, 'Rester groupés autour de toi'],
     masseCible: [700, 200, 3000, 50, 'Leur poids (toi : 1000)'],
