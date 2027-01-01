@@ -1826,10 +1826,10 @@ function commencer() {
   petards.length = flammes.length = 0; etat.brume = moi.abri = 0; Object.assign(attente, { hurleur: monde.time + 15, kamikaze: monde.time + 12, porteur: monde.time + 20 }); for (const k in pouvoirs) eteindre(k);
   batir(); recruter();
   reparer(); moi.mordue = 0; colosses.forEach((c, i) => renvoyer(c, 8 + i * 14));
-  // la grille de départ : les adversaires trois de front, et moi seul derrière
-  const lignes = Math.ceil(rivaux.length / 3);
-  surLaRoute(moi, 0);
-  rivaux.forEach((v, i) => { renaitre(v, (lignes - Math.floor(i / 3)) * 4, (i % 3 - 1) * 5.4); v.voie = hasard(4.2); });
+  // la grille de départ : trois de front, et moi au beau milieu
+  const lignes = Math.ceil((rivaux.length + 1) / 3), ici = Math.floor(lignes / 2) * 3 + 1, ranger = i => [(lignes - Math.floor(i / 3)) * 4, (i % 3 - 1) * 5.4];
+  surLaRoute(moi, ...ranger(ici));
+  rivaux.forEach((v, i) => { renaitre(v, ...ranger(i < ici ? i : i + 1)); v.voie = hasard(4.2); });
   partie.restants = rivaux.length;
   if (mission) { // sa proie, ou ses dépôts : trois barils empilés, sauf ceux des toits
     partie.proie = mission.type === 'chef' ? chef : mission.type === 'fuite' ? rivaux.find(v => v.type.nom === mission.proie) ?? rivaux[0] : null;
