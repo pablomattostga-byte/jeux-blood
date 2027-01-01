@@ -3,10 +3,10 @@ import * as THREE from 'three';
 import { TYPES, ZOMBIES } from './monde.js';
 import { fondre, pave, tube, tour } from './formes.js';
 import { zombie, PLUS, colosse, brasColosse, PLANTES, TRAINE, OBJETS, fanion, montant, chair } from './modeles.js';
-import { voiture, marteau, PIVOT, eclair, ELECTRODE, livreur, pneu, GROSSEUR, VITRE } from './carrosseries.js';
+import { voiture, marteau, PIVOT, eclair, ELECTRODE, mobiles, livreur, pneu, GROSSEUR, VITRE } from './carrosseries.js';
 import {
   brancher, borne, vers, R, pouvoirs, etat, monde, CASE, N, DEMI, carte, route, pointRoute, niveaux, hauteur, nature, LARGEUR, EPAISSEUR, REBORD, pistes, portes, passerelles,
-  tablier, sol, RAYON, moi, rivaux, voitures, TAILLE, MILIEU, TROUPE, zombies, hausse, GEANT, PORTEE, ECRASE, colosses, MORCEAUX, morceaux, murs, repousser,
+  tablier, sol, RAYON, moi, chef, rivaux, voitures, TAILLE, MILIEU, TROUPE, zombies, hausse, GEANT, PORTEE, ECRASE, colosses, MORCEAUX, morceaux, murs, repousser,
   partie,
 } from './regles.js';
 import { scene, rendu, etage, caches, eclairer, rendre as composer } from './image.js';
@@ -138,11 +138,17 @@ for (const v of voitures) {
 }
 function vetir(v) { // les tôles et les roues du véhicule que les règles viennent de lui donner
   const p = v.profil, [l, , e] = p.caisse, [k1, k2] = GROSSEUR[p.modele] ?? [1, 1];
-  for (const t of [...v.toles.splice(0), ...v.arcs?.splice(0) ?? []]) { v.auto.remove(t); t.geometry.dispose(); t.material.dispose(); }
+  for (const t of [...v.toles.splice(0), ...v.lueurs?.splice(0) ?? []]) { v.auto.remove(t); t.geometry.dispose(); t.material.dispose(); }
   const tole = pieces => { const t = new THREE.Mesh(modele(pieces, true), peinture()); t.castShadow = t.receiveShadow = true; v.auto.add(t); v.toles.push(t); return t; };
   tole(voiture(p, p.niveaux ?? { parechocs: 2, moteur: 2, blindage: 1 }, v === moi ? 1 : 0));
   v.marteau = p.modele === 'enclume' ? tole(marteau(p.couleur)) : null;
-  v.arcs = p.modele === 'anguille' ? [1, 2, 3].map(i => { const a = new THREE.Mesh(modele(eclair(i * 20)), new THREE.MeshBasicMaterial()); a.userData.k = i / 3; v.auto.add(a); return a; }) : [];
+  const luire = (pieces, o) => { const t = new THREE.Mesh(modele(pieces), new THREE.MeshBasicMaterial(o)); v.auto.add(t); v.lueurs.push(t); return t; };
+  v.lueurs = []; v.arcs = p.modele === 'anguille' ? [1, 2, 3].map(i => { const a = luire(eclair(i * 20)); a.userData.k = i / 3; return a; }) : [];
+  v.mobiles = {}; v.fougue = 0;
+  for (const { nom, ou, a = 0, lueur, pieces } of mobiles(p, v === moi ? 1 : 0)) {
+    const t = v.mobiles[nom] = lueur ? luire(pieces, { vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }) : tole(pieces);
+    t.position.set(...ou); t.rotation.set(0, 0, a, 'ZYX'); if (lueur) t.visible = false;
+  }
   for (const t of v.toles) { t.userData.neuf = t.geometry.attributes.position.array.slice(); t.userData.couleur = t.material.color.clone(); }
   v.roues.forEach((r, i) => {
     const x = (i < 2 ? 1 : -1) * (l / 2 - 0.68), z = (i % 2 ? 1 : -1) * (e / 2 - 0.02), k = i < 2 ? k1 : k2, large = p.modele === 'teigne' && i > 1 ? 1.25 : 1;
@@ -161,6 +167,22 @@ function gresiller(dt) { // un arc grimpe entre les électrodes, se rompt, repar
     a.position.set(x, y, 0); a.scale.set(Math.random() < 0.5 ? h : -h, Math.random() < 0.5 ? h : -h, Math.random() < 0.5 ? z : -z); a.material.color.copy(Math.random() < (fort ? 0.5 : 0.25) ? ARC_VIF : ARC);
   });
 }
+let heure = 0;
+function actionner(v, dt) { // Broyeuse, Brasier, Corbillard, à moi ou au chef : ce qui s'anime tant que le pouvoir dure
+  const m = v.mobiles, actif = !v.morte && (v === moi ? pouvoirs[v.profil.special] > 0 : v.actif > 0), f = v.fougue += ((actif ? 1 : 0) - v.fougue) * Math.min(1, dt * 7);
+  if (m.haut) { // la mâchoire claque, les rouleaux s'emballent ; sinon ils tournent avec les roues
+    const k = f * Math.abs(Math.sin(heure * 9)), w = v.morte ? 0 : dt * (v.corps.velocity.length() * 0.12 + 15 * f);
+    m.haut.rotation.z = 0.5 * k; m.bas.rotation.z = -0.2 * k; m.rouleau0.rotation.z -= w; m.rouleau1.rotation.z += w;
+  }
+  if (m.jet) { // deux jets de feu, la citerne rougit
+    m.jet.visible = actif; m.jet.scale.set(0.75 + Math.random() * 0.6, 0.85 + Math.random() * 0.35, 1);
+    if (!v.morte) m.citerne.material.color.copy(m.citerne.userData.couleur).multiply(CHAUD.setRGB(1 + 1.6 * f, 1 + 1.1 * f, 1));
+  }
+  if (m.couvercle) { // le cercueil s'ouvre et bat ; entrouvert le reste du temps
+    m.couvercle.rotation.x = -0.14 - f * (1.35 + 0.12 * Math.sin(heure * 13)); m.lueur.visible = f > 0.05; m.lueur.material.color.setScalar(f * (1.3 + 0.3 * Math.sin(heure * 17)));
+  }
+}
+const CHAUD = new THREE.Color();
 let frappe = 0; // secondes où le marteau reste planté au sol
 function marteler(dt) { // l'onde de choc : il s'arme pendant le bond, passe par-dessus la benne et touche le sol avec la voiture
   const m = moi.marteau, p = moi.corps.position; if (!m) return;
@@ -424,7 +446,7 @@ addEventListener('resize', dimensionner); dimensionner();
 function dessiner(dt, reel) { // dt : temps du jeu, ralenti par les gros chocs ; reel : temps du joueur
   lieux.copy(camera.position); camera.updateMatrixWorld(); champVu.setFromProjectionMatrix(vue.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); // ce que la caméra voyait à l'image d'avant : les marges suffisent
   for (const nom in modeles) modeles[nom].trier(); trainer();
-  marteler(dt); gresiller(dt); rouler();
+  heure += dt; marteler(dt); gresiller(dt); actionner(moi, dt); actionner(chef, dt); rouler();
   dessinerZombies(dt); dessinerColosses(); dessinerMorceaux(); dessinerPortes(); cadrer(reel); eclairer(regard, reel, rhabiller); animerParticules(dt, camera);
 }
 const rendre = () => composer(camera);
