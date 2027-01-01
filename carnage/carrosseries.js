@@ -13,7 +13,7 @@ const teinter = (c, k) => '#' + [1, 3, 5].map(i => Math.round(min(255, max(0, pa
 // dos : la ligne du dessus [x, y], d'arrière en avant ; essieux : [x, grossissement de la roue] ; taille(x) : élargit ou pince ; coupe : la section, [hauteur 0-1, largeur 0-1]
 const COUPE = [[0, 0.93], [0.08, 0.975], [0.3, 1], [0.6, 0.995], [0.8, 0.965], [0.93, 0.9], [1, 0.79], [1, 0.4], [1, 0]], CARREE = [[0, 0.97], [0.05, 1], [0.35, 1], [0.7, 1], [0.9, 0.995], [0.98, 0.97], [1, 0.9], [1, 0.45], [1, 0]];
 const essieu = ([x, k = 1]) => ({ x, y: -0.3 + 0.42 * (k - 1), r: 0.42 * k + 0.085 });
-function coque({ W, dos, essieux = [], bas = -0.42, taille = () => 1, coupe = COUPE, rond = 0.2, bombe = 0.03 }, c, fin) {
+function coque({ W, dos, essieux = [], bas = -0.42, taille = () => 1, coupe = COUPE, rond = 0.2, bombe = 0.03, coupes = 19 }, c, fin) {
   const roues = essieux.map(essieu), ligne = courbe(dos, 5), x0 = dos[0][0], x1 = dos.at(-1)[0];
   const dessus = x => { let i = 1; while (i < ligne.length - 1 && ligne[i][0] < x) i++; const [a, b] = [ligne[i - 1], ligne[i]]; return mele(a[1], b[1], min(1, max(0, (x - a[0]) / (b[0] - a[0] || 1)))); };
   const dessous = x => roues.reduce((m, e) => abs(x - e.x) < e.r ? max(m, e.y + sqrt(e.r ** 2 - (x - e.x) ** 2)) : m, bas);
@@ -22,7 +22,7 @@ function coque({ W, dos, essieux = [], bas = -0.42, taille = () => 1, coupe = CO
     const b = dessous(x), d = max(dessus(x), b + 0.06), bord = min(x - x0, x1 - x), k = bord < rond ? sqrt(max(0, 1 - ((rond - bord) / rond) ** 2)) * 0.22 + 0.78 : 1, m = (b + d) / 2;
     return [x, m + (b + h * (d - b) + bombe * (1 - l) * k - m) * k + leve, s * (l * W / 2 * taille(x) * k + (l > 0.9 ? leve : 0))];
   };
-  const xs = new Set([...suite(fin ? 19 : 9, i => mele(x0, x1, i / (fin ? 18 : 8))), x0 + 0.02, x0 + 0.08, x1 - 0.02, x1 - 0.08]), n = fin ? 7 : 4;
+  const xs = new Set([...suite(fin ? coupes : 9, i => mele(x0, x1, i / (fin ? coupes - 1 : 8))), x0 + 0.02, x0 + 0.08, x1 - 0.02, x1 - 0.08]), n = fin ? 7 : 4;
   for (const e of roues) for (let i = 0; i <= n; i++) { const x = e.x - e.r * cos(PI * i / n); if (x > x0 && x < x1) { xs.add(x); if (!i) xs.add(x - 0.004); if (i === n) xs.add(x + 0.004); } }
   const lx = [...xs].sort((a, b) => a - b).filter((x, i, l) => !i || x - l[i - 1] > 0.003), T = coupe.length - 1, ts = suite(fin ? T * 2 - 1 : T + 1, i => fin ? (i < 2 * (T - 2) ? i / 2 : i - T + 2) / T : i / T);
   const o = deux(s => nappe(lx.map(x => ts.map(t => S(x, t, s))), c, { envers: s < 0 }));
@@ -36,6 +36,30 @@ function coque({ W, dos, essieux = [], bas = -0.42, taille = () => 1, coupe = CO
   const joint = (...xs) => fin ? xs.map(x => pose(x - 0.008, x + 0.008, 0.07, 0.72, NOIR, { nu: 1, nv: 9, saillie: 0.012 })) : [];
   const poignee = (...xs) => fin ? xs.map(x => deux(s => { const p = S(x, 0.5, s); return tube([[x - 0.08, p[1], p[2] + s * 0.005, 0.016], [x - 0.05, p[1], p[2] + s * 0.03, 0.018], [x + 0.05, p[1], p[2] + s * 0.03, 0.018], [x + 0.08, p[1], p[2] + s * 0.005, 0.016]], CHROME, { n: 5 }); })) : [];
   return { o, S, dessus, pose, levre, joint, poignee, x0, x1, W };
+}
+// un œil d'insecte, tourné vers l'avant et un peu vers l'extérieur : un dôme de verre, ses alvéoles ajustées, une paupière ourlée
+function oeil(s, c, fin) {
+  const R = 0.27, IRIS = [[0, '#fff6d8'], [0.2, '#ffd98a'], [0.42, '#ff7a2e'], [0.68, '#d81e1e'], [1, '#3c040c']];
+  const hexa = l => '#' + l.map(v => Math.round(min(255, v)).toString(16).padStart(2, '0')).join(''), lire = q => [1, 3, 5].map(i => parseInt(q.slice(i, i + 2), 16));
+  const iris = (k, clair = 1) => { let i = 1; while (i < IRIS.length - 1 && IRIS[i][0] < k) i++; const [a, b] = [IRIS[i - 1], IRIS[i]], t = min(1, max(0, (k - a[0]) / (b[0] - a[0]))), B = lire(b[1]); return hexa(lire(a[1]).map((v, q) => mele(v, B[q], t) * clair)); };
+  const dome = (a, b, r = R) => [r * cos(a), r * sin(a) * sin(b), r * sin(a) * cos(b)], M = fin ? 9 : 4, N = fin ? 24 : 9; // a : depuis l'axe de l'œil, b : autour
+  const o = [{ ...nappe(suite(M + 1, i => suite(N, j => dome(PI * 0.56 * i / M, j / N * 2 * PI))), c, { tourne: true, envers: true, teint: i => iris(i / M, fin ? 0.22 : 1) }), verre: true }];
+  if (fin) { // les alvéoles : un nid d'abeille plié sur le dôme, chacune à peine bombée
+    const L = 0.118, verre = { p: [], n: [], cs: [], c, verre: true }, plier = (x, y, r) => { const q = Math.hypot(x, y), a = 2 * Math.asin(min(1, q * 0.72)), b = Math.atan2(y, x); return dome(a, b, r); };
+    for (let i = -9; i <= 9; i++) for (let j = -9; j <= 9; j++) {
+      const x = (i + (j & 1) / 2) * L, y = j * L * 0.866, q = Math.hypot(x, y); if (q > 1.02) continue;
+      const m = plier(x, y, R + 0.007), t = iris(q, 0.94 + 0.12 * alea(i * 31 + j)), P = suite(6, k => plier(x + cos(PI * (k + 0.5) / 3) * L * 0.545, y + sin(PI * (k + 0.5) / 3) * L * 0.545, R + 0.003));
+      const nor = p => { const v = p.map((w, k) => w / R + (w - m[k]) * 1.5), l = Math.hypot(...v); return v.map(w => w / l); };
+      P.forEach((p, k) => { for (const z of [m, P[(k + 1) % 6], p]) { verre.p.push(...z); verre.n.push(...nor(z)); verre.cs.push(t); } });
+    }
+    o.push(verre);
+  }
+  const bord = b => PI * (0.44 - 0.17 * max(0, sin(b - 0.5)) ** 1.5), K = fin ? 7 : 3; // la paupière descend surtout du côté du nez
+  o.push(nappe(suite(K + 1, i => suite(N, j => { const b = j / N * 2 * PI; return dome(mele(bord(b), PI, i / K), b, R + 0.028); })), c, { tourne: true, envers: true }));
+  const ourlet = suite(N, j => { const b = j / N * 2 * PI, a = bord(b); return suite(5, k => { const q = k / 5 * 2 * PI, p = dome(a + cos(q) * 0.07, b, R + 0.018 + sin(q) * 0.02); return p; }); }); ourlet.push(ourlet[0]);
+  o.push(nappe(ourlet, teinter(c, 0.45), { tourne: true, envers: true }));
+  const tourne = p => { if (s > 0) return p; const q = { ...p, p: [], n: [], cs: p.cs && [] }; for (let i = 0; i < p.p.length; i += 9) for (const k of [0, 6, 3]) { q.p.push(p.p[i + k], p.p[i + k + 1], -p.p[i + k + 2]); q.n.push(p.n[i + k], p.n[i + k + 1], -p.n[i + k + 2]); if (q.cs) q.cs.push(p.cs[(i + k) / 3]); } return q; };
+  return o.map(p => place(tourne(p), { x: 1.33, y: 0.37, z: s * 0.47, cap: -s * 0.06, a: 0.04 }));
 }
 // bas : [arrière, avant, y, demi-largeur] à la ceinture, haut : pareil au toit ; cotes : vitres latérales, de -0.86 (arrière) à 0.86 (avant)
 function serre({ bas, haut, cotes = [], avant = true, arriere = true, v = [0.14, 0.9], cadre = NOIR, toit }, c, fin) {
@@ -112,10 +136,24 @@ feux.map(([a, b, c, d, w], i) => [langue(a, b, c, d, w, '#ffc23a', 0.008 + i * 0
     const B = coque({ W, dos: [[-2, 0.3], [-1.93, 0.42], [-1.2, 0.47], [0.5, 0.46], [1.5, 0.42], [1.92, 0.34], [2, 0.22]], essieux: [[1.32], [-1.32]] }, c, fin), H = serre({ bas: [-1.5, 0.85, 0.42, 0.78], haut: [-1.0, 0.22, 1.0, 0.6], cotes: [[-0.66, -0.06], [0.02, 0.74]] }, c, fin);
     return [B.o, H.o, B.levre(teinter(c, 0.8)), B.joint(0.72, -0.28, -0.95), B.poignee(-0.15, -0.85), B.pose(-1.85, 1.85, 0.36, 0.4, CHROME, { nu: 10, nv: 1 }), calandre(1.99, 0.08, 0.2, 0.8, 4), deux(s => [phare(1.97, 0.1, s * 0.58, 0.11, fin), boule(1.9, -0.07, s * 0.7, 0.06, 0.04, 0.1, CLIGNO), feu(-1.99, 0.2, s * 0.62, 0.16, 0.3), feu(-1.985, 0.2, s * 0.4, 0.1, 0.12, CLIGNO)]), parechoc(2.08, -0.2, W - 0.1, CHROME), parechoc(-2.08, -0.16, W - 0.1, CHROME), pave([0.03, 0.12, 0.34, -2.02, 0.05, 0, OS], 0.01), pot(-2.1, -0.36, 0.5), retro(0.68, 0.58, 0.72, c, fin), fin && [pave([1.1, 0.05, 0.9, -0.4, 1.09, 0, ROUILLE], 0.02), cable([[-0.9, 1.12, -0.4], [-0.4, 1.3, -0.1], [0.1, 1.12, 0.4]], FER, 0.03), pave([0.55, 0.22, 0.4, -0.6, 1.2, 0.15, CUIR]), pave([0.4, 0.16, 0.5, 0, 1.18, -0.1, '#6f7f86'])]];
   },
-  compacte({ e: W, couleur: c }, fin) { // ronde, gros yeux, arceau et moteur à l'air derrière
-    const B = coque({ W, dos: [[-1.55, 0.02], [-1.47, 0.28], [-1.1, 0.45], [-0.5, 0.48], [0.4, 0.46], [1, 0.42], [1.42, 0.26], [1.55, -0.02]], essieux: [[0.87, 1.05], [-0.87, 1.12]], rond: 0.3, bombe: 0.07, taille: x => 1 - 0.1 * pas(0.9, 1.5, x) - 0.08 * pas(-0.9, -1.5, x) }, c, fin), H = serre({ bas: [-1.1, 0.72, 0.4, 0.66], haut: [-0.72, 0.2, 1.02, 0.5], cotes: [[-0.66, -0.1], [0.0, 0.7]] }, c, fin), blanc = '#f2e6d0';
-    return [B.o, H.o, B.levre(NOIR, 0.07), B.joint(0.42, -0.3), B.poignee(-0.2), deux(s => [boule(1.32, 0.3, s * 0.5, 0.2, 0.19, 0.19, c, { n: 14, m: 9 }), phare(1.48, 0.31, s * 0.5, 0.155, fin), feu(-1.52, 0.12, s * 0.52, 0.16, 0.16), boule(1.5, 0.0, s * 0.56, 0.06, 0.035, 0.08, CLIGNO, { n: 8, m: 5 })]), deux(s => plaque((u, k) => [u, B.dessus(u) + 0.075, s * mele(0.05, 0.2, k)], 0.75, 1.32, 1, 0, blanc, { nu: 5, nv: 1, saillie: 0, envers: s < 0 })), boule(1.51, -0.06, 0, 0.06, 0.07, 0.36, '#0e0d0d', { n: 14, m: 6 }), suite(4, i => pave([0.03, 0.11, 0.025, 1.565, -0.06, (i - 1.5) * 0.13, CHROME], 0)), parechoc(1.66, -0.2, W - 0.25, FER, 0.07), parechoc(-1.6, -0.2, W - 0.3, FER, 0.06),
-      [-0.75, 0.15].map(x => cable([[x, 0.35, -0.72], [x, 0.95, -0.62], [x, 1.14, -0.4], [x, 1.14, 0.4], [x, 0.95, 0.62], [x, 0.35, 0.72]], FER, 0.045)), deux(s => cable([[-0.75, 1.13, s * 0.42], [0.15, 1.13, s * 0.42]], FER, 0.04)), suite(4, i => phare(0.24, 1.22, (i - 1.5) * 0.24, 0.085, fin)), secours(-1.62, 0.28, 0, 0.8), deux(s => cable([[-1.3, 0.1, s * 0.45], [-1.5, 0.35, s * 0.6], [-1.55, 0.7, s * 0.62]], CHROME, 0.05)), retro(0.55, 0.52, 0.62, c, fin), fin && cable([[1.05, 0.5, 0.6], [1.0, 1.1, 0.62], [0.85, 1.9, 0.62]], FER, 0.014), fin && boule(0.85, 1.95, 0.62, 0.06, 0.06, 0.06, '#ff9a1f')];
+  compacte({ e: W, couleur: c }, fin) { // une puce : gros yeux à facettes, abdomen rayé, pattes arrière repliées, prêtes à bondir
+    const etroit = x => mele(0.5, 1, pas(-0.5, -0.16, x)) * (1 - 0.12 * pas(0.9, 1.5, x)) * (1 - 0.35 * pas(-1.0, -1.55, x));
+    const B = coque({ W, dos: [[-1.62, 0.02], [-1.5, 0.22], [-1.15, 0.38], [-0.5, 0.42], [0.1, 0.45], [0.8, 0.45], [1.15, 0.36], [1.42, 0.18], [1.52, -0.04]], essieux: [[0.87]], rond: 0.34, bombe: 0.09, taille: etroit, coupes: 34 }, c, fin), fonce = teinter(c, 0.32);
+    const H = serre({ bas: [-0.3, 0.84, 0.42, 0.62], haut: [-0.12, 0.36, 0.99, 0.46], cotes: [[-0.62, 0.02], [0.14, 0.74]] }, c, fin), anneau = (x, l) => B.pose(x - l, x + l, 0.12, 1, fonce, { nu: 2, nv: 12, saillie: 0.016 });
+    const ressort = ([ax, ay, az], [bx, by, bz], r, n) => tube(suite(n * 7 + 1, i => { const k = i / (n * 7), a = k * n * 2 * PI; return [mele(ax, bx, k) + r * cos(a), mele(ay, by, k), mele(az, bz, k) + r * sin(a), 0.026]; }), '#ffb02e', { n: 5, lisse: 1 });
+    return [B.o, H.o, B.levre(NOIR, 0.06), B.joint(0.02), B.poignee(0.14), anneau(-1.36, 0.045), anneau(-1.16, 0.05), anneau(-0.95, 0.05),
+      // la tête : yeux, paupières, antennes, mandibules
+      deux(s => [oeil(s, c, fin),
+        tube([[1.05, 0.5, s * 0.16, 0.03], [1.08, 0.95, s * 0.22, 0.022], [1.22, 1.35, s * 0.36, 0.016], [1.5, 1.55, s * 0.52, 0.012], [1.74, 1.5, s * 0.62, 0.01]], NOIR, { n: 6, lisse: 4 }), boule(1.76, 1.49, s * 0.63, 0.06, 0.06, 0.06, '#ff9a1f', { n: 8, m: 6 }), boule(1.05, 0.5, s * 0.16, 0.05, 0.035, 0.05, FER, { n: 8, m: 4 }),
+        tube([[1.38, -0.1, s * 0.3, 0.085], [1.6, -0.1, s * 0.4, 0.075], [1.78, -0.15, s * 0.3, 0.05], [1.86, -0.2, s * 0.1, 0.004]], OS, { n: 8, lisse: 3, bouts: 0.5 }), boule(1.42, -0.08, s * 0.31, 0.1, 0.11, 0.11, fonce, { n: 9, m: 6 }), boule(1.43, 0.06, s * 0.6, 0.07, 0.03, 0.07, CLIGNO, { n: 8, m: 5 })]),
+      boule(1.47, -0.1, 0, 0.07, 0.085, 0.24, '#140607', { n: 14, m: 6 }), parechoc(1.5, -0.34, 1.1, FER, 0.05),
+      // les pattes arrière : cuisse, genou, tibia, ressort
+      deux(s => [tube([[-0.12, 0.08, s * 0.62, 0.1], [-0.3, 0.38, s * 0.84, 0.13], [-0.5, 0.68, s * 0.9, 0.105], [-0.66, 0.84, s * 0.9, 0.07]], c, { n: 10, lisse: 3, bouts: 0.5 }), boule(-0.68, 0.84, s * 0.9, 0.11, 0.11, 0.1, FER, { n: 10, m: 7 }), tube([[-0.68, 0.84, s * 0.9, 0.05], [-0.9, 0.4, s * 0.92, 0.065], [-0.87, -0.16, s * 0.87, 0.045]], fonce, { n: 8, lisse: 3 }), boule(-0.87, -0.16, s * 0.84, 0.1, 0.1, 0.06, CHROME, { n: 10, m: 6 }),
+        suite(3, i => tube([[-0.79 - i * 0.05, 0.62 - i * 0.2, s * 0.91, 0.03], [-0.93 - i * 0.05, 0.66 - i * 0.2, s * 0.92, 0.004]], OS, { n: 5 })),
+        ressort([-0.7, 0.1, s * 0.34], [-0.55, 0.74, s * 0.44], 0.085, fin ? 6 : 3), tube([[-0.53, 0.82, s * 0.45, 0.04], [-0.5, 0.74, s * 0.88, 0.04]], FER, { n: 6 }), tube([[-0.72, 0.02, s * 0.33, 0.035], [-0.53, 0.82, s * 0.45, 0.035]], CHROME, { n: 6 }), tube([[-0.87, -0.166, 0, 0.05], [-0.87, -0.166, s * 0.6, 0.05]], FER, { n: 6 })]),
+      // le moteur, derrière la tête
+      pave([0.5, 0.2, 0.5, -0.66, 0.48, 0, FER]), deux(s => tour([[0.0, 0], [0.13, 0], [0.13, 0.03], [0.09, 0.04], [0.09, 0.06], [0.13, 0.07], [0.13, 0.1], [0.09, 0.11], [0.09, 0.13], [0.13, 0.14], [0.13, 0.17], [0, 0.17]].map(([r, h]) => [r, s * h]), ACIER, { n: fin ? 12 : 7, axe: 'z', x: -0.66, y: 0.56, z: s * 0.1 })),
+      tour([[0, 0], [0.17, 0], [0.18, -0.02], [0.17, -0.05], [0.06, -0.06], [0, -0.06]].reverse(), '#c4271a', { n: 14, axe: 'x', x: -0.91, y: 0.6 }), deux(s => [tube([[-0.8, 0.5, s * 0.22, 0.045], [-1.05, 0.52, s * 0.24, 0.05], [-1.25, 0.66, s * 0.26, 0.065]], CHROME, { n: 9, lisse: 3, bouts: 0 }), boule(-1.25, 0.66, s * 0.26, 0.045, 0.045, 0.045, '#0b0a0a', { n: 7, m: 4 }), boule(-1.57, 0.09, s * 0.2, 0.06, 0.13, 0.13, NOIR, { n: 14, m: 6 }), boule(-1.6, 0.09, s * 0.2, 0.06, 0.105, 0.105, FEU, { n: 14, m: 6 })]), retro(0.62, 0.52, 0.58, c, fin)];
   },
   coupe({ e: W, couleur: c }, fin) { // un coin, phares escamotés, aileron bas
     const B = coque({ W, dos: [[-2.15, 0.3], [-2.05, 0.42], [-1.4, 0.43], [-0.6, 0.38], [0.5, 0.33], [1.5, 0.2], [2.05, 0.02], [2.15, -0.1]], essieux: [[1.47], [-1.47, 1.08]], rond: 0.14, taille: x => 1 + 0.04 * pas(-0.8, -1.3, x) - 0.05 * pas(1.5, 2.15, x) }, c, fin), H = serre({ bas: [-1.75, 0.9, 0.33, 0.71], haut: [-0.85, -0.08, 0.73, 0.5], cotes: [[-0.3, 0.72]] }, c, fin);
@@ -167,22 +205,23 @@ export function livreur(fin) {
 
 // ---------- Ce que chaque niveau d'atelier (0 à 3) boulonne. Les adversaires en ont d'office ----------
 function attirail({ modele, caisse: [l, ch, e], cabine: [cl, h, ce, cx], capot: [x, y] }, { parechocs = 0, moteur: m = 0, blindage = 0 }, fin) {
-  const bete = modele === 'teigne', bx = l / 2 + (bete ? 0.34 : modele === 'benne' ? 0.5 : 0.22), by = bete ? -0.44 : -0.06, bl = e * (0.9 + 0.08 * parechocs), n = fin ? 8 : 5, r = fin ? 0.03 : 0;
+  const bete = modele === 'teigne', puce = modele === 'compacte'; if (puce) { cx = 0.24; cl = 1.0; ce = 1.22; h = 0.46; }
+  const bx = l / 2 + (bete ? 0.34 : modele === 'benne' ? 0.5 : 0.22), by = bete ? -0.44 : puce ? -0.24 : -0.06, bl = e * (0.9 + 0.08 * parechocs), n = fin ? 8 : 5, r = fin ? 0.03 : 0;
   const plaques = (x, y, z, lg) => deux(s => [pave([lg, 0.4, 0.06, x, y, s * z, ROUILLE], r), fin && boulons([-1, 1].flatMap(a => [-1, 1].map(b => [x + a * (lg / 2 - 0.07), y + b * 0.14, s * (z + 0.035)])))]);
   const pique = (x, y, s) => tube([[x, y, s * (e / 2 + 0.06), 0.06], [x, y, s * (e / 2 + 0.22), 0.045], [x, y, s * (e / 2 + 0.5), 0.005]], OS, { n });
   return [
     parechocs && [tube([[bx - 0.3, by, -bl / 2, 0.08], [bx - 0.05, by, -bl / 2 + 0.05, 0.095], [bx, by, 0, 0.1], [bx - 0.05, by, bl / 2 - 0.05, 0.095], [bx - 0.3, by, bl / 2, 0.08]], FER, { n, lisse: 2 }), !bete && tube([[bx - 0.05, by + 0.24, -bl * 0.32, 0.055], [bx, by + 0.27, 0, 0.055], [bx - 0.05, by + 0.24, bl * 0.32, 0.055]], FER, { n }), !bete && deux(s => tube([[bx - 0.02, by, s * bl * 0.3, 0.05], [bx - 0.03, by + 0.25, s * bl * 0.3, 0.05]], FER, { n })), [-2, -1, 0, 1, 2].map(k => tube([[bx, by, k * bl * 0.21, 0.065], [bx + 0.16, by, k * bl * 0.21, 0.05], [bx + 0.5, by + (bete ? -0.02 : 0.03), k * bl * 0.215, 0.005]], OS, { n }))],
     parechocs > 1 && deux(s => pique(l / 2 - 0.68, -0.3, s)),
     parechocs > 2 && [!bete && nappe(suite(9, i => { const z = (i - 4) / 4 * e * 0.6; return [[bx + 0.3 - abs(i - 4) * 0.06, by + 0.42, z], [bx + 0.18 - abs(i - 4) * 0.06, by, z], [bx + 0.36 - abs(i - 4) * 0.06, by - 0.34, z]]; }), ROUILLE, { envers: true }), !bete && nappe(suite(9, i => { const z = (i - 4) / 4 * e * 0.6; return [[bx + 0.26 - abs(i - 4) * 0.06, by + 0.42, z], [bx + 0.14 - abs(i - 4) * 0.06, by, z], [bx + 0.32 - abs(i - 4) * 0.06, by - 0.34, z]]; }), FER), deux(s => [pique(-l / 2 + 0.68, -0.3, s), bete && tube([[2.0, -0.1, s * 0.86, 0.08], [2.4, 0.05, s * 1.02, 0.06], [2.75, 0.4, s * 0.92, 0.006]], OS, { n, lisse: 2 })])],
-    m && deux(s => { const px = bete ? -0.95 : modele === 'benne' ? 1.15 : max(cx - cl / 2 - 0.15, 0.3 - l / 2), pz = e / 2 - (bete ? 0.16 : modele === 'benne' ? -0.02 : 0.12), py = bete ? 0.38 : y - 0.1; return [tube([[px + 0.1, py, s * pz, 0.07], [px, py + 0.55, s * pz, 0.07], [px - 0.1, py + 0.85, s * pz, 0.085], [px - 0.2, py + 0.98, s * pz, 0.085]], CHROME, { n, bouts: 0 }), boule(px - 0.19, py + 0.965, s * pz, 0.075, 0.03, 0.075, '#0b0a0a', { n: 7, m: 3 })]; }),
+    m && deux(s => { const px = bete ? -0.95 : puce ? -0.42 : modele === 'benne' ? 1.15 : max(cx - cl / 2 - 0.15, 0.3 - l / 2), pz = e / 2 - (bete ? 0.16 : modele === 'benne' ? -0.02 : puce ? 0.3 : 0.12), py = bete ? 0.38 : y - 0.1; return [tube([[px + 0.1, py, s * pz, 0.07], [px, py + 0.55, s * pz, 0.07], [px - 0.1, py + 0.85, s * pz, 0.085], [px - 0.2, py + 0.98, s * pz, 0.085]], CHROME, { n, bouts: 0 }), boule(px - 0.19, py + 0.965, s * pz, 0.075, 0.03, 0.075, '#0b0a0a', { n: 7, m: 3 })]; }),
     m > 1 && !bete && [pave([0.8, 0.26, 0.56, x, y + 0.1, 0, FER]), deux(s => pave([0.72, 0.14, 0.2, x, y + 0.24, s * 0.24, '#8c2f2a'], r && 0.05)), tour([[0, -0.27], [0.12, -0.27], [0.15, -0.23], [0.15, 0.23], [0.12, 0.27], [0, 0.27]], CHROME, { n: fin ? 12 : 6, axe: 'x', x, y: y + 0.36, creux: a => 1 + 0.05 * cos(a * 6) }), pave([0.44, 0.14, 0.34, x + 0.05, y + 0.52, 0, FER])],
     m > 2 && (bete ? deux(s => [tour([[0, -0.3], [0.09, -0.3], [0.12, -0.24], [0.12, 0.2], [0.05, 0.28], [0.05, 0.34], [0, 0.34]], '#3f8cff', { n: fin ? 12 : 6, axe: 'x', x: -1.5, y: 0.66, z: s * 0.2 }), cable([[-1.16, 0.66, s * 0.2], [-0.8, 0.95, s * 0.3], [0.2, 0.9, s * 0.3], [0.8, 0.84, s * 0.15]], CHROME, 0.02)])
       : deux(s => [tube([[x - 0.3, y + 0.66, s * 0.2, 0.08], [x + 0.2, y + 0.66, s * 0.2, 0.1], [x + 0.36, y + 0.67, s * 0.2, 0.13]], ACIER, { n, bouts: 0 }), boule(x + 0.35, y + 0.67, s * 0.2, 0.02, 0.12, 0.12, '#ff5a2b', { n: 8, m: 4 })])),
-    blindage && plaques(cx, bete ? 0.0 : ch * 0.45 - 0.2, e / 2 + 0.035, l * 0.32),
-    blindage > 1 && [pave([0.07, 0.34, e * 0.72, -l / 2 - 0.12, bete ? -0.0 : 0.1, 0, ROUILLE], r), ...bete ? [deux(s => pave([0.7, 0.05, 0.3, 1.35, 0.44, s * 0.56, ROUILLE, -0.06], r))] : [plaques(cx, ch - 0.02 + h * 0.3, ce / 2 + 0.06, cl * 0.42)]],
+    blindage && plaques(puce ? 0.2 : cx, bete ? 0.0 : ch * 0.45 - 0.2, e / 2 + 0.035, puce ? 0.56 : l * 0.32),
+    blindage > 1 && [pave([0.07, puce ? 0.24 : 0.34, e * (puce ? 0.42 : 0.72), -l / 2 - 0.12, bete ? -0.0 : 0.1, 0, ROUILLE], r), ...bete ? [deux(s => pave([0.7, 0.05, 0.3, 1.35, 0.44, s * 0.56, ROUILLE, -0.06], r))] : [plaques(cx, ch - 0.02 + h * 0.3, ce / 2 + 0.06, cl * 0.42)]],
     blindage > 2 && (bete ? [cable([[0.5, 0.45, -0.72], [0.0, 0.92, -0.6], [-0.05, 1.0, 0], [0.0, 0.92, 0.6], [0.5, 0.45, 0.72]], FER, 0.045), cable([[-1.3, 0.48, -0.72], [-0.75, 0.95, -0.58], [-0.72, 1.0, 0], [-0.75, 0.95, 0.58], [-1.3, 0.48, 0.72]], FER, 0.045), deux(s => cable([[-0.74, 0.98, s * 0.35], [-0.03, 0.98, s * 0.35]], FER, 0.04))]
       : [deux(s => [tube([[cx - cl * 0.4, ch + h - 0.02, s * (ce / 2 - 0.1), 0.05], [cx + cl * 0.35, ch + h - 0.02, s * (ce / 2 - 0.1), 0.05]], FER, { n }), suite(4, i => tube([[cx - cl * 0.4 + i * cl * 0.25, ch + h, s * (ce / 2 - 0.1), 0.045], [cx - cl * 0.4 + i * cl * 0.25, ch + h + 0.3, s * (ce / 2 - 0.02), 0.005]], OS, { n }))]), deux(s => tube([[cx + s * cl * 0.37, ch + h - 0.02, -ce / 2 + 0.1, 0.05], [cx + s * cl * 0.37, ch + h - 0.02, ce / 2 - 0.1, 0.05]], FER, { n }))]),
   ];
 }
-export const GROSSEUR = { teigne: [1.05, 1.2], compacte: [1.05, 1.12], coupe: [1, 1.08], camion: [1.15, 1.15], fourgon: [1.05, 1.05], toutterrain: [1.12, 1.12], benne: [1.35, 1.35], pompier: [1.3, 1.3], ambulance: [1.25, 1.25] }; // roues avant et arrière, à l'image seulement
+export const GROSSEUR = { teigne: [1.05, 1.2], compacte: [1, 1.34], coupe: [1, 1.08], camion: [1.15, 1.15], fourgon: [1.05, 1.05], toutterrain: [1.12, 1.12], benne: [1.35, 1.35], pompier: [1.3, 1.3], ambulance: [1.25, 1.25] }; // roues avant et arrière, à l'image seulement
 export const voiture = (p, niveaux, fin = 1) => { leger = !fin; const l = [FAIRE[p.modele]({ l: p.caisse[0], e: p.caisse[2], couleur: p.couleur }, fin), attirail(p, niveaux, fin)]; leger = false; return l; };

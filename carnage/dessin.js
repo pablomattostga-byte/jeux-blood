@@ -54,7 +54,7 @@ function matiere(c) { // d'après la couleur, pour les tôles
 }
 const sortes = new Map(), sorte = c => sortes.get(c) ?? (sortes.set(c, matiere(c)), sortes.get(c));
 function modele(pieces, tole = false, vivant = false) { // tole : rugosité et métal par sommet ; vivant : à quel membre appartient chaque sommet
-  const f = fondre(pieces, tole ? (x, y, z, b, c) => sorte(c) : vivant ? (x, y, z, b) => b.os : undefined), geo = new THREE.BufferGeometry();
+  const f = fondre(pieces, tole ? (x, y, z, b, c) => b.verre ? VERRE : sorte(c) : vivant ? (x, y, z, b) => b.os : undefined), geo = new THREE.BufferGeometry();
   for (const [nom, t] of [['position', f.pos], ['normal', f.nor], ['color', f.col]]) geo.setAttribute(nom, new THREE.Float32BufferAttribute(t, 3));
   if (tole) geo.setAttribute('matiere', new THREE.Float32BufferAttribute(f.plus, 2));
   if (vivant) geo.setAttribute('os', new THREE.Float32BufferAttribute(f.plus, 4));

@@ -5,7 +5,7 @@ export const PORTES = 10; // arceaux le long de la route
 const FORMES = {
   teigne: { modele: 'teigne', caisse: [4, 0.64, 1.8], cabine: [1.9, 0.56, 1.44, -0.25], capot: [1.16, 0.42] },
   berline: { modele: 'berline', caisse: [4, 0.64, 1.8], cabine: [1.9, 0.56, 1.44, -0.25], capot: [1.3, 0.42] },
-  buggy: { modele: 'compacte', caisse: [3.1, 0.6, 1.6], cabine: [1.3, 0.62, 1.25, -0.2], capot: [1, 0.36] },
+  buggy: { modele: 'compacte', caisse: [3.1, 0.6, 1.6], cabine: [1.3, 0.62, 1.25, -0.2], capot: [-0.68, 0.6] },
   camion: { modele: 'camion', caisse: [4.5, 0.9, 2.1], cabine: [1.3, 0.75, 1.8, 0.8], capot: [1.75, 0.7] },
   coupe: { modele: 'coupe', caisse: [4.3, 0.5, 1.75], cabine: [1.5, 0.42, 1.3, -0.45], capot: [1.4, 0.3] },
   fourgon: { modele: 'fourgon', caisse: [4.2, 0.75, 1.95], cabine: [3, 0.95, 1.75, -0.4], capot: [1.65, 0.6] },
