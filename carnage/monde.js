@@ -1,5 +1,5 @@
 // Le monde en données. Chaque circuit (en bas) : une boucle de points, une graine pour le relief et le remplissage, des objets posés.
-export const PORTES = 10;
+export const PORTES = 10; // arceaux le long de la route
 
 // L'attirail du désert, en blocs [longueur, hauteur, largeur, x, y, z, couleur, angle] ; sans couleur, celle de la carrosserie.
 const FER = '#3a3532', ROUILLE = '#8a4a26', OS = '#e3d6b8', deux = f => [f(1), f(-1)];

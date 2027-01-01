@@ -31,10 +31,10 @@ function tableau() {
   const p = partie;
   const jauge = Math.round(borne(moi.vie, 0, 1) * 100); // la jauge n'apparaît qu'entamée
   if (ecrits.vie !== jauge) { ecrits.vie = jauge; $('etat').hidden = jauge > 99; $('vie').style.width = jauge + '%'; $('vie').style.background = jauge < 35 ? '#ff3b1f' : jauge < 65 ? '#ffb02e' : '#8fd14a'; }
+  ecrire('buts', Object.keys(BUTS).map(k => `${BUTS[k][0]} ${p[k]}/${viser3(k)}` + (k === 'tour' ? `, arceaux ${p.arceaux}/${R.arceaux}` : '')).join('\n') + `\n${chef.type.nom} ${chef.vaincu ? 'hors jeu' : Math.ceil(chef.vie * 100) + ' %'}`);
   if (p.finie) { if (p.finie > 1.2 && $('fin').hidden) bilan(); return; } // le bilan arrive un peu après, pour ne pas le toucher par erreur
   ecrire('chrono', p.survie ? '♥'.repeat(Math.min(p.vies, 6)) || '0' : R.depart ? Math.ceil(p.chrono) : '∞');
   $('chrono').classList.toggle('urgent', p.survie ? p.vies < 2 : !!R.depart && p.chrono < 10);
-  ecrire('buts', Object.keys(BUTS).map(k => `${BUTS[k][0]} ${p[k]}/${viser3(k)}`).join('\n') + `\n${chef.type.nom} ${chef.vaincu ? 'hors jeu' : Math.ceil(chef.vie * 100) + ' %'}`);
   const prix = prixReparation(), peut = reparable();
   if ($('reparer').hidden === peut) $('reparer').hidden = !peut;
   if (peut) ecrire('reparer', prix ? `Réparer ${prix} cr` : 'Réparer');
@@ -67,7 +67,7 @@ function afficher() { // à chaque image
   if (ecrits.brume !== voile) { ecrits.brume = voile; $('brume').style.opacity = voile; }
   ecrire('saut', moi.tempsAir > 0.1 ? 'Figure' : 'Saut');
   ecrire('vitesse', Math.round(moi.corps.velocity.length() * 3.6));
-  viser('porte', porte.position);
+  viser('porte', porte);
   const v = rivaux.filter(v => !v.morte).sort((a, b) => a.lieu.distanceTo(moi.lieu) - b.lieu.distanceTo(moi.lieu))[0];
   viser('rival', v?.lieu, v ? (v === chef ? v.type.nom : CARACTERES[v.type.caractere].nom) + (v.attaque ? '\u00a0! ' : ' ') : '');
   if (v) { $('jauge').style.width = v.vie * 100 + '%'; $('jauge').style.background = $('rival').firstElementChild.firstElementChild.style.fill = v.type.couleur; }

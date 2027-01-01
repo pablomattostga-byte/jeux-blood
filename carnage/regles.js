@@ -1121,21 +1121,31 @@ function animerPouvoirs(dt) {
   if (d < R.entendre) { note(1568, 0.12, 0.1 * (1.2 - d / R.entendre)); tinte = 0.2 + d / R.entendre; } else tinte = 0.3;
 }
 
-// ---------- La course : passer les portes dans l'ordre ----------
+// ---------- La course : tout arceau passé compte, et un tour se valide au nombre ----------
 const indicePorte = k => Math.round((k % PORTES) * route.length / PORTES);
+function franchir(k, discret = false) {
+  const p = partie;
+  p.recents.unshift(k); p.recents.length = Math.min(p.recents.length, 3); // tourner autour du même arceau ne paie pas
+  moi.vie = Math.min(1, moi.vie + R.reparation / 100);
+  if (++p.arceaux >= R.arceaux) { p.arceaux = 0; gagner('tour'); }
+  else if (!discret) gagner('porte', undefined, undefined, `Arceau ${p.arceaux}/${R.arceaux}`);
+}
 function animerCourse() {
-  const i = indicePorte(partie.prochaine), g = surRoute(i);
-  if (Math.hypot(corps.position.x - g.x, corps.position.z - g.z) < 12 && !partie.finie && !partie.edition) {
-    gagner(partie.prochaine++ % PORTES === 0 ? 'tour' : 'porte'); moi.vie = Math.min(1, moi.vie + R.reparation / 100);
+  const enJeu = !partie.finie && !partie.edition && !partie.garage;
+  if (enJeu) for (let k = 0; k < PORTES; k++) {
+    const i = indicePorte(k), g = surRoute(i), c = capRoute(i), dx = corps.position.x - g.x, dz = corps.position.z - g.z;
+    if (Math.abs(dx * Math.cos(c) - dz * Math.sin(c)) < 8 && Math.abs(dx * Math.sin(c) + dz * Math.cos(c)) < R.largeurPorte / 2 + 2 && !partie.recents.includes(k)) franchir(k);
   }
-  const d = moi.auSol && !partie.finie && !partie.edition && tablier(corps.position.x, corps.position.z, corps.position.y);
+  partie.prochaine = Math.ceil(moi.etape * PORTES / route.length) % PORTES; // la flèche vise le premier arceau devant : un raté est oublié
+  while (partie.recents.includes(partie.prochaine)) partie.prochaine = (partie.prochaine + 1) % PORTES;
+  const d = moi.auSol && enJeu && tablier(corps.position.x, corps.position.z, corps.position.y);
   if (d) {
     const l = d.passerelle;
     if (d.rang < 0.3) partie.passage = l; // montée au début
-    else if (d.rang > 0.8 && partie.passage === l) { // et tenue jusqu'au bout : la porte sautée compte
+    else if (d.rang > 0.8 && partie.passage === l) { // et tenue jusqu'au bout : l'arceau sauté compte
       partie.passage = null;
-      if (i > l.de && i < l.a) { partie.prochaine++; moi.vie = Math.min(1, moi.vie + R.reparation / 100); }
       gagner('passerelle', undefined, undefined, 'Raccourci');
+      for (let k = 0; k < PORTES; k++) if (indicePorte(k) > l.de && indicePorte(k) < l.a && !partie.recents.includes(k)) franchir(k, true);
     }
   }
   for (const v of rivaux) if (!v.morte && v.corps.position.distanceTo(corps.position) > 330) renaitre(v); // trop loin : il revient dans la course
@@ -1171,7 +1181,7 @@ function terminer(titre) {
 }
 function commencer() {
   if (partie.duree) encaisserCredits(); // partie quittée en route
-  Object.assign(partie, { survie: progres.survie, vies: R.vies, gagnee: false, verse: 0, titre: '', chrono: R.depart, duree: 0, score: 0, combo: 0, meilleur: 0, dernier: -99, lancee: false, finie: 0, edition: false, garage: false, prochaine: 1, porte: 0, zombie: 0, coup: 0, toit: 0, explosion: 0, casse: 0, tour: 0, sablier: 0, derapage: 0, vol: 0, volMax: 0, figure: 0, caisson: 0, colosse: 0, detruite: 0, passerelle: 0, passage: null });
+  Object.assign(partie, { survie: progres.survie, vies: R.vies, gagnee: false, verse: 0, titre: '', chrono: R.depart, duree: 0, score: 0, combo: 0, meilleur: 0, dernier: -99, lancee: false, finie: 0, edition: false, garage: false, prochaine: 1, arceaux: 0, recents: [0], porte: 0, zombie: 0, coup: 0, toit: 0, explosion: 0, casse: 0, tour: 0, sablier: 0, derapage: 0, vol: 0, volMax: 0, figure: 0, caisson: 0, colosse: 0, detruite: 0, passerelle: 0, passage: null });
   petards.length = 0; etat.brume = 0; Object.assign(attente, { hurleur: monde.time + 15, kamikaze: monde.time + 12, porteur: monde.time + 20 }); for (const k in pouvoirs) eteindre(k);
   batir();
   reparer(); moi.mordue = 0; colosses.forEach((c, i) => renvoyer(c, 8 + i * 14));

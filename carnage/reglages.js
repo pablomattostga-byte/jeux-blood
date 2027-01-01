@@ -24,7 +24,9 @@ export const REGLAGES = {
   },
   Chrono: {
     depart: [150, 0, 600, 10, 'Temps de départ (s, 0 = sans fin)'],
-    gainPorte: [0, 0, 30, 0.5, 'Temps gagné par porte'],
+    arceaux: [7, 2, 20, 1, 'Arceaux à passer pour un tour (10 par circuit)'],
+    largeurPorte: [32, 18, 60, 1, 'Largeur des arceaux (m)'],
+    gainPorte: [0, 0, 30, 0.5, 'Temps gagné par arceau'],
     gainPasserelle: [0, 0, 30, 0.5, 'Temps gagné par passerelle'],
     gainTour: [20, 0, 60, 1, 'Temps gagné par tour'],
     gainSablier: [15, 0, 60, 1, 'Temps gagné par sablier'],

@@ -1,6 +1,6 @@
 // Tout ce qui se voit dans la scène : circuit, voitures, zombies, éclats, caméra. Lit les règles, ne décide de rien.
 import * as THREE from 'three';
-import { TYPES, ZOMBIES, attirail } from './monde.js';
+import { PORTES, TYPES, ZOMBIES, attirail } from './monde.js';
 import MODELES from './modeles.js';
 import {
   brancher, borne, vers, hasard, R, pesanteur, etat, monde, CASE, N, DEMI, carte, route, surRoute, capRoute, niveaux, hauteur, nature, LARGEUR, EPAISSEUR, passerelles,
@@ -325,16 +325,17 @@ function montrer(o) {
 }
 function garnir(compte) { for (const nom in modeles) { modeles[nom].count = (compte[nom] ?? -1) + 1; modeles[nom].instanceMatrix.needsUpdate = true; } }
 
-// ---------- La porte à passer ----------
-const porte = new THREE.Group();
-for (const [l, h, p, y, z] of [[0.8, 8, 0.8, 4, -9.5], [0.8, 8, 0.8, 4, 9.5], [0.9, 1.8, 19.8, 8, 0]]) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(l, h, p), new THREE.MeshBasicMaterial({ color: '#ff5a2b' }));
-  m.position.set(0, y, z); porte.add(m);
-}
-scene.add(porte);
-function dessinerPorte() {
-  const i = indicePorte(partie.prochaine), g = surRoute(i);
-  porte.position.set(g.x, hauteur(g.x, g.z), g.z); porte.rotation.y = capRoute(i);
+// ---------- Les arceaux : le prochain est vif, les autres sont ternes ----------
+const arceaux = troupeau([[0.8, 16, 0.025, 0, 1, -0.5, '#fff'], [0.8, 16, 0.025, 0, 1, 0.5, '#fff'], [0.9, 1.8, 1.025, 0, 9, 0, '#fff']], PORTES, new THREE.MeshBasicMaterial({ vertexColors: true })); // larges d'un mètre, étirés ensuite ; les pieds s'enfoncent dans les pentes
+arceaux.castShadow = arceaux.receiveShadow = false;
+const porte = new THREE.Vector3(); // le prochain
+function dessinerPortes() {
+  for (let k = 0; k < PORTES; k++) {
+    const i = indicePorte(k), g = surRoute(i), vise = k === partie.prochaine;
+    pied.set(g.x, hauteur(g.x, g.z), g.z); if (vise) porte.copy(pied);
+    arceaux.setMatrixAt(k, pose.compose(pied, giration.setFromAxisAngle(moule.up, capRoute(i)), grandeur.set(1, 1, R.largeurPorte))); arceaux.setColorAt(k, teinte(vise ? '#ff5a2b' : '#8a5a48'));
+  }
+  arceaux.count = PORTES; arceaux.instanceMatrix.needsUpdate = arceaux.instanceColor.needsUpdate = true;
 }
 
 // ---------- L'éditeur : l'objet flotte devant la voiture ----------
@@ -408,7 +409,7 @@ function dessiner(dt, reel) { // dt : temps du jeu, ralenti par les gros chocs ;
   rouler();
   soleil.target.position.copy(moi.auto.position);
   soleil.position.copy(moi.auto.position).add(cible3.set(-14, 40, 12));
-  dessinerZombies(dt); dessinerColosses(); dessinerMorceaux(); animerEclats(dt); dessinerPorte(); cadrer(reel);
+  dessinerZombies(dt); dessinerColosses(); dessinerMorceaux(); animerEclats(dt); dessinerPortes(); cadrer(reel);
 }
 const rendre = () => rendu.render(scene, camera);
 

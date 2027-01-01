@@ -32,4 +32,4 @@ regles.charger(regles.progres.circuit); garer();
 $('message').hidden = true;
 requestAnimationFrame(t => { avantT = t; image(t + 1); });
 const { etat, ...lesRegles } = regles; // pour le contrôle
-window.carnage = { ...lesRegles, avancer, commencer: demarrer, prendre, garer, scene, rendu, eclats, etat: () => etat };
+window.carnage = { ...lesRegles, avancer, commencer: demarrer, prendre, garer, rendre, scene, rendu, eclats, etat: () => etat };
