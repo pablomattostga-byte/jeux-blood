@@ -1,4 +1,4 @@
-// Le méga-boss du circuit et son champ de blé, à l'image. Lit les règles (blood/megaboss.blood), ne décide de rien.
+// Le méga-boss et son champ de blé, qui est là même sans lui, à l'image. Lit les règles (blood/megaboss.blood), ne décide de rien.
 import * as THREE from 'three';
 import { boss, ble, carte, hauteur, sol, R } from './regles.js';
 import { ENGINS, bloc, epis, chaume } from './engins.js';
@@ -41,7 +41,7 @@ function preparerRocs() {
 function viserSol(c, x, z, rayon, part) { c.position.set(x, sol(x, z) + 0.25, z); c.scale.setScalar(rayon * (0.3 + 0.7 * part)); c.material.opacity = 0.18 + 0.4 * part; }
 
 // ---------- Le blé ----------
-const COTE = 100, PAS = 3, MILIEU = 49.5, PRES = 27; let champ = null, su = '', vuX = 0, vuZ = 0, vuCap = 0;
+const COTE = 100, PAS = 3, MILIEU = 49.5, PRES = 27, LOIN = 150; let champ = null, su = '', vuX = 0, vuZ = 0, vuCap = 0;
 function preparerChamp(troupeau, sec) {
   const paille = o => Object.assign(sec({ echelle: 0.6, force: 0.5, ...o }), { side: THREE.DoubleSide });
   champ = { bloc: troupeau(bloc(), 6400, paille()), epis: troupeau(epis(), 420, paille({ translucide: 0.9 })), chaume: troupeau(chaume(), 900, paille()) };
@@ -51,13 +51,14 @@ function pousser(camera) { // seulement devant la caméra, et seulement quand qu
   const { x, z } = camera.position, d = camera.getWorldDirection(v), cap = Math.atan2(d.z, d.x), cle = `${carte.nom} ${boss.coupe}`;
   if (cle === su && Math.hypot(x - vuX, z - vuZ) < 1.5 && Math.abs(Math.sin(cap - vuCap)) < 0.06) return;
   su = cle; vuX = x; vuZ = z; vuCap = cap;
-  const l = Math.hypot(d.x, d.z) || 1, dx = d.x / l, dz = d.z / l, n = { bloc: 0, epis: 0, chaume: 0 }, mettre = (nom, px, pz, i, h) => { if (n[nom] < champ[nom].instanceMatrix.count) champ[nom].setMatrixAt(n[nom]++, pose.compose(v.set(px, hauteur(px, pz), pz), q.setFromAxisAngle(haut, Math.PI / 2 * (i * 7 % 4)), k3.set(1, h, 1))); };
-  const pres = R.qualite ? PRES : PRES * 0.6;
+  const l = Math.hypot(d.x, d.z) || 1, dx = d.x / l, dz = d.z / l, n = { bloc: 0, epis: 0, chaume: 0 }, mettre = (nom, px, pz, i, h) => { if (n[nom] < champ[nom].instanceMatrix.count) champ[nom].setMatrixAt(n[nom]++, pose.compose(v.set(px, y, pz), q.setFromAxisAngle(haut, Math.PI / 2 * (i * 7 % 4)), k3.set(1, h, 1))); };
+  const pres = R.qualite ? PRES : PRES * 0.6, { lieu } = carte, y = hauteur(lieu.x, lieu.z); // le champ est tout plat
   for (let i = 0; i < COTE * COTE; i++) {
     const etat = ble[i]; if (!etat) continue;
-    const px = ((i / COTE | 0) - MILIEU) * PAS, pz = (i % COTE - MILIEU) * PAS, ex = px - x, ez = pz - z, loin = Math.hypot(ex, ez), face = ex * dx + ez * dz;
+    const px = lieu.x + ((i / COTE | 0) - MILIEU) * PAS, pz = lieu.z + (i % COTE - MILIEU) * PAS, ex = px - x, ez = pz - z, loin = Math.hypot(ex, ez), face = ex * dx + ez * dz;
     if (face < loin * 0.35 && loin > 9) continue;
-    const h = 0.88 + 0.24 * Math.abs(Math.sin(i * 12.9898));
+    if (loin > LOIN) continue;
+    const h = (0.88 + 0.24 * Math.abs(Math.sin(i * 12.9898))) * Math.min(1, (LOIN - loin) / 25); // il monte en douceur de loin
     if (etat === 2) { if (loin < 60) mettre('chaume', px, pz, i, Math.min(1, (60 - loin) / 10)); continue; }
     mettre('bloc', px, pz, i, h); if (loin < pres) mettre('epis', px, pz, i, h * Math.min(1, 0.55 + (pres - loin) / 14)); // les épis s'enfoncent au loin, sans disparaître d'un coup
   }
@@ -68,7 +69,10 @@ function pousser(camera) { // seulement devant la caméra, et seulement quand qu
 export function dessinerBoss(dt, camera, { modele, troupeau, sec }) {
   const genre = boss.genre;
   if (engin && engin.genre !== genre) { engin.tout.visible = false; engin = null; }
-  if (champ) { const la = genre === 1; for (const n in champ) champ[n].visible = la; }
+  const { lieu } = carte, la = lieu?.boss === 1 && Math.hypot(camera.position.x - lieu.x, camera.position.z - lieu.z) < lieu.r + LOIN;
+  if (la && !champ) { preparerChamp(troupeau, sec); su = ''; }
+  if (champ) for (const n in champ) champ[n].visible = la;
+  if (la) pousser(camera);
   if (!genre) { if (cible) { cible.visible = false; rocs.forEach((r, i) => { r.visible = cibles[i].visible = false; }); } return; }
   if (!engins.has(genre)) engins.set(genre, construire(genre, modele));
   if (!cible) preparerRocs();
@@ -97,8 +101,5 @@ export function dessinerBoss(dt, camera, { modele, troupeau, sec }) {
   });
   cible.visible = genre === 3 && (boss.etat === 4 || boss.etat === 5);
   if (cible.visible) { v.set(7.5, 0, 0).applyQuaternion(e.tout.quaternion); viserSol(cible, boss.lieu.x + v.x, boss.lieu.z + v.z, 7.5, boss.outil); }
-  if (genre !== 1) return;
-  if (!champ) { preparerChamp(troupeau, sec); su = ''; }
-  pousser(camera);
 }
 const NOIRCI = new THREE.Color('#2a2523');

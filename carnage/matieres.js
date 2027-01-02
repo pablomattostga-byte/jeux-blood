@@ -124,12 +124,13 @@ export function plan(taille, dessiner) { // dessiner(d, LOIN) trace des bandes d
 export function terrain(map, carte, riche) { // riche : avec reflets (route mouillée, glace)
   const r = REVETEMENTS[carte.revetement], c = x => ({ value: new THREE.Color(x) }), materiau = riche ? new THREE.MeshStandardMaterial({ map, metalness: 0 }) : new THREE.MeshLambertMaterial({ map });
   sable.value.set(carte.sol[1]); if (carte.ville) materiau.defines = { ...materiau.defines, VILLE: '' };
-  const propres = { bruit, sol1: c(carte.sol[0]), sol2: c(carte.sol[1]), sable1: c(carte.sol[2]), sable2: c(carte.sol[3]), piste1: c(carte.piste[0]), piste2: c(carte.piste[1]), route1: c(r.teintes[0]), route2: c(r.teintes[1]), bassin: { value: new THREE.Vector4() }, route: { value: new THREE.Vector4(r.rugosite, r.fissures, r.grain, r.poussiere) }, translucide: { value: 1 } };
+  const propres = { bruit, sol1: c(carte.sol[0]), sol2: c(carte.sol[1]), sable1: c(carte.sol[2]), sable2: c(carte.sol[3]), piste1: c(carte.piste[0]), piste2: c(carte.piste[1]), route1: c(r.teintes[0]), route2: c(r.teintes[1]), bassin: { value: new THREE.Vector4() }, lieu: { value: new THREE.Vector4(1e6, 0, 0, 1) }, lieu1: c(carte.lieu?.sol[0]), lieu2: c(carte.lieu?.sol[1]), route: { value: new THREE.Vector4(r.rugosite, r.fissures, r.grain, r.poussiere) }, translucide: { value: 1 } };
   { const b = carte.bassins[0]; propres.bassin.value.set(b.x, b.z, b.r * 1.25, b.niveau); }
+  if (carte.lieu) { const { x, z, r, fond } = carte.lieu; propres.lieu.value.set(x, z, r, fond ? 22 : 7); } // la terre d'un lieu de méga-boss ; creusé, elle habille aussi le talus
   materiau.onBeforeCompile = s => {
     Object.assign(s.uniforms, communs, propres);
     s.vertexShader = 'varying vec3 vMonde; varying float vPlat;\n' + remplacer(s.vertexShader, [['begin_vertex', '#include <begin_vertex>\nvMonde = position; vPlat = normal.y;']]);
-    s.fragmentShader = TETE() + 'varying vec3 vMonde; varying float vPlat; uniform vec3 sol1, sol2, sable1, sable2, piste1, piste2, route1, route2; uniform vec4 route, bassin; uniform float translucide;\n#ifdef MIROIR\nuniform sampler2D miroir; uniform mat4 miroirVers; uniform float miroirHaut;\n#endif\n' + remplacer(s.fragmentShader, [
+    s.fragmentShader = TETE() + 'varying vec3 vMonde; varying float vPlat; uniform vec3 sol1, sol2, sable1, sable2, piste1, piste2, route1, route2, lieu1, lieu2; uniform vec4 route, bassin, lieu; uniform float translucide;\n#ifdef MIROIR\nuniform sampler2D miroir; uniform mat4 miroirVers; uniform float miroirHaut;\n#endif\n' + remplacer(s.fragmentShader, [
       ['map_fragment', /* glsl */`
         vec4 lu = texture2D( map, vMapUv ); vec2 m = vMonde.xz;
         vec4 n1 = texture2D( bruit, m * 0.011 ), n2 = texture2D( bruit, m.yx * 0.083 + 0.3 );
@@ -144,6 +145,8 @@ export function terrain(map, carte, riche) { // riche : avec reflets (route moui
         float pente = ( 1. - smoothstep( 0.8, 0.93, vPlat + moyen * 0.12 ) ); terre *= 1. - 0.3 * pente * smoothstep( 0.3, 0.6, n2.b );
         float estSable = smoothstep( 0.38, 0.62, lu.b + moyen * 0.7 ) * step( 8.6, dRoute ) * ( 1. - pente * 0.6 );
         terre = mix( terre, mix( sable1, sable2, clamp( 0.5 + moyen * 1.6, 0., 1. ) ) * ( 1. + menu * 0.14 ), estSable );
+        float estLieu = 1. - smoothstep( lieu.z - 3., lieu.z + lieu.w, distance( m, lieu.xy ) + moyen * 12. ); estSable *= 1. - estLieu;
+        terre = mix( terre, mix( lieu1, lieu2, clamp( 0.5 + large * 1.2 + moyen * 1.5, 0., 1. ) ) * ( 1. + menu * 0.35 ) * ( 1. - 0.35 * pente ), estLieu );
         // les pistes : bords mangés, deux ornières
         float surPiste = ( 1. - smoothstep( 5., 6.4, dPiste + moyen * 2.6 ) ), orniere = ( 1. - smoothstep( 0.3, 0.75, abs( dPiste - 1.9 + large * 0.5 ) ) ) * surPiste;
         #ifdef VILLE // trottoirs de dalles, bordure claire ; aux carrefours, les passages pour piétons

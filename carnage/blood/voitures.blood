@@ -206,7 +206,7 @@ priv fn recruter(mut j: Jeu) {
     let mien = j.autos[MOI].f.nom
     let trophee = j.autos[MOI].f.trophee
     let rival = if mission == AUCUN && j.partie.essai == 0.0 { j.progres.rival } else { AUCUN }
-    let boss = j.livre.circuits[j.carte].boss > 0.0 // un méga-boss se bat seul
+    let boss = mission == BOSS // un méga-boss se bat seul
     let arene = !boss && j.livre.circuits[j.carte].arene > 0.0
     let p = palier(j)
     let rang = p.to_u64()
@@ -373,16 +373,18 @@ priv fn libre(mut j: Jeu, i: u64, x: f64, z: f64, y: f64, cap: f64) -> bool {
     true
 }
 
-priv fn point_route(j: Jeu, i: f64) -> courbe.Point { terrain.point_route(j.terrains[j.carte], i.to_i64()) }
-pub fn cap_route(j: Jeu, i: f64) -> f64 { terrain.cap_route(j.terrains[j.carte], i.to_i64()) }
-priv fn etape_ici(j: Jeu, x: f64, z: f64) -> f64 { terrain.sur_route(j.terrains[j.carte], x, z).i.to_f64() }
+/// La route de la course ou, face à un méga-boss, un anneau autour de son lieu : là où l'on part, où l'on renaît et d'où viennent les hordes.
+priv fn point_route(j: Jeu, i: f64) -> courbe.Point { if j.partie.mission == BOSS { point_anneau(j, i) } else { terrain.point_route(j.terrains[j.carte], i.to_i64()) } }
+pub fn cap_route(j: Jeu, i: f64) -> f64 { if j.partie.mission == BOSS { calcul.replier(angle_anneau(j, i) + PI / 2.0) } else { terrain.cap_route(j.terrains[j.carte], i.to_i64()) } }
+priv fn etape_ici(j: Jeu, x: f64, z: f64) -> f64 { if j.partie.mission == BOSS { etape_anneau(j, x, z) } else { terrain.sur_route(j.terrains[j.carte], x, z).i.to_f64() } }
+priv fn long_route(j: Jeu) -> f64 { if j.partie.mission == BOSS { long_anneau(j) } else { j.terrains[j.carte].nb_route.to_f64() } }
 
 /// Posée sur la route, au point `i`. `voie` : décalage vers la droite, en mètres.
 priv fn sur_la_route(mut j: Jeu, v: u64, i: f64, voie: f64) {
     let p = point_route(j, i)
     let c = cap_route(j, i)
     j.autos[v].piste = AUCUN
-    j.autos[v].etape = std.f64.rem_euclid(i, j.terrains[j.carte].nb_route.to_f64())
+    j.autos[v].etape = std.f64.rem_euclid(i, long_route(j))
     placer(mut j, v, p.x + std.f64.sin(c) * voie, p.z + std.f64.cos(c) * voie, c, std.f64.NEG_INFINITY)
 }
 

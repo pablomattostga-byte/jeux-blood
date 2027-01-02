@@ -15,6 +15,7 @@ function preparer() {
   dessinee = carte; milieu = (Math.max(...route.map(p => Math.hypot(p.x, p.z)), carte.arene ?? 0) + 60);
   fond.width = fond.height = Math.ceil(milieu * 2 * PAR_METRE); f.setTransform(PAR_METRE, 0, 0, PAR_METRE, milieu * PAR_METRE, milieu * PAR_METRE); f.lineJoin = f.lineCap = 'round';
   for (const b of carte.bassins) { f.beginPath(); f.arc(b.x, b.z, b.r, 0, 7); f.fillStyle = '#3fb4e6b0'; f.fill(); }
+  const { lieu } = carte; if (lieu) { f.beginPath(); f.arc(lieu.x, lieu.z, lieu.r, 0, 7); f.fillStyle = lieu.carte; f.fill(); }
   if (carte.arene) { f.beginPath(); f.arc(0, 0, carte.arene, 0, 7); f.lineWidth = 7; f.strokeStyle = '#fff'; f.stroke(); return; }
   for (const p of pistes) if (p.chemin || carte.ville) tracer(p.points, 7, '#ffffff80');
   tracer(route, 20, '#1c1a19', true); tracer(route, 13, '#fff', true);
@@ -29,6 +30,7 @@ export function situer() { // une vingtaine de fois par seconde suffit
   t.setTransform(1, 0, 0, 1, 0, 0); t.globalCompositeOperation = 'source-over'; t.clearRect(0, 0, cote, cote); t.save();
   t.beginPath(); t.arc(r, r, r, 0, 7); t.fillStyle = '#1c1a1959'; t.fill(); t.clip();
   t.translate(r, r); t.rotate(tour); t.scale(k / PAR_METRE, k / PAR_METRE); t.drawImage(fond, -(x + milieu) * PAR_METRE, -(z + milieu) * PAR_METRE); t.restore();
+  if (partie.mission?.type === 'boss') { const { lieu } = carte, dx = lieu.x - x, dz = lieu.z - z; t.beginPath(); t.arc(r + (dx * c - dz * s) * k, r + (dx * s + dz * c) * k, lieu.r * k, 0, 7); t.lineWidth = cote * 0.03; t.strokeStyle = '#fff'; t.stroke(); } // la clôture
   for (const v of rivaux) {
     if (v.vaincu || v.absente) continue;
     const dx = v.lieu.x - x, dz = v.lieu.z - z, tete = v === partie.meneur, loin = Math.hypot(dx, dz) * k, bord = r - cote * 0.05;

@@ -49,7 +49,7 @@ priv fn renaitre_ailleurs(mut j: Jeu) {
     if j.partie.survie != 0.0 {
         let mieux: f64 = -1.0
         let p = lieu(j, MOI)
-        let n = j.terrains[j.carte].nb_route.to_f64()
+        let n = long_route(j)
         for _ in 0..24 {
             let e = indice_porte(j, j.partie.prochaine) - 12.0 - std.f64.floor(tirage(mut j) * n / 2.0)
             let q = point_route(j, e)

@@ -4,7 +4,7 @@ import { CONSEILS, DUREE_CONSEIL, SURNOMS, conseiller, cleDefi } from './carrier
 import { VEHICULES, CARACTERES, TYPES, POUVOIRS, SPECIAUX, CIRCUITS, ATELIER, NIVEAUX, CHEF_DES, CHEFS, PEINTURES, ZOMBIES } from './monde.js';
 import {
   brancher, borne, memoire, R, origine, base, pouvoirs, etat, capRoute, hauteur, NEUTRE, moi, chef, rivaux, boss, remettre, objets, asseoir, ajouts, retraits, poserObjet, oterObjet,
-  partie, progres, beta, BUTS, viser3, tousFaits, primeRival, peinturePermise, peindre, garderProgres, missionOuverte, depotProche, commencer, prixReparation, reparable, payerReparation, cloturer, aMoi, niveau, niveauSuivant, essayer, voiture, choisirVoiture, acheter, prixPiece,
+  partie, progres, beta, BUTS, viser3, tousFaits, primeRival, peinturePermise, peindre, garderProgres, missionOuverte, megaOuvert, depotProche, commencer, prixReparation, reparable, payerReparation, cloturer, aMoi, niveau, niveauSuivant, essayer, voiture, choisirVoiture, acheter, prixPiece,
   ameliorable, ameliorer, auMaximum, aSpecial, specialAchetable, acheterSpecial, chargee, utiliser, changerMode, changerStade, rentrer,
 } from './regles.js';
 import { regard, regarder, porte, debosseler, formerFantome, placerFantome, dimensionner } from './dessin.js';
@@ -151,22 +151,23 @@ function prendre(k, vue = null) {
   afficherChoix();
 }
 let vu = progres.circuit, vuN = progres.niveau; // le circuit et le niveau montrés ; fermés, ils se regardent mais ne se jouent pas
-const enMission = () => progres.mission || !!CIRCUITS[vu].arene; // dans l'arène, il n'y a que la finale ; chez un méga-boss, que lui
-const sansCourse = () => enMission() && !missionOuverte(vu, vuN); // la mission s'ouvre en gagnant la course
-const pasOuvert = () => !CIRCUITS[vu].boss && vu > progres.ouverts[vuN];
+const enMega = () => progres.mission === 2 && !!CIRCUITS[vu].lieu, enMission = () => !!progres.mission || !!CIRCUITS[vu].arene; // dans l'arène, il n'y a que la finale
+const sansCourse = () => enMega() ? !megaOuvert(vu) : enMission() && !missionOuverte(vu, vuN); // la mission s'ouvre en gagnant la course
+const pasOuvert = () => !enMega() && vu > progres.ouverts[vuN];
+const megaFerme = l => { const avant = CIRCUITS.find(c => c.lieu?.boss === l.boss - 1); return avant && progres.ouverts.at(-1) >= 0 ? `abats d'abord « ${avant.lieu.mission.nom} » (${avant.nom})` : `débloque d'abord la difficulté « ${NIVEAUX.at(-1).nom} »`; };
 const estFerme = () => pasOuvert() || sansCourse();
 const nouveautes = p => Object.values(ZOMBIES).filter(z => z.pluriel && z.des === p).map(z => z.pluriel); // ceux qui arrivent à ce palier
 const gain = n => n ? ` Crédits ×${String(NIVEAUX[n].gain).replace('.', ',')}.` : '';
 function afficherChoix() {
   const v = VEHICULES[voiture], c = CIRCUITS[vu], ferme = estFerme(), arrivent = vu < CHEFS ? nouveautes(vu + 2 * vuN) : [];
   $('credits').textContent = beta ? 'Bêta : tout est ouvert' : `${progres.credits} crédits`;
-  $('mode').textContent = c.arene ? c.mission.nom : progres.mission ? `Mission : ${c.mission.nom}` : progres.survie ? `Survie : ${R.vies} vies` : 'Contre la montre';
+  $('mode').textContent = c.arene ? c.mission.nom : enMega() ? 'Méga-boss' : progres.mission ? `Mission : ${c.mission.nom}` : progres.survie ? `Survie : ${R.vies} vies` : 'Contre la montre';
   $('circuit').textContent = `${vu + 1}. ${c.nom}`;
   $('niveau').textContent = NIVEAUX[vuN].nom;
   const s = SPECIAUX[v.special];
-  $('but').textContent = ATELIER[apercu] ? effet(v, apercu) : etabli ? `${s.nom} : ${s.mot}` : c.boss && ferme ? `Fermé : ${CIRCUITS[vu - 1].boss && progres.ouverts[NIVEAUX.length - 1] >= 0 ? `abats d'abord « ${CIRCUITS[vu - 1].mission.nom} »` : `débloque d'abord la difficulté « ${NIVEAUX.at(-1).nom} »`}.` : pasOuvert() ? `Fermé : gagne d'abord ${vuN ? `${c.nom} en ${NIVEAUX[vuN - 1].nom}` : `la mission « ${CIRCUITS[vu - 1].mission.nom} »`}.` : ferme ? `Mission fermée : gagne d'abord ce circuit contre la montre ou en survie.` : enMission() ? `${c.mission.mot}${gain(vuN)}` : `Pour gagner : ${viser3('tour', c)} tours, ou tous les rivaux détruits, ou ${viser3('zombie', c)} zombies.${arrivent.length ? ` Nouveau : ${arrivent.join(', ')}.` : ''}${gain(vuN)}`;
+  $('but').textContent = ATELIER[apercu] ? effet(v, apercu) : etabli ? `${s.nom} : ${s.mot}` : enMega() && ferme ? `${c.lieu.mission.nom}, fermé : ${megaFerme(c.lieu)}.` : pasOuvert() ? `Fermé : gagne d'abord ${vuN ? `${c.nom} en ${NIVEAUX[vuN - 1].nom}` : `la mission « ${CIRCUITS[vu - 1].mission.nom} »`}.` : ferme ? `Mission fermée : gagne d'abord ce circuit contre la montre ou en survie.` : enMission() ? `${enMega() ? `${c.lieu.mission.nom}. ${c.lieu.mission.mot}` : c.mission.mot}${gain(vuN)}` : `Pour gagner : ${viser3('tour', c)} tours, ou tous les rivaux détruits, ou ${viser3('zombie', c)} zombies.${arrivent.length ? ` Nouveau : ${arrivent.join(', ')}.` : ''}${gain(vuN)}`;
   const trophee = !aMoi(v) && v.trophee !== undefined;
-  $('partir').textContent = trophee ? `Chef : ${CIRCUITS[v.trophee].nom}` : ferme ? enMission() && !c.boss && !pasOuvert() ? 'Mission fermée' : 'Circuit fermé' : aMoi(v) ? 'Partir' : progres.credits >= v.prix ? `Acheter, ${v.prix} crédits` : `Il faut ${v.prix} crédits`;
+  $('partir').textContent = trophee ? `Chef : ${CIRCUITS[v.trophee].nom}` : ferme ? enMission() && !pasOuvert() ? 'Mission fermée' : 'Circuit fermé' : aMoi(v) ? 'Partir' : progres.credits >= v.prix ? `Acheter, ${v.prix} crédits` : `Il faut ${v.prix} crédits`;
   $('partir').classList.toggle('non', trophee || ferme || (!aMoi(v) && progres.credits < v.prix));
   if (trophee) $('mot').textContent = `Pas à vendre. Détruis son pilote dans ${c === CIRCUITS[v.trophee] ? 'ce circuit' : `« ${CIRCUITS[v.trophee].nom} »`}${v.trophee < CHEF_DES ? ', à partir de Normal,' : ''} et ce véhicule est à toi.`;
   $('atelier').textContent = apercu ? 'Annuler' : etabli ? 'Retour' : 'Atelier'; $('atelier').disabled = !aMoi(v);
@@ -233,7 +234,7 @@ $('confirmer').onclick = e => {
   prendre(voiture);
 };
 $('atelier').onclick = e => { if (apercu) prendre(voiture); else { etabli = !etabli; prendre(voiture); } note(392, 0.08, 0.12); e.currentTarget.blur(); };
-$('mode').onclick = e => { if (!CIRCUITS[vu].arene) changerMode(); afficherChoix(); note(587, 0.08, 0.12); e.currentTarget.blur(); };
+$('mode').onclick = e => { const avant = enMega(); if (!CIRCUITS[vu].arene) changerMode(); if (avant || enMega()) garer(); else afficherChoix(); note(587, 0.08, 0.12); e.currentTarget.blur(); };
 $('circuit').onclick = e => {
   vu = (vu + 1) % CIRCUITS.length; note(523, 0.08, 0.12); e.currentTarget.blur();
   montrerStade();

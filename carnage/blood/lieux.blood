@@ -1,0 +1,38 @@
+/// Les lieux des méga-boss, plantés au milieu des circuits : le champ de blé, la carrière, le chantier.
+/// On y roule en temps normal ; pour la mission, une clôture les ferme et l'on y tourne sur un anneau.
+namespace regles
+
+/// À moins de `marge` mètres du bord de ce lieu, ou dedans.
+pub fn dans_le_lieu(j: Jeu, x: f64, z: f64, marge: f64) -> bool {
+    j.livre.circuits[j.carte].lieu.genre != 0.0 && std.f64.hypot(x - j.livre.circuits[j.carte].lieu.x, z - j.livre.circuits[j.carte].lieu.z) < j.livre.circuits[j.carte].lieu.r + marge
+}
+
+/// Le circuit où attend ce méga-boss, ou -1.
+pub fn repaire(j: Jeu, genre: f64) -> f64 {
+    for k in 0..CIRCUITS { if j.livre.circuits[k].lieu.genre == genre { return k.to_f64() } }
+    AUCUN
+}
+
+// ---------- L'anneau : un point tous les 2,5 m, comme sur la route ----------
+
+priv fn rayon_anneau(j: Jeu) -> f64 { j.livre.circuits[j.carte].lieu.r * 0.62 }
+priv fn long_anneau(j: Jeu) -> f64 { std.f64.max(1.0, std.f64.floor(rayon_anneau(j) * 2.0 * PI / 2.5)) }
+priv fn angle_anneau(j: Jeu, i: f64) -> f64 { arrondi(i) / long_anneau(j) * 2.0 * PI }
+priv fn point_anneau(j: Jeu, i: f64) -> courbe.Point {
+    let a = angle_anneau(j, i)
+    let r = rayon_anneau(j)
+    courbe.Point { x: j.livre.circuits[j.carte].lieu.x + std.f64.cos(a) * r, z: j.livre.circuits[j.carte].lieu.z - std.f64.sin(a) * r }
+}
+priv fn etape_anneau(j: Jeu, x: f64, z: f64) -> f64 {
+    let n = long_anneau(j)
+    std.f64.rem_euclid(arrondi(std.f64.atan2(j.livre.circuits[j.carte].lieu.z - z, x - j.livre.circuits[j.carte].lieu.x) / (2.0 * PI) * n), n)
+}
+
+/// Par-dessus la clôture pendant la mission : on y revient.
+priv fn ramener(mut j: Jeu) {
+    if j.partie.mission != BOSS || j.partie.edition != 0.0 || j.autos[MOI].morte != 0.0 { return }
+    let p = lieu(j, MOI)
+    if dans_le_lieu(j, p.x, p.z, 9.0) { return }
+    sur_route_libre(mut j, MOI, etape_ici(j, p.x, p.z))
+    regarder(mut j, cap_route(j, j.autos[MOI].etape))
+}

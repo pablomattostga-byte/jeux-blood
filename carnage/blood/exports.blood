@@ -116,6 +116,9 @@ pub fn carnage_tous_faits(j: regles.Jeu, circuit: u32) -> u32 { oui(regles.tous_
 @export("carnage_mission_ouverte")
 pub fn carnage_mission_ouverte(j: regles.Jeu, circuit: u32, niveau: u32) -> u32 { oui(regles.mission_ouverte(j, circuit.to_u64(), niveau.to_u64())) }
 
+@export("carnage_mega_ouvert")
+pub fn carnage_mega_ouvert(j: regles.Jeu, circuit: u32) -> u32 { oui(regles.mega_ouvert(j, circuit.to_u64())) }
+
 @export("carnage_viser")
 pub fn carnage_viser(j: regles.Jeu, circuit: u32, zombies: u32) -> f64 { regles.viser3(j, circuit.to_u64(), zombies != 0) }
 

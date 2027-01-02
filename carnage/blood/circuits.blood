@@ -23,6 +23,8 @@ const EN_PISTE: f64 = 2.0
 const SABLEUX: f64 = 3.0
 const EAU: f64 = 4.0
 const GUE: f64 = 0.25
+/// Du bord d'un lieu de méga-boss au relief d'alentour.
+const TALUS: f64 = 19.0
 
 // ---------- Changer de circuit ----------
 
@@ -31,10 +33,14 @@ pub fn charger(mut j: Jeu, k: u64) {
     for n in 0..j.nb_decor { rendre_place(mut j, j.decor[n].to_u64()) }
     j.nb_decor = 0
     j.carte = k
+    j.partie.mission = AUCUN // sinon « la route » serait l'anneau d'un méga-boss
     if j.batis[k].pret == 0.0 {
         tracer(mut j)
         baliser(mut j)
         terrain.relever(mut j.terrains[k], j.livre.circuits[k].graine.to_u32(), j.livre.circuits[k].relief)
+        if j.livre.circuits[k].lieu.genre != 0.0 {
+            terrain.aplanir(mut j.terrains[k], j.livre.circuits[k].lieu.x, j.livre.circuits[k].lieu.z, j.livre.circuits[k].lieu.r + 3.0, TALUS, j.livre.circuits[k].lieu.fond)
+        }
         for n in 0..j.livre.circuits[k].nb_bassins {
             let b = j.livre.circuits[k].bassins[n]
             terrain.creuser(mut j.terrains[k], mut b)
@@ -132,6 +138,7 @@ pub fn nature(j: Jeu, x: f64, z: f64, d: f64) -> f64 {
     let arene = j.livre.circuits[k].arene
     if terrain.eau(j.terrains[k], x, z) > GUE { return EAU }
     if d < LARGE || ville && (std.f64.min(d, abord(j, x, z).d) < LARGE + TROTTOIR || dalle(j, x, z)) { return ROUTE }
+    if dans_le_lieu(j, x, z, 0.0) { return EN_PISTE }
     if ville { return TERRE }
     if arene > 0.0 && std.f64.hypot(x, z) < arene { return EN_PISTE }
     if abord(j, x, z).d < j.batis[k].piste { return EN_PISTE }
@@ -334,7 +341,7 @@ priv fn fixe(j: Jeu, nom: f64) -> bool { j.livre.modeles[nom.to_u64()].masse == 
 
 priv fn place_libre(j: Jeu, s: Semis, x: f64, z: f64, d: f64) -> bool {
     let t = j.carte
-    if std.f64.abs(x) >= BORD - 5.0 || std.f64.abs(z) >= BORD - 5.0 || !degage(j, x, z, 9.0) { return false }
+    if std.f64.abs(x) >= BORD - 5.0 || std.f64.abs(z) >= BORD - 5.0 || dans_le_lieu(j, x, z, 5.0) || !degage(j, x, z, 9.0) { return false }
     for k in 0..s.nb_durs { if !(std.f64.hypot(s.durs[k].x - x, s.durs[k].z - z) > 6.5) { return false } }
     if !(abord(j, x, z).d > j.batis[t].piste + 2.5) || !(loin_route(j, x, z) > d) { return false }
     for k in 0..j.livre.circuits[t].nb_objets {
@@ -473,7 +480,7 @@ priv fn batir_la(mut j: Jeu, nom: f64, x: f64, z: f64, c: f64, marge: f64) -> bo
         let w = (a % 3).to_f64() - 1.0
         let px = x + std.f64.cos(c) * u * long + std.f64.sin(c) * w * creux
         let pz = z - std.f64.sin(c) * u * long + std.f64.cos(c) * w * creux
-        if std.f64.max(std.f64.abs(px), std.f64.abs(pz)) > BORD - 6.0 { return false }
+        if std.f64.max(std.f64.abs(px), std.f64.abs(pz)) > BORD - 6.0 || dans_le_lieu(j, px, pz, 5.0) { return false }
         if marge > 0.0 && std.f64.min(loin_route(j, px, pz), abord(j, px, pz).d) < LARGE + marge { return false }
         if !degage(j, px, pz, if solide { 13.0 } else { 9.0 }) { return false }
     }

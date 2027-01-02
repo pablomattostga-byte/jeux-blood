@@ -347,6 +347,24 @@ pub fn hauteur(t: Terrain, x: f64, z: f64) -> f64 {
     }
 }
 
+/// Met à plat un rond de terrain, à la hauteur moyenne de ce qui l'entoure moins `fond` ; `talus` mètres plus loin, le relief reprend.
+pub fn aplanir(mut t: Terrain, x: f64, z: f64, r: f64, talus: f64, fond: f64) {
+    let y: f64 = -fond
+    for k in 0..32 {
+        let a = k.to_f64() * 0.19634954084936207
+        y += hauteur(t, x + std.f64.cos(a) * (r + talus), z + std.f64.sin(a) * (r + talus)) / 32.0
+    }
+    let loin = r + talus
+    for i in rang(x + DEMI - loin)..rang(x + DEMI + loin) + 1 {
+        for j in rang(DEMI - z - loin)..rang(DEMI - z + loin) + 1 {
+            let d = std.f64.hypot(i.to_f64() * CASE - DEMI - x, DEMI - j.to_f64() * CASE - z)
+            if d >= loin { continue }
+            let e = doux(calcul.borner((d - r) / talus, 0.0, 1.0))
+            t.niveaux[i * COTE + j] = y * (1.0 - e) + t.niveaux[i * COTE + j] * e
+        }
+    }
+}
+
 // ---------- Les bassins ----------
 
 /// Où s'arrête l'eau, dans cette direction.

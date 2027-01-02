@@ -312,7 +312,7 @@ const CHEMINS_CANYON = [
 ];
 // La ville : un quadrillage à l'américaine. « mailles » : les x et les z des rues ; « plan » : ce que contient chaque pâté de maisons, vu du ciel, le nord en haut :
 // T tours, M maisons et jardins, B boutiques et parking, C chantier, P parc (voir « loger » dans regles.js). La course suit certaines rues, les autres sont libres.
-const MAILLES = [-300, -180, -60, 60, 180, 300], PLAN_CITE = ['MMBMM', 'MTTTM', 'BTPTC', 'MTTCM', 'CMBMM'];
+const MAILLES = [-300, -180, -60, 60, 180, 300], PLAN_CITE = ['MMBMM', 'MTTTM', 'CCPTC', 'CCTCM', 'CMBMM'];
 const rues = (coins, r = 30) => coins.flatMap((c, i) => { // des lignes droites et des coins arrondis
   const vers = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; }, a = vers(coins.at(i - 1), c), b = vers(c, coins[(i + 1) % coins.length]);
   return [[-r - 26, 0], [-r, 0], [-r * 0.293, r * 0.293], [0, r], [0, r + 26]].map(([k, q]) => [c[0] + a[0] * k + b[0] * q, c[1] + a[1] * k + b[1] * q]);
@@ -339,10 +339,21 @@ const OBJETS_ARENE = [
   ...rond(58, 4, (x, z) => depot(x, z), 1.1).flat(), ...depot(0, 0), ...rond(102, 3, (x, z) => depot(x, z), 1.9).flat(),
   ...rond(60, 4, (x, z) => ['caisson', x, z, 0], 0.5), ...rond(20, 3, (x, z) => ['horde', x, z, 0]), ...rond(66, 5, (x, z) => ['horde', x, z, 0], 0.3),
 ];
-const cloture = (nom, r) => rond(r, Math.ceil(r * 2 * Math.PI / 14), (x, z, a) => [nom, x, z, a + Math.PI / 2]), cercle = r => Array.from({ length: 12 }, (_, i) => [Math.round(r * Math.cos(i * Math.PI / 6)), Math.round(-r * Math.sin(i * Math.PI / 6))]);
-const OBJETS_CHAMP = [...cloture('bocage', 139), ...rond(104, 9, (x, z, a) => ['botte', x, z, a], 0.2), ...rond(52, 7, (x, z, a) => ['botte', x, z, a], 0.5), ...rond(62, 3, (x, z) => ['caisson', x, z, 0], 0.9), ...rond(88, 4, (x, z) => ['horde', x, z, 0], 0.7)];
-const OBJETS_CARRIERE = [...cloture('falaise', 112), ...rond(40, 6, (x, z, a) => ['tremplin', x, z, a + Math.PI], 0.3), ...rond(62, 7, (x, z, a) => ['rocher', x, z, a * 3], 0.1), ...rond(96, 5, (x, z) => depot(x, z), 0.4).flat(), ...rond(58, 3, (x, z) => ['caisson', x, z, 0], 1), ...rond(90, 4, (x, z) => ['horde', x, z, 0], 1.2)];
-const OBJETS_CHANTIER = [...cloture('palissade', 122), ...rond(56, 5, (x, z, a) => ['conteneur', x, z, a + 0.7], 0.4), ...rond(36, 5, (x, z, a) => ['muret', x, z, a + 1], 0.2), ...rond(100, 6, (x, z, a) => ['conteneur', x, z, a + 1.4], 0.1), ...rond(60, 4, (x, z) => depot(x, z), 1).flat(), ...depot(0, 0), ...rond(68, 3, (x, z) => ['caisson', x, z, 0], 0.2), ...rond(92, 4, (x, z) => ['horde', x, z, 0], 0.5)];
+// Les lieux des méga-boss (blood/lieux.blood), au milieu des circuits : (x, z) le centre, r le rayon, fond : de combien c'est creusé, sol : ses deux terres, carte : sa couleur sur la minicarte.
+// Le décor est toujours là ; la clôture et le boss (1 moissonneuse, 2 excavatrice, 3 tractopelle) ne viennent que pour la mission. « objets » se place autour du centre.
+const lieu = ({ cloture, objets, ...l }) => { const ici = ([nom, x, z, ...suite]) => [nom, Math.round((l.x + x) * 10) / 10, Math.round((l.z + z) * 10) / 10, ...suite];
+  return { ...l, objets: objets.map(ici), cloture: rond(l.r, Math.ceil(l.r * 2 * Math.PI / 14), (x, z, a) => [cloture, x, z, a + Math.PI / 2]).map(ici) }; };
+const avec = (objets, l) => [...objets.filter(([, x, z]) => Math.hypot(x - l.x, z - l.z) > l.r + 6), ...l.objets]; // ce qui traînait là laisse la place
+// Les méga-boss : ouverts avec le dernier niveau, puis l'un après l'autre. Leur point faible ne se dit nulle part : il se voit.
+const LES_BLES = lieu({ boss: 1, x: -110, z: 60, r: 128, fond: 0, sol: ['#a5854f', '#8f6f3c'], carte: '#e0b84a90', cloture: 'bocage',
+  mission: { type: 'boss', nom: 'La Moissonneuse', temps: 300, ordre: 'Arrête la Moissonneuse !', mot: 'Seize tonnes, dix-huit mètres de lames, et personne au volant. Elle fauche tout ce qui passe.', perdu: 'Elle a tout fauché' },
+  objets: [...rond(100, 9, (x, z, a) => ['botte', x, z, a], 0.2), ...rond(50, 7, (x, z, a) => ['botte', x, z, a], 0.5), ...rond(62, 3, (x, z) => ['caisson', x, z, 0], 0.9), ...rond(88, 4, (x, z) => ['horde', x, z, 0], 0.7), ['sablier', 0, 0, 0]] });
+const LA_CARRIERE = lieu({ boss: 2, x: 50, z: -90, r: 102, fond: 3, sol: ['#b08a68', '#94704f'], carte: '#d8b89080', cloture: 'falaise',
+  mission: { type: 'boss', nom: 'L’Excavatrice', temps: 300, ordre: 'Couche l’Excavatrice !', mot: 'Haute comme un immeuble. Elle ne bouge pas : c’est toi qui viens à elle.', perdu: 'La carrière est à elle' },
+  objets: [...rond(40, 6, (x, z, a) => ['tremplin', x, z, a + Math.PI], 0.3), ...rond(74, 7, (x, z, a) => ['rocher', x, z, a * 3], 0.1), ...rond(88, 5, (x, z) => depot(x, z), 0.4).flat(), ...rond(56, 3, (x, z) => ['caisson', x, z, 0], 1), ...rond(80, 4, (x, z) => ['horde', x, z, 0], 1.2), ['sablier', 0, 0, 0]] });
+const LE_CHANTIER = lieu({ boss: 3, x: -180, z: 60, r: 94, fond: 0, sol: ['#7d6a54', '#665440'], carte: '#c9893a80', cloture: 'palissade',
+  mission: { type: 'boss', nom: 'Le Tractopelle', temps: 300, ordre: 'Casse le Tractopelle !', mot: 'Son godet arrête tout, et retombe toujours sur quelqu’un.', perdu: 'Il t’a enterré' },
+  objets: [...rond(50, 4, (x, z, a) => ['conteneur', x, z, a + 0.7], Math.PI / 4), ...rond(32, 4, (x, z, a) => ['muret', x, z, a + 1], 0.9), ...rond(80, 8, (x, z, a) => ['conteneur', x, z, a + 1.4], 0.4), ...rond(66, 4, (x, z) => depot(x, z), 0.95).flat(), ...rond(66, 3, (x, z) => ['caisson', x, z, 0], 0.5), ...rond(76, 4, (x, z) => ['horde', x, z, 0], 0.6), ['sablier', 0, 0, 0]] }); // les deux rues qui s'y croisent restent libres
 // Les circuits, dans l'ordre où ils se débloquent. relief multiplie les bosses ; sol : [terre, terre, sable, sable] ; ville : un plan de pâtés de maisons plutôt que des arbres au hasard ; obstacles : ce qui borde la route, pour y écraser les rivaux ; roche : la teinte des rochers quand celle du sol les cacherait ; debris : ce que laisse sa plante une fois cassée ; allure : celle des adversaires ; musique : pas par minute et demi-tons autour du mi.
 // but : en gagner un seul suffit. Tours et épaves sont pour le mode Chrono, le mode Survie en demande davantage.
 // Une mission par circuit : un seul objectif, un temps compté que rien ne rallonge. Gagner la course l'ouvre ; la réussir ouvre le circuit suivant.
@@ -352,10 +363,6 @@ const MISSIONS = [
   { type: 'meute', nom: 'La meute', temps: 120, ordre: 'Tiens deux minutes !', mot: 'Ils sont tous après toi. Survis deux minutes sur une seule vie, ou détruis-les tous.', perdu: 'La meute t’a eu' },
   { type: 'chef', nom: 'Dernière sortie', temps: 120, ordre: 'Abats le chef !', mot: 'Le chef quitte la ville dans deux minutes. Détruis-le avant.', perdu: 'Il a quitté la ville' },
   { type: 'finale', nom: 'La finale', temps: 300, ensemble: 2, ordre: 'Qu’il n’en reste qu’un : toi !', mot: 'Les quatre chefs, dans une arène fermée. Deux d’abord, puis un nouveau à chaque épave.', perdu: 'La foule réclame un autre champion' },
-  // Les méga-boss : ouverts avec le dernier niveau, puis l'un après l'autre. Leur point faible ne se dit nulle part : il se voit.
-  { type: 'boss', nom: 'La Moissonneuse', temps: 300, ordre: 'Arrête la Moissonneuse !', mot: 'Seize tonnes, dix-huit mètres de lames, et personne au volant. Elle fauche tout ce qui passe.', perdu: 'Elle a tout fauché' },
-  { type: 'boss', nom: 'L’Excavatrice', temps: 300, ordre: 'Couche l’Excavatrice !', mot: 'Haute comme un immeuble. Elle ne bouge pas : c’est toi qui viens à elle.', perdu: 'La carrière est à elle' },
-  { type: 'boss', nom: 'Le Tractopelle', temps: 300, ordre: 'Casse le Tractopelle !', mot: 'Son godet arrête tout, et retombe toujours sur quelqu’un.', perdu: 'Il t’a enterré' },
 ];
 // Les défis, dont les règles sont dans blood/partie.blood. Les trois d'un circuit donnent sa peinture ; metal : 0 = comme d'origine, 1 = miroir
 const DEFIS = [
@@ -363,7 +370,7 @@ const DEFIS = [
   [{ mot: 'Détruis trois rivaux avec des barils' }, { mot: 'Enchaîne jusqu’à ×20' }, { mot: 'Trouve quatre caissons en une partie' }],
   [{ mot: 'Prends trois passerelles jusqu’au bout' }, { mot: 'Réussis trois figures différentes en un seul vol' }, { mot: 'Gagne avec moins de 30 % de vie' }],
   [{ mot: 'Écrase cinq rivaux contre un mur' }, { mot: 'Détruis trois rivaux en 20 secondes' }, { mot: 'Boucle trois tours en moins de trois minutes' }],
-  [], [], [], [],
+  [],
 ];
 export const PEINTURES = [{ nom: 'Or des sables', couleur: '#d99a24', metal: 0.85 }, { nom: 'Givre', couleur: '#bfe3f2', metal: 0.5 }, { nom: 'Braise', couleur: '#a8160c', metal: 0.7 }, { nom: 'Chrome', couleur: '#d5d9dc', metal: 1 }, { nom: 'Nuit royale', couleur: '#43158a', metal: 0.9 },
   ...Object.entries({ Os: '#e9e2d0', Charbon: '#1d1e22', Rouge: '#d11f1a', Orange: '#f26a12', Jaune: '#f4c51c', Vert: '#3c9440', Bleu: '#1f62c9', Rose: '#ea4f9c' }).map(([nom, couleur]) => ({ nom, couleur, metal: 0 }))]; // les cinq premières se gagnent, celles-ci sont libres ; blood/garage.blood // une par circuit ; la dernière, pour qui gagne la finale
@@ -373,23 +380,16 @@ export const CIRCUITS = [
     route: [
   [-250, -40], [-235, -215], [-70, -275], [50, -170], [205, -265], [310, -120],
   [215, 15], [300, 175], [150, 290], [5, 185], [-130, 285], [-295, 180],
-], musique: 'dunes', chemins: CHEMINS_DUNES, passerelles: PASSERELLES_DUNES, objets: OBJETS_DUNES },
+], musique: 'dunes', chemins: CHEMINS_DUNES, passerelles: PASSERELLES_DUNES, objets: avec(OBJETS_DUNES, LES_BLES), lieu: LES_BLES },
   { nom: 'La Saline', plante: 'arbreMort', graine: 23, relief: 0.8, allure: 1.08, bassins: [{ x: -60, z: -200, r: 24, fond: 0.9, rive: 12, onde: 0.12, teintes: ['#a8476a', '#e59aa8'] }], ambiance: 'plein', revetement: 'beton', eau: 0.55, obstacles: ['conteneur', 'muret'], sol: ['#b9b0a4', '#ada498', '#efeae0', '#e2dccf'], piste: ['#857b70', '#978d80'], but: { tour: 3, zombie: 110 }, mission: MISSIONS[1],
     route: [[-300, -100], [-270, -280], [-100, -310], [10, -200], [130, -100], [260, -180], [325, -20], [295, 180], [165, 215], [60, 100], [-60, 60], [-130, 170], [-70, 290], [-250, 305], [-320, 110]], musique: 'saline', chemins: CHEMINS_SALINE, passerelles: PASSERELLES_SALINE, objets: OBJETS_SALINE },
   { nom: 'Le Canyon', plante: 'arbreMort', graine: 41, relief: 1.35, allure: 1.15, bassins: [{ x: -100, z: -120, r: 27, fond: 1, rive: 12, onde: 0.1, teintes: ['#1f5a4c', '#5f9a72'] }], ambiance: 'crepuscule', revetement: 'asphalte', obstacles: ['rocher', 'muret'], roche: '#e6c49a', sol: ['#8e4f38', '#824732', '#c97c49', '#bd7141'], piste: ['#5f3325', '#70402e'], but: { tour: 3, zombie: 140 }, mission: MISSIONS[2],
-    route: [[-310, 0], [-215, -120], [-310, -250], [-160, -315], [-60, -180], [60, -300], [215, -300], [180, -150], [315, -60], [195, 60], [315, 190], [200, 310], [60, 200], [-60, 305], [-210, 285], [-150, 130], [-240, 110]], musique: 'canyon', chemins: CHEMINS_CANYON, passerelles: PASSERELLES_CANYON, objets: OBJETS_CANYON },
+    route: [[-310, 0], [-215, -120], [-310, -250], [-160, -315], [-60, -180], [60, -300], [215, -300], [180, -150], [315, -60], [195, 60], [315, 190], [200, 310], [60, 200], [-60, 305], [-210, 285], [-150, 130], [-240, 110]], musique: 'canyon', chemins: CHEMINS_CANYON, passerelles: PASSERELLES_CANYON, objets: avec(OBJETS_CANYON, LA_CARRIERE), lieu: LA_CARRIERE },
   { nom: 'La Cité', plante: 'lampadaire', graine: 58, relief: 0.15, allure: 1.15, bassins: [{ x: 0, z: 0, r: 26, fond: 0.9, rive: 9, onde: 0.04, teintes: ['#24505a', '#5d8f8c'] }], ambiance: 'couvert', revetement: 'asphalte', ville: PLAN_CITE, mailles: MAILLES, obstacles: ['muret', 'conteneur'], sol: ['#6f7a4c', '#5d6a43', '#85827c', '#77746f'], piste: ['#4f4b4a', '#5c5855'], but: { tour: 3, zombie: 160 }, mission: MISSIONS[3],
     debris: [[0.24, 1.6, 0.24, 0, 0.8, 0, '#4c5157'], [0.2, 1.8, 0.2, 0, 2.5, 0, '#5a6067'], [1.6, 0.16, 0.16, 0.6, 5, 0, '#4c5157'], [0.7, 0.2, 0.4, 1.3, 4.9, 0, '#fff1c4']],
-    route: rues([[-300, 60], [-300, -300], [-60, -300], [-60, -60], [60, -60], [60, -300], [300, -300], [300, 60], [180, 60], [180, 300], [-60, 300], [-60, 180], [-300, 180]]), musique: 'cite', chemins: [], passerelles: PASSERELLES_CITE, objets: OBJETS_CITE },
+    route: rues([[-300, 60], [-300, -300], [-60, -300], [-60, -60], [60, -60], [60, -300], [300, -300], [300, 60], [180, 60], [180, 300], [-60, 300], [-60, 180], [-300, 180]]), musique: 'cite', chemins: [], passerelles: PASSERELLES_CITE, objets: avec(OBJETS_CITE, LE_CHANTIER), lieu: LE_CHANTIER },
   { nom: 'L’Arène', arene: 118, plante: 'arbreMort', graine: 77, relief: 0, allure: 1.1, bassins: [{ x: 0, z: 0, r: 20, fond: 0.8, rive: 8, onde: 0, teintes: ['#5a1f1c', '#a0503c'] }], ambiance: 'arene', revetement: 'asphalte', obstacles: [], sol: ['#7a6248', '#6d563f', '#a5845a', '#987950'], piste: ['#5f4a38', '#6b543f'], but: { tour: 3, zombie: 80 }, mission: MISSIONS[4], // arene : son rayon ; pas de course ici, seulement la finale
     route: Array.from({ length: 12 }, (_, i) => [Math.round(80 * Math.cos(i * Math.PI / 6)), Math.round(-80 * Math.sin(i * Math.PI / 6))]), musique: 'arene', chemins: [], passerelles: [], objets: OBJETS_ARENE },
-  // boss : 1 moissonneuse, 2 excavatrice, 3 tractopelle (blood/megaboss.blood)
-  { nom: 'Les Blés', arene: 140, boss: 1, plante: 'arbreMort', graine: 91, relief: 0, allure: 1, bassins: [{ x: 0, z: 0, r: 13, fond: 0.6, rive: 8, onde: 0.1, teintes: ['#4a5a3a', '#8a9a62'] }], ambiance: 'moisson', revetement: 'terre', obstacles: [], sol: ['#a5854f', '#94753f', '#b8975a', '#a98850'], piste: ['#8d6f45', '#9c7d50'], but: { tour: 3, zombie: 80 }, mission: MISSIONS[5],
-    route: cercle(76), musique: 'canyon', chemins: [], passerelles: [], objets: OBJETS_CHAMP },
-  { nom: 'La Carrière', arene: 113, boss: 2, plante: 'arbreMort', graine: 103, relief: 0, allure: 1, bassins: [{ x: 84, z: 30, r: 11, fond: 0.7, rive: 6, onde: 0.1, teintes: ['#2f7f86', '#8fc4b8'] }], ambiance: 'plein', revetement: 'terre', obstacles: [], sol: ['#b39a7a', '#a38a6b', '#cbb594', '#bda684'], piste: ['#a08768', '#ae9575'], but: { tour: 3, zombie: 80 }, mission: MISSIONS[6],
-    route: cercle(76), musique: 'dunes', chemins: [], passerelles: [], objets: OBJETS_CARRIERE },
-  { nom: 'Le Chantier', arene: 122, boss: 3, plante: 'arbreMort', graine: 117, relief: 0, allure: 1, bassins: [{ x: -30, z: 76, r: 10, fond: 0.6, rive: 6, onde: 0.1, teintes: ['#6a4f38', '#9a7a58'] }], ambiance: 'orage', revetement: 'beton', obstacles: [], sol: ['#7d6a54', '#6e5c48', '#94806a', '#87745e'], piste: ['#6b5846', '#786552'], but: { tour: 3, zombie: 80 }, mission: MISSIONS[7],
-    route: cercle(76), musique: 'cite', chemins: [], passerelles: [], objets: OBJETS_CHANTIER },
 ].map((c, i) => ({ ...c, defis: DEFIS[i] }));
 
 // ---------- Ce que les règles et la page partagent ----------

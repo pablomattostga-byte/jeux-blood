@@ -49,7 +49,7 @@ priv fn refaire_corps(mut j: Jeu, c: u64) {
 
 /// Au début de chaque partie : celui du circuit entre en scène, entier ; ailleurs, aucun.
 priv fn appeler_boss(mut j: Jeu) {
-    let genre = j.livre.circuits[j.carte].boss
+    let genre = if j.partie.mission == BOSS { j.livre.circuits[j.carte].lieu.genre } else { 0.0 }
     let zero = vec(0.0, 0.0, 0.0)
     j.boss = Boss {
         genre, etat: B_CHASSE, t: 0.0, repos: 4.0, vie: 1.0, x: 0.0, y: 0.0, z: 0.0, cap: 0.0, allure: 0.0, vire: 0.0, chaleur: 0.0, outil: 0.0, rouleau: 0.0, elan: 0.0, tour: 0.0, bras: 0.0, ouvert: 0.0, vu_x: 0.0, vu_z: 0.0,
@@ -58,21 +58,19 @@ priv fn appeler_boss(mut j: Jeu) {
     for k in 0..8 { j.boss.rocs[k].t = 0.0 }
     refaire_corps(mut j, CORPS_BOSS)
     refaire_corps(mut j, CORPS_OUTIL)
-    for k in 0..BLE_COTE * BLE_COTE { j.ble[k] = 0 }
     if genre == 0.0 { return }
     former_boss(mut j)
     let p = lieu(j, MOI)
     j.boss.vu_x = p.x
     j.boss.vu_z = p.z
-    if genre != EXCAVATRICE { // de l'autre côté du champ
-        let l = longueur(p.x, p.z)
-        j.boss.x = -p.x / l * 45.0
-        j.boss.z = -p.z / l * 45.0
-    }
+    let cx = j.livre.circuits[j.carte].lieu.x
+    let cz = j.livre.circuits[j.carte].lieu.z
+    let l = if genre == EXCAVATRICE { 0.0 } else { 45.0 / longueur(p.x - cx, p.z - cz) } // de l'autre côté du champ
+    j.boss.x = cx - (p.x - cx) * l
+    j.boss.z = cz - (p.z - cz) * l
     j.boss.y = sol_plat(j, j.boss.x, j.boss.z)
     j.boss.cap = std.f64.atan2(-(p.z - j.boss.z), p.x - j.boss.x)
     j.boss.tour = j.boss.cap
-    if genre == MOISSONNEUSE { semer_ble(mut j) }
     poser_boss(mut j)
 }
 
@@ -292,9 +290,9 @@ priv fn regarder_ou_je_suis(mut j: Jeu) {
     if std.f64.hypot(p.x - j.boss.x, p.z - j.boss.z) > 26.0 && cache_dans_le_ble(j, p.x, p.z) {
         if std.f64.hypot(j.boss.vu_x - j.boss.x, j.boss.vu_z - j.boss.z) < 14.0 { // personne : il cherche plus loin
             let a = tirage(mut j) * 2.0 * PI
-            let r = 30.0 + tirage(mut j) * (j.livre.circuits[j.carte].arene - 70.0)
-            j.boss.vu_x = std.f64.cos(a) * r
-            j.boss.vu_z = std.f64.sin(a) * r
+            let r = 30.0 + tirage(mut j) * (j.livre.circuits[j.carte].lieu.r - 70.0)
+            j.boss.vu_x = j.livre.circuits[j.carte].lieu.x + std.f64.cos(a) * r
+            j.boss.vu_z = j.livre.circuits[j.carte].lieu.z + std.f64.sin(a) * r
         }
         return
     }
@@ -315,12 +313,14 @@ priv fn rage_du_boss(j: Jeu) -> f64 { j.r.allure_boss * (1.0 + 0.3 * (1.0 - j.bo
 
 /// Il ne sort pas de son terrain.
 priv fn border_boss(mut j: Jeu) {
-    let bord = j.livre.circuits[j.carte].arene - 17.0
-    let r = std.f64.hypot(j.boss.x, j.boss.z)
+    let bord = j.livre.circuits[j.carte].lieu.r - 16.0
+    let dx = j.boss.x - j.livre.circuits[j.carte].lieu.x
+    let dz = j.boss.z - j.livre.circuits[j.carte].lieu.z
+    let r = std.f64.hypot(dx, dz)
     if r <= bord { return }
-    j.boss.x *= bord / r
-    j.boss.z *= bord / r
-    let dehors = j.boss.x * std.f64.cos(j.boss.cap) - j.boss.z * std.f64.sin(j.boss.cap) > 0.0
+    j.boss.x += dx * (bord / r - 1.0)
+    j.boss.z += dz * (bord / r - 1.0)
+    let dehors = dx * std.f64.cos(j.boss.cap) - dz * std.f64.sin(j.boss.cap) > 0.0
     if !dehors { return }
     if j.boss.etat == B_CHARGE { // lancé, il s'encastre dans la clôture
         j.boss.chaleur = 1.0
@@ -444,7 +444,7 @@ priv fn fumer(mut j: Jeu, l: solides.Vec3, dt: f64) {
 
 // ---------- Le blé ----------
 
-/// Le carré où tombe ce point, ou `RIEN`.
+/// Le carré où tombe ce point, compté depuis le milieu du champ, ou `HORS_CHAMP`.
 pub fn carre_de_ble(x: f64, z: f64) -> u64 {
     let i = std.f64.floor(x / BLE_PAS) + 50.0
     let k = std.f64.floor(z / BLE_PAS) + 50.0
@@ -452,20 +452,27 @@ pub fn carre_de_ble(x: f64, z: f64) -> u64 {
 }
 pub const HORS_CHAMP: u64 = 99999
 
-/// Partout, sauf sur le chemin et au pied de la clôture.
+/// Partout, sauf sur les pistes, sur l'anneau où l'on tourne et au pied de la clôture. Boss ou pas, le champ est là.
 priv fn semer_ble(mut j: Jeu) {
-    let bord = j.livre.circuits[j.carte].arene - 12.0
+    for k in 0..BLE_COTE * BLE_COTE { j.ble[k] = 0 }
+    j.boss.coupe += 1.0
+    if j.livre.circuits[j.carte].lieu.genre != MOISSONNEUSE { return }
+    let cx = j.livre.circuits[j.carte].lieu.x
+    let cz = j.livre.circuits[j.carte].lieu.z
+    let bord = j.livre.circuits[j.carte].lieu.r - 8.0
     for i in 0..BLE_COTE {
         for k in 0..BLE_COTE {
             let x = (i.to_f64() - 49.5) * BLE_PAS
             let z = (k.to_f64() - 49.5) * BLE_PAS
-            if std.f64.hypot(x, z) < bord && loin_route(j, x, z) > LARGE + 2.0 && terrain.eau(j.terrains[j.carte], x, z) <= 0.0 && std.f64.hypot(x - j.boss.x, z - j.boss.z) > 13.0 { j.ble[i * BLE_COTE + k] = 1 }
+            let d = std.f64.hypot(x, z)
+            if d >= bord || std.f64.abs(d - rayon_anneau(j)) < 5.0 || abord(j, cx + x, cz + z).d < PISTE + 1.5 || j.boss.genre != 0.0 && std.f64.hypot(cx + x - j.boss.x, cz + z - j.boss.z) < 13.0 { continue }
+            j.ble[i * BLE_COTE + k] = 1
         }
     }
 }
 
 priv fn debout(j: Jeu, x: f64, z: f64) -> bool {
-    let k = carre_de_ble(x, z)
+    let k = carre_de_ble(x - j.livre.circuits[j.carte].lieu.x, z - j.livre.circuits[j.carte].lieu.z)
     k != HORS_CHAMP && j.ble[k] == 1
 }
 
@@ -481,14 +488,14 @@ priv fn cache_dans_le_ble(j: Jeu, x: f64, z: f64) -> bool {
 }
 
 priv fn abattre_le_ble(mut j: Jeu, x: f64, z: f64, reste: u32) -> bool {
-    let k = carre_de_ble(x, z)
+    let k = carre_de_ble(x - j.livre.circuits[j.carte].lieu.x, z - j.livre.circuits[j.carte].lieu.z)
     if k == HORS_CHAMP || j.ble[k] == reste || j.ble[k] == 0 { return false }
     j.ble[k] = reste
     j.boss.coupe += 1.0
     true
 }
 
-/// Ses lames ne laissent que du chaume ; mes roues couchent ce qu'elles traversent.
+/// Ses lames ne laissent que du chaume.
 priv fn faucher_le_ble(mut j: Jeu) {
     if j.boss.elan > 3.0 {
         for i in 0..15 {
@@ -505,15 +512,23 @@ priv fn faucher_le_ble(mut j: Jeu) {
             jeter(mut j, p, vec(hasard(mut j, 4.0) - std.f64.cos(j.boss.cap) * 6.0, 2.0, hasard(mut j, 4.0) + std.f64.sin(j.boss.cap) * 6.0), teinte(0xd8b457), 0.4, 1.1, 0.7, 1.0)
         }
     }
-    let p = lieu(j, MOI)
-    if p.y - j.boss.y > 2.0 { return }
-    let a = j.autos[MOI].c.avant
-    let d = j.autos[MOI].c.droite
-    for n in 0..6 {
-        let x = if n % 2 == 0 { 1.1 } else { -1.1 }
-        let y = (n / 2).to_f64() * 1.6 - 1.2
-        if !abattre_le_ble(mut j, p.x + a.x * y + d.x * x, p.z + a.z * y + d.z * x, 2) { continue }
-        for _ in 0..3 { jeter(mut j, plus(p, fois(a, 2.0)), plus(fois(elan(j, MOI), 0.5), vec(hasard(mut j, 4.0), 3.0 + tirage(mut j) * 3.0, hasard(mut j, 4.0))), teinte(0xe3bf62), 0.2, 0.6, 0.6, 0.4) }
+}
+
+/// Les roues couchent ce qu'elles traversent, avec ou sans boss : les miennes, et celles des autres.
+priv fn coucher_le_ble(mut j: Jeu) {
+    if j.livre.circuits[j.carte].lieu.genre != MOISSONNEUSE { return }
+    for v in 0..j.nb_voitures {
+        let i = j.voitures[v].to_u64()
+        let p = lieu(j, i)
+        if !dans_le_lieu(j, p.x, p.z, 0.0) || p.y - terrain.hauteur(j.terrains[j.carte], p.x, p.z) > 2.0 { continue }
+        let a = j.autos[i].c.avant
+        let d = j.autos[i].c.droite
+        for n in 0..6 {
+            let x = if n % 2 == 0 { 1.1 } else { -1.1 }
+            let y = (n / 2).to_f64() * 1.6 - 1.2
+            if !abattre_le_ble(mut j, p.x + a.x * y + d.x * x, p.z + a.z * y + d.z * x, 2) || i != MOI { continue }
+            for _ in 0..3 { jeter(mut j, plus(p, fois(a, 2.0)), plus(fois(elan(j, MOI), 0.5), vec(hasard(mut j, 4.0), 3.0 + tirage(mut j) * 3.0, hasard(mut j, 4.0))), teinte(0xe3bf62), 0.2, 0.6, 0.6, 0.4) }
+        }
     }
 }
 
@@ -586,9 +601,12 @@ priv fn lancer_roc(mut j: Jeu, rang: f64) {
         let part = tirage(mut j) * 1.1 // parfois là où je suis, parfois là où je serai
         let x = p.x + u.x * vol * part + hasard(mut j, 4.0 + rang)
         let z = p.z + u.z * vol * part + hasard(mut j, 4.0 + rang)
-        let r = std.f64.hypot(x, z)
-        let garde = std.f64.min(1.0, (j.livre.circuits[j.carte].arene - 10.0) / std.f64.max(r, 1.0))
-        let but = vec(x * garde, sol_plat(j, x * garde, z * garde), z * garde)
+        let cx = j.livre.circuits[j.carte].lieu.x
+        let cz = j.livre.circuits[j.carte].lieu.z
+        let garde = std.f64.min(1.0, (j.livre.circuits[j.carte].lieu.r - 10.0) / std.f64.max(std.f64.hypot(x - cx, z - cz), 1.0))
+        let bx = cx + (x - cx) * garde
+        let bz = cz + (z - cz) * garde
+        let but = vec(bx, sol_plat(j, bx, bz), bz)
         let de = monde_du_boss(j, vec(21.5, 12.0, 0.0))
         j.boss.rocs[k] = Roc { t: vol, vol, p: de, v: vec((but.x - de.x) / vol, (but.y - de.y) / vol + 0.5 * j.r.gravite * vol, (but.z - de.z) / vol), but }
         bouffee(mut j, 0.4, 150.0, 0.3)
@@ -711,16 +729,16 @@ priv fn agoniser(mut j: Jeu, dt: f64) {
 priv fn loin_du_boss(j: Jeu) -> f64 {
     let choix: f64 = 0.0
     let mieux: f64 = -1.0
-    let n = j.terrains[j.carte].nb_route
-    let i: u64 = 0
+    let n = long_route(j)
+    let i: f64 = 0.0
     while i < n {
-        let q = point_route(j, i.to_f64())
+        let q = point_route(j, i)
         let d = std.f64.hypot(q.x - j.boss.x, q.z - j.boss.z)
         if d > mieux {
             mieux = d
-            choix = i.to_f64()
+            choix = i
         }
-        i += 5
+        i += 5.0
     }
     choix
 }

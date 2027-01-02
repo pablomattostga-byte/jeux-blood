@@ -505,7 +505,7 @@ priv fn renaitre_loin(mut j: Jeu, v: u64, vie: f64, devant: bool) {
         if k == 11 || seule && libre(mut j, v, q.x, q.z, sol_plat(j, q.x, q.z), cap_route(j, ou)) { break }
     }
     if !devant && j.autos[v].parcours != 0.0 { // ce qu'elle recule compte aussi dans la course
-        let n = j.terrains[j.carte].nb_route.to_f64()
+        let n = long_route(j)
         courser(mut j, v, std.f64.min(0.0, std.f64.rem_euclid(ou - quittee + n / 2.0, n) - n / 2.0))
     }
     renaitre(mut j, v, ou, voie, vie)

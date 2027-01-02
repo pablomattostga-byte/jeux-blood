@@ -131,3 +131,26 @@ test "un bassin garde son eau : profond au milieu, à sec dès la rive, et rien 
         }
     }
 }
+
+test "un lieu aplani est parfaitement plat, et le relief ne bouge pas au-delà de son talus" (seed: u64, mut random: std.Tape) {
+    let t = vide()
+    let avant = vide()
+    for i in 60..101 { for j in 60..101 {
+        let h = random.pick(900).to_f64() / 100.0
+        t.niveaux[i * COTE + j] = h
+        avant.niveaux[i * COTE + j] = h
+    } }
+    let x = random.pick(40).to_f64() - 20.0
+    let z = random.pick(40).to_f64() - 20.0
+    let r = 30.0 + random.pick(20).to_f64()
+    aplanir(mut t, x, z, r, 15.0, 3.0)
+    let y = hauteur(t, x, z)
+    for i in 60..101 {
+        for j in 60..101 {
+            let d = std.f64.hypot(i.to_f64() * CASE - DEMI - x, DEMI - j.to_f64() * CASE - z)
+            let h = t.niveaux[i * COTE + j]
+            let a = avant.niveaux[i * COTE + j]
+            if d < r { assert h == y } else if d >= r + 15.0 { assert h == a } else { assert h >= std.f64.min(a, y) - 0.0001 && h <= std.f64.max(a, y) + 0.0001 }
+        }
+    }
+}

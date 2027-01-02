@@ -17,7 +17,7 @@ pub const MOI: u64 = 0
 pub const CHEF: u64 = 1
 pub const GEANTS: u64 = 4
 pub const PORTES: u64 = 10
-pub const CIRCUITS: u64 = 8
+pub const CIRCUITS: u64 = 5
 /// Le dernier circuit où l'on court ; après lui, un champ de bataille par méga-boss.
 pub const ARENE: u64 = 4
 /// Combien de voitures de chef : une par circuit, l'arène exceptée.
@@ -367,6 +367,21 @@ pub struct Ligne {
     pub passerelle: f64
 }
 
+/// Là où l'on affronte un méga-boss. Son décor est toujours là ; lui et la clôture ne viennent que pour la mission.
+@repr(C)
+pub struct Lieu {
+    /// 1 moissonneuse, 2 excavatrice, 3 tractopelle ; 0 : rien ici.
+    pub genre: f64
+    pub x: f64
+    pub z: f64
+    pub r: f64
+    /// De combien le sol y est creusé.
+    pub fond: f64
+    pub temps: f64
+    pub nb_cloture: u64
+    pub cloture: [Ligne; 64]
+}
+
 @repr(C)
 pub struct Circuit {
     pub graine: f64
@@ -375,8 +390,7 @@ pub struct Circuit {
     pub ville: f64
     /// Le rayon de l'arène, ou 0.
     pub arene: f64
-    /// Le méga-boss qui l'occupe : 1 moissonneuse, 2 excavatrice, 3 tractopelle ; 0 : aucun.
-    pub boss: f64
+    pub lieu: Lieu
     pub tours: f64
     pub zombies: f64
     pub invites: f64
@@ -398,7 +412,7 @@ pub struct Circuit {
     pub nb_ponts: u64
     pub ponts: [Pont; 6]
     pub nb_objets: u64
-    pub objets: [Ligne; 160]
+    pub objets: [Ligne; 240]
     /// Ce que laisse sa plante une fois cassée ; aucun : les éclats de l'arbre.
     pub nb_debris: u64
     pub debris: [Piece; 6]
@@ -433,7 +447,7 @@ pub struct Livre {
     pub survie: [f64; 2]
     pub saut: Chemin
     pub butin: Chemin
-    pub circuits: [Circuit; 8]
+    pub circuits: [Circuit; 5]
 }
 
 // ---------- Les circuits une fois bâtis ----------
@@ -755,7 +769,7 @@ pub struct Depot {
     pub barils: [f64; 8]
 }
 
-/// Ce qui vient de s'ouvrir, à annoncer à la fin : 0, une peinture ; 1, un circuit ; 2, une mission ; 3, un circuit `a` au niveau `b`.
+/// Ce qui vient de s'ouvrir, à annoncer à la fin : 0, une peinture ; 1, un circuit ; 2, une mission ; 3, un circuit `a` au niveau `b` ; 4, un méga-boss.
 @repr(C)
 @derive(Copy)
 pub struct Ouvert {
@@ -822,7 +836,7 @@ pub struct Partie {
     /// Le rival qui a filé, et sa prime.
     pub suite: f64
     pub suite_prime: f64
-    /// Où mène le bouton de fin : le circuit, le niveau, et si c'est une mission ; -1 : nulle part.
+    /// Où mène le bouton de fin : le circuit, le niveau, et si c'est une mission (1) ou un méga-boss (2) ; -1 : nulle part.
     pub nouveau: f64
     pub nouveau_niveau: f64
     pub nouvelle_mission: f64
@@ -872,6 +886,7 @@ pub struct Progres {
     pub circuit: f64
     pub niveau: f64
     pub survie: f64
+    /// 0 : la course ; 1 : la mission ; 2 : le méga-boss.
     pub mission: f64
     pub carriere: Carriere
     /// La voiture montrée au garage, et la pièce regardée : -1, aucune ; 3, son pouvoir.
@@ -972,12 +987,12 @@ pub struct Jeu {
     pub habitants: [u32; 2048]
     pub noms: f64
     /// Ce que le joueur a changé à chaque circuit.
-    pub retouches: [Retouches; 8]
+    pub retouches: [Retouches; 5]
     pub partie: Partie
     pub progres: Progres
     pub livre: Livre
-    pub batis: [Bati; 8]
-    pub terrains: [terrain.Terrain; 8]
+    pub batis: [Bati; 5]
+    pub terrains: [terrain.Terrain; 5]
     pub s: solides.Scene
     pub m: solides.Monde
     pub echo: Echo

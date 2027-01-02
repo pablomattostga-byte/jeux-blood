@@ -150,18 +150,24 @@ pub fn ameliorer(mut j: Jeu, piece: u64) {
 
 // ---------- Le circuit et le mode ----------
 
-/// La course ouvre sa mission ; l'arène et les méga-boss n'ont que la leur.
+/// La course ouvre sa mission ; l'arène n'a que la sienne.
 pub fn mission_ouverte(j: Jeu, circuit: u64, n: u64) -> bool {
-    if circuit > ARENE { return j.progres.beta != 0.0 || j.progres.ouverts[3] >= 0.0 && (circuit - ARENE - 1).to_f64() <= j.progres.megas } // avec le dernier niveau, puis l'un après l'autre
     circuit.to_f64() <= (if j.livre.circuits[circuit].arene > 0.0 { j.progres.ouverts[n] } else { j.progres.courses[n] })
 }
 
-/// Contre la montre, survie, mission.
+/// Le méga-boss de ce circuit : ouvert avec le dernier niveau, puis l'un après l'autre.
+pub fn mega_ouvert(j: Jeu, circuit: u64) -> bool {
+    let genre = j.livre.circuits[circuit].lieu.genre
+    genre != 0.0 && (j.progres.beta != 0.0 || j.progres.ouverts[3] >= 0.0 && genre - 1.0 <= j.progres.megas)
+}
+
+/// Contre la montre, survie, mission, méga-boss.
 pub fn changer_mode(mut j: Jeu) {
     if j.livre.circuits[j.carte].arene > 0.0 { return }
-    let survie = j.progres.survie
-    j.progres.survie = calcul.vrai(survie == 0.0 && j.progres.mission == 0.0)
-    j.progres.mission = survie
+    let survie = j.progres.survie != 0.0
+    let mission = j.progres.mission
+    j.progres.survie = calcul.vrai(!survie && mission == 0.0)
+    j.progres.mission = if survie { 1.0 } else if mission == 1.0 && j.livre.circuits[j.carte].lieu.genre != 0.0 { 2.0 } else { 0.0 }
     garder(mut j)
 }
 

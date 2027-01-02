@@ -23,7 +23,7 @@ priv fn tater(mut j: Jeu) {
     let ici = etape_ici(j, p.x, p.z)
     let q = point_route(j, ici)
     let d = std.f64.hypot(q.x - p.x, q.z - p.z)
-    let ou = if p.y - terrain.hauteur(j.terrains[t], p.x, p.z) > 1.5 { ROUTE } else { nature(j, p.x, p.z, d) }
+    let ou = if p.y - terrain.hauteur(j.terrains[t], p.x, p.z) > 1.5 { ROUTE } else { nature(j, p.x, p.z, if j.partie.mission == BOSS { 99.0 } else { d }) }
     let c = cap_route(j, ici)
     j.autos[MOI].etape = ici
     j.autos[MOI].loin = d
@@ -202,6 +202,8 @@ pub fn finir_instant(mut j: Jeu, reel: f64, dt: f64) {
     animer_zombies(mut j, dt)
     animer_colosses(mut j, dt)
     animer_boss(mut j, dt)
+    coucher_le_ble(mut j)
+    ramener(mut j)
     animer_atouts(mut j, dt)
     animer_morceaux(mut j, dt)
     animer_course(mut j)

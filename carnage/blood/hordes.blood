@@ -12,7 +12,7 @@ const SANG: u32 = 0x4c7a20
 /// Combien il en faut de cette sorte, d'après les réglages ; ils arrivent peu à peu avec la difficulté.
 priv fn combien(j: Jeu, reglage: f64, des: f64) -> f64 {
     let p = palier(j)
-    if p < des || j.livre.circuits[j.carte].arene > 0.0 { 0.0 } else { std.f64.ceil(reglage * std.f64.min(1.25, 0.5 + 0.25 * (p - des))) }
+    if p < des || j.partie.mission == BOSS || j.livre.circuits[j.carte].arene > 0.0 { 0.0 } else { std.f64.ceil(reglage * std.f64.min(1.25, 0.5 + 0.25 * (p - des))) }
 }
 
 /// Une meute est au complet dès qu'elle vient, mais plus petite à ses débuts.

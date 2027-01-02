@@ -42,6 +42,8 @@ priv fn mettre_en_scene(mut j: Jeu, scene: u32, graine: u32) {
         23 => enchainer_les_megas(mut j)
         24 => patienter_au_depart(mut j)
         25 => s_envoler(mut j)
+        26 => changer_de_mode(mut j)
+        27 => tourner_autour(mut j)
         _ => assert false
     }
 }
@@ -90,10 +92,13 @@ priv fn preparer(mut j: Jeu, graine: u32) {
         j.livre.circuits[k].tours = 2.0
         j.livre.circuits[k].zombies = 40.0
     }
-    for k in ARENE..CIRCUITS { j.livre.circuits[k].arene = 90.0 }
-    for k in ARENE + 1..CIRCUITS {
-        j.livre.circuits[k].boss = (k - ARENE).to_f64()
-        j.livre.circuits[k].mission = BOSS
+    j.livre.circuits[ARENE].arene = 90.0
+    let genres: [f64; 4] = [1.0, 4.0, 2.0, 3.0] // chacun dans son circuit, pas dans l'ordre des circuits
+    for k in 0..4 {
+        j.livre.circuits[k].lieu.genre = genres[k]
+        j.livre.circuits[k].lieu.x = 60.0 - 40.0 * k.to_f64()
+        j.livre.circuits[k].lieu.z = -90.0
+        j.livre.circuits[k].lieu.r = 90.0 + 10.0 * k.to_f64()
     }
     j.r.vie_boss = 1.0
     j.r.vie_colosse = 50.0
@@ -744,7 +749,7 @@ test "un méga-boss ne perd de vie qu'à son point faible, et seulement à déco
 
 priv fn s_acharner(mut j: Jeu) {
     let genre = 1.0 + parmi(mut j, 3.0).to_f64()
-    j.carte = ARENE + genre.to_u64()
+    j.carte = repaire(j, genre).to_u64()
     j.progres.circuit = j.carte.to_f64()
     j.partie.mission = BOSS
     j.boss.genre = genre
@@ -812,21 +817,66 @@ test "les méga-boss s'ouvrent avec le dernier niveau, puis l'un après l'autre,
 }
 
 priv fn enchainer_les_megas(mut j: Jeu) {
-    for k in ARENE + 1..CIRCUITS { assert !mission_ouverte(j, k, 0) }
+    for k in 0..CIRCUITS { assert !mega_ouvert(j, k) }
     j.progres.ouverts[3] = 0.0
-    assert mission_ouverte(j, 5, 3) && !mission_ouverte(j, 6, 3) && !mission_ouverte(j, 7, 3)
+    for g in 1..=4 { assert mega_ouvert(j, repaire(j, g.to_f64()).to_u64()) == (g == 1) }
     for tour in 0..2 {
-        for k in ARENE + 1..CIRCUITS {
-            assert mission_ouverte(j, k, 0)
-            j.progres.circuit = k.to_f64()
+        for g in 1..=4 {
+            let genre = g.to_f64()
+            let k = repaire(j, genre)
+            assert mega_ouvert(j, k.to_u64())
+            j.carte = k.to_u64()
+            j.progres.circuit = k
             j.partie.mission = BOSS
             j.partie.finie = 0.0
             j.partie.nb_ouverts = 0
             vaincre(mut j, F_MISSION)
-            assert j.progres.megas == (if tour == 0 { (k - ARENE).to_f64() } else { 3.0 })
-            assert (j.partie.nouveau == k.to_f64() + 1.0) == (tour == 0 && k + 1 < CIRCUITS)
+            assert j.progres.megas == (if tour == 0 { genre } else { 4.0 })
+            let suivant = if tour == 0 { repaire(j, genre + 1.0) } else { AUCUN }
+            assert j.partie.nouveau == suivant && (suivant == AUCUN || j.partie.nouvelle_mission == 2.0)
             assert j.progres.ouverts[0] == 0.0 && j.progres.ouverts[1] == AUCUN && j.progres.courses[0] == AUCUN
         }
+    }
+    assert !mega_ouvert(j, ARENE) && repaire(j, 5.0) == AUCUN
+}
+
+test "le bouton fait le tour des quatre façons de jouer, et le méga-boss remplace la course par son lieu" {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(26, 5) }
+}
+
+priv fn changer_de_mode(mut j: Jeu) {
+    let attendus: [f64; 4] = [0.0, 1.0, 2.0, 0.0]
+    for k in 0..8 {
+        changer_mode(mut j)
+        assert j.progres.mission == attendus[k % 4] && (j.progres.survie != 0.0) == (k % 4 == 0)
+        let p = partie_neuve(j)
+        assert (p.mission == BOSS) == (k % 4 == 2)
+    }
+    j.carte = ARENE
+    j.progres.mission = 2.0
+    assert partie_neuve(j).mission != BOSS
+}
+
+test "face à un méga-boss, on part et l'on renaît toujours sur l'anneau de son lieu" (seed: u64, mut random: std.Tape) {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(27, au_hasard(mut random)) }
+}
+
+priv fn tourner_autour(mut j: Jeu) {
+    j.carte = parmi(mut j, 4.0)
+    j.partie.mission = BOSS
+    let n = long_route(j)
+    for _ in 0..200 {
+        let i = std.f64.floor(tirage(mut j) * n)
+        let p = point_route(j, i)
+        let q = point_route(j, i + 1.0)
+        assert etape_ici(j, p.x, p.z) == i && dans_le_lieu(j, p.x, p.z, -30.0)
+        let c = cap_route(j, i)
+        let l = std.f64.hypot(q.x - p.x, q.z - p.z)
+        assert l < 2.8 && (q.x - p.x) * std.f64.cos(c) - (q.z - p.z) * std.f64.sin(c) > l * 0.99 // le cap suit l'anneau
     }
 }
 

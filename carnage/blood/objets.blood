@@ -68,6 +68,7 @@ pub fn batir(mut j: Jeu) {
     let compte = [AUCUN; 25]
     for k in 0..j.batis[t].nb_semees { poser(mut j, mut compte, j.batis[t].semees[k]) }
     for k in 0..j.livre.circuits[t].nb_objets { poser(mut j, mut compte, j.livre.circuits[t].objets[k]) }
+    if j.partie.mission == BOSS { for k in 0..j.livre.circuits[t].lieu.nb_cloture { poser(mut j, mut compte, j.livre.circuits[t].lieu.cloture[k]) } }
     for k in 0..j.batis[t].nb_ponts {
         let p = Ligne { nom: ENVOL, x: j.batis[t].ponts[k].x, z: j.batis[t].ponts[k].z, cap: j.batis[t].ponts[k].cap, haut: 0.0, passerelle: AUCUN }
         poser(mut j, mut compte, p)

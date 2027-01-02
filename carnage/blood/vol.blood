@@ -59,7 +59,7 @@ priv fn guider_le_vol(mut j: Jeu) {
         appuyer(mut j)
         return
     }
-    if j.autos[MOI].guide == LIBRE || j.autos[MOI].c.temps_air < 0.05 || j.r.guide_vol == 0.0 { return }
+    if j.autos[MOI].guide == LIBRE || j.autos[MOI].c.temps_air < 0.05 || j.partie.mission == BOSS || j.r.guide_vol == 0.0 { return }
     let c = corps_de(MOI)
     let u = j.m.corps[c].v
     let vite = std.f64.hypot(u.x, u.z)
