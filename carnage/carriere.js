@@ -11,7 +11,7 @@ export const cleDefi = (circuit, k) => `${circuit}-${k}`;
 export const CONSEILS = {
   derapage: { mot: 'Garde Dérapage dans le virage, puis lâche : turbo !', quand: s => s.duree > 5 && s.allure > 17 && s.auSol, fait: s => s.derapage > 0 },
   saut: { mot: 'Saut passe par-dessus les obstacles.', quand: s => s.duree > 18 && s.allure > 12 && s.auSol, fait: s => s.saute },
-  figure: { mot: 'En l’air, touche Figure et garde une direction.', quand: s => s.vol > 0.15 && s.haut > 1.6, fait: s => s.figure > 0 },
+  figure: { mot: 'En l’air, pousse le rond de gauche vers le haut, le bas ou un côté, et touche Figure.', quand: s => s.vol > 0.15 && s.haut > 1.6, fait: s => s.figure > 0 },
   special: { mot: 'Ton pouvoir est chargé : touche-le !', quand: s => s.pret, fait: s => s.pouvoir },
 };
 export const DUREE_CONSEIL = 5;

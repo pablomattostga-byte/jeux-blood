@@ -23,7 +23,11 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
 #brume{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(circle at 22% 38%,#a9cf35cc 0 16%,#0000 30%),radial-gradient(circle at 80% 30%,#94bf28cc 0 14%,#0000 28%),radial-gradient(circle at 74% 62%,#b9dc45cc 0 13%,#0000 27%),radial-gradient(circle at 30% 70%,#8fb824cc 0 15%,#0000 30%),radial-gradient(circle at 50% 50%,#a9cf3544 0 30%,#a9cf3599 90%)}
 #direction{position:absolute;left:0;bottom:0;width:50%;height:65%}
 #rail{position:absolute;left:10px;bottom:16px;width:134px;height:50px;border-radius:25px;border:2px solid #fff5;pointer-events:none}
-#pouce{position:absolute;left:50%;top:3px;width:40px;height:40px;margin-left:-20px;border-radius:50%;background:#fff9}
+#pouce{position:absolute;left:50%;top:50%;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;background:#fff9}
+#rail{transition:height .12s ease-out}#direction.vol #rail{height:134px;border-radius:67px;border-color:#ffe08a;background:#1c1a1940} /* en l'air, la barre devient un rond : le haut et le bas servent aussi */
+#rail span{position:absolute;color:#ffe08a;font-size:16px;line-height:1;opacity:0}#direction.vol #rail span{opacity:.6}#direction.vol #rail span.vise{opacity:1;transform:scale(1.4)}
+#rail .h{left:59px;top:5px}#rail .b{left:59px;bottom:5px}#rail .g{left:5px;top:59px}#rail .d{right:5px;top:59px}
+#figure{position:absolute;left:10px;bottom:156px;width:138px;text-align:center;font-size:14px;font-weight:800;color:#ffe08a;opacity:0;pointer-events:none;text-shadow:0 1px 4px #000c}#direction.vol #figure{opacity:1}@media (max-height:330px){body:has(#direction.vol) #buts{visibility:hidden}}
 #droite{position:absolute;right:0;bottom:0;width:50%;height:65%}
 .pad{position:absolute;display:grid;place-items:center;text-align:center;font-size:14px;background:#1c1a1926;border:2px solid #fff5;text-shadow:0 1px 4px #000b}
 .pad::after{content:'';position:absolute;inset:-6px}
@@ -71,7 +75,8 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
 #compte{position:absolute;top:18%;left:0;right:0;text-align:center;font-size:72px;line-height:1;font-weight:800;opacity:0;pointer-events:none;text-shadow:0 2px 10px #000c}
 #fin{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:10px;padding:20px;text-align:center;background:#1c1a19c9;box-shadow:0 0 0 100vmax #1c1a19c9;overflow-y:auto}
 #fin h1{margin:0;font-size:36px;line-height:1.05}
-#fin p{margin:0;max-width:30ch;font-weight:500}
+#fin p{margin:0;max-width:34ch;font-weight:500}#fin #bilan-credits{font-size:20px;font-weight:800;color:#ffd23f}#fin #bilan-detail{font-size:14px;color:#cfc8c2}#changer{min-height:52px;padding:0 28px;font-size:18px;background:#3a3634}
+#bilan-gagne{margin:4px 0;padding:10px 16px;display:grid;gap:6px;list-style:none;text-align:left;font-weight:700;background:#ffffff14;border-radius:12px}#bilan-gagne li{display:flex;align-items:center;gap:10px}#bilan-gagne i{flex:none;width:22px;height:22px;border-radius:50%;text-align:center;line-height:22px;font-style:normal;color:#ffd23f}
 #bilan-score{font-size:76px;line-height:1;font-weight:800;color:#ff7a4d}
 #rejouer{margin-top:12px;min-height:60px;padding:0 40px;font-size:22px;background:#ff5a2b;color:#1c0d06}
 #garage{position:absolute;left:0;right:0;bottom:0;max-width:480px;margin:auto;padding:16px 16px 28px;display:grid;gap:12px;background:#1c1a19e0;border-radius:18px 18px 0 0;box-shadow:0 80px 0 #1c1a19e0}
@@ -84,34 +89,37 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
 #choix{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 #pieces{display:grid;gap:6px}#pieces[hidden],#notes[hidden]{display:none}#pieces button{display:flex;justify-content:space-between;align-items:center;background:#3a3634;font-size:15px}#pieces .non{color:#a59d96}#atelier:disabled{opacity:.4}
 #choix button{padding:0 4px;font-size:14px;background:#3a3634}
-#pieces .vue{outline:2px solid #ffd23f;color:#fff}#garage:not(.apercu) #confirmer,.apercu :is(#mode,#circuit,#niveau,#partir){display:none}.apercu #confirmer{grid-column:span 3;font-weight:700}#confirmer:not(.non){background:#ff5a2b!important;color:#1c0d06}
+#pieces #couleurs{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}#pieces #couleurs button{min-height:40px;padding:0;justify-content:center;background:none}#couleurs button::before{content:'';width:28px;height:28px;border-radius:50%;background:var(--teinte);box-shadow:inset 0 0 0 1px #ffffff40}#couleurs .metal::before{background:linear-gradient(135deg,#fff9,#0000 45%,#0006),var(--teinte)}#couleurs [aria-pressed=true]::before{outline:3px solid #ffd23f;outline-offset:2px}#couleurs .ferme::before{content:'✕';line-height:28px;text-align:center;font-size:13px;color:#fff;opacity:.45}
+#pieces .vue{outline:2px solid #ffd23f;color:#fff}#garage:not(.apercu) #confirmer,.apercu :is(#mode,#circuit,#niveau,#partir){display:none}.etabli :is(#mot,#mode,#circuit,#niveau,#depart){display:none!important}.etabli:not(.apercu) #atelier{grid-column:span 4}.apercu #confirmer{grid-column:span 3;font-weight:700}#confirmer:not(.non){background:#ff5a2b!important;color:#1c0d06}
 #partir.non{background:#4a4542;color:#cfc8c2}
 #notes div{display:grid;grid-template-columns:90px 1fr;align-items:center}
 #notes i{height:10px;border-radius:5px;background:#ffffff24;overflow:hidden}
 #notes b{display:block;height:100%;background:#ff7a4d;transition:width .2s}
 #partir{min-height:60px;font-size:22px;background:#ff5a2b;color:#1c0d06}
-#depart{display:flex;gap:8px}#depart #partir{flex:1}#voir-defis{background:#3a3634;font-size:14px}#defis{display:grid;gap:6px}#garage #defis p{text-align:left;font-size:14px;text-wrap:wrap}#garage #defis .non{color:#cfc8c2}#peinture{min-height:36px;background:#3a3634;font-size:14px}
+#depart{display:flex;gap:8px}#depart #partir{flex:1}#voir-defis{background:#3a3634;font-size:14px}#defis{display:grid;gap:6px}#garage #defis p{text-align:left;font-size:14px;text-wrap:wrap}#garage #defis .non{color:#cfc8c2}
+#minicarte{position:absolute;left:auto;right:8px;top:140px;width:92px;height:92px;opacity:.8;pointer-events:none}
+#sens{position:absolute;top:84px;left:50%;transform:translateX(-50%);padding:4px 14px;border-radius:8px;background:#d3201a;font-size:18px;line-height:1.2;font-weight:800;white-space:nowrap;pointer-events:none;animation:clignote .5s ease-in-out infinite alternate}@keyframes clignote{to{opacity:.55}}#sens:not([hidden])~#conseil{display:none}
 #conseil{position:absolute;top:66px;left:170px;right:170px;text-align:center;font-size:15px;line-height:1.2;font-weight:700;color:#ffe08a;pointer-events:none;text-shadow:0 1px 5px #000}
 .guide{border-color:#ffd23f!important;animation:bat .5s ease-in-out infinite alternate}
-#film{display:none;position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 9vh #000,inset 0 -9vh #000}#film span{position:absolute;left:0;right:0;bottom:calc(9vh + 8px);text-align:center;font-size:15px;font-weight:700;text-shadow:0 1px 4px #000}.cinema #film{display:block}.cinema :is(#conseil,#haut,#info,#etat,#buts,#reparer,#pouvoirs,#droite,#direction,#gain,#compte,#brume){display:none}
-.au-garage :is(#conseil,#haut,#info,#etat,#buts,#reparer,#pouvoirs,#droite,#direction,#gain,#compte){display:none}
-@media (max-height:480px){#garage #defis{gap:3px}#garage #defis p{font-size:12px}#peinture{min-height:30px;font-size:12px} /* téléphone couché, parfois à peine 260 px de haut */
-#saut{right:100px;bottom:112px}#special{right:108px;bottom:166px}
+#film{display:none;position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 9vh #000,inset 0 -9vh #000}#film span{position:absolute;left:0;right:0;bottom:calc(9vh + 8px);text-align:center;font-size:15px;font-weight:700;text-shadow:0 1px 4px #000}.cinema #film{display:block}.cinema :is(#minicarte,#sens,#conseil,#haut,#info,#etat,#buts,#reparer,#pouvoirs,#droite,#direction,#gain,#compte,#brume){display:none}
+.au-garage :is(#minicarte,#sens,#conseil,#haut,#info,#etat,#buts,#reparer,#pouvoirs,#droite,#direction,#gain,#compte){display:none}
+@media (max-height:480px){#garage #defis{gap:3px}#garage #defis p{font-size:12px} /* téléphone couché, parfois à peine 260 px de haut */
+#minicarte{left:146px;right:auto;top:4px;width:78px;height:78px}#conseil{left:232px}#saut{right:100px;bottom:112px}#special{right:108px;bottom:166px}
 #panneau{max-height:calc(100% - 56px)}
 #garage{top:0;width:44%;max-width:360px;margin-right:0;align-content:space-evenly;gap:4px;padding:6px 14px 8px;border-radius:0;box-shadow:0 0 0 0 #0000;overflow-y:auto}
-#garage h1{font-size:24px}#garage #mot{display:none}#garage p{font-size:12px;line-height:1.2}#credits{font-size:12px}#choix button{min-height:40px;font-size:12px;line-height:1.1}#pieces{gap:2px}#pieces button{min-height:28px;padding-block:0;font-size:13px}#reparer{right:190px;top:4px}#defile button{min-height:40px}
+#garage h1{font-size:24px}#garage #mot{display:none}#garage p{font-size:12px;line-height:1.2}#credits{font-size:12px}#choix button{min-height:40px;font-size:12px;line-height:1.1}#pieces{gap:2px}#pieces button{min-height:28px;padding-block:0;font-size:13px}#pieces #couleurs{gap:0 4px}#pieces #couleurs button{min-height:28px}#couleurs button::before{width:20px!important;height:20px!important;line-height:20px!important}#reparer{right:190px;top:4px}#defile button{min-height:40px}
 #notes{gap:2px;font-size:13px;line-height:1.25}#notes i{height:8px}#partir{min-height:46px;font-size:19px}
 #fin{grid-template-columns:auto auto;gap:6px 10px;padding:8px}#fin>:not(button){grid-column:span 2}
-#fin h1{font-size:22px}#bilan-score{font-size:42px}#fin p{max-width:80ch;font-size:13px}#rejouer{margin:0;min-height:46px;font-size:18px}
+#fin h1{font-size:22px}#bilan-score{font-size:42px}#fin p{max-width:80ch;font-size:13px}#rejouer,#changer{margin:0;min-height:46px;font-size:18px}#rejouer{justify-self:end}#changer{justify-self:start}#fin #bilan-credits{font-size:16px}#fin #bilan-detail{font-size:12px}#bilan-gagne{margin:0;padding:6px 14px;gap:2px;font-size:13px}#fin:has(#bilan-gagne:not([hidden])) #bilan-gagne{grid-template-columns:auto auto;gap:2px 18px}
 }
-@media (max-height:330px){#garage{gap:2px;padding-block:4px}#garage h1{font-size:20px}#defile button{min-height:34px}#choix button{min-height:34px}#notes{gap:0;font-size:12px;line-height:1.15}#partir{min-height:38px}#voir-defis{min-height:38px}#garage #defis{gap:1px}#garage #defis p{font-size:11px;line-height:1.15}#peinture{min-height:26px;font-size:12px}#pieces:not([hidden])~#depart{display:none}} /* à l'atelier, la place manque : Retour d'abord */
+@media (max-height:330px){#garage{gap:2px;padding-block:4px}#garage h1{font-size:20px}#defile button{min-height:34px}#choix button{min-height:34px}#notes{gap:0;font-size:12px;line-height:1.15}#partir{min-height:38px}#voir-defis{min-height:38px}#garage #defis{gap:1px}#garage #defis p{font-size:11px;line-height:1.15}}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <div id="bords">
 <div id="brume"></div>
-<div id="direction"><div id="rail"><div id="pouce"></div></div></div>
+<div id="direction"><div id="figure"></div><div id="rail"><span class="h">▲</span><span class="b">▼</span><span class="g">◀</span><span class="d">▶</span><div id="pouce"></div></div></div>
 <div id="droite">
   <div class="pad" id="derapage">Dérapage</div>
   <div class="pad" id="saut">Saut</div>
@@ -130,7 +138,9 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
   <div id="rival"><svg width="34" height="34" viewBox="-17 -17 34 34" aria-hidden="true"><path d="M0-15 11 12 0 6-11 12Z" fill="#4a9cf0" stroke="#1c1a19" stroke-width="2"/></svg><i><b id="jauge"></b></i><span></span></div>
   <div id="porte"><svg width="34" height="34" viewBox="-17 -17 34 34" aria-hidden="true"><path d="M0-15 11 12 0 6-11 12Z" fill="#ff5a2b" stroke="#1c1a19" stroke-width="2"/></svg><span></span></div>
 </div>
+<canvas id="minicarte" aria-hidden="true"></canvas>
 <div id="gain"></div>
+<div id="sens" role="status" hidden>Sens inverse</div>
 <div id="conseil" role="status" hidden></div>
 <div id="compte" role="status"></div>
 <div id="film"><span>Ton plus beau crash. Touche pour passer.</span></div>
@@ -169,9 +179,11 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
   <h1 id="bilan-titre"></h1>
   <span id="bilan-score"></span>
   <p id="bilan-record"></p>
+  <p id="bilan-credits"></p>
+  <ul id="bilan-gagne" hidden></ul>
   <p id="bilan-detail"></p>
   <button id="rejouer">Rejouer</button>
-  <button id="changer">Garage</button>
+  <button id="changer">Menu principal</button>
 </div>
 <div id="message">Chargement…</div>
 </div>

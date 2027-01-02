@@ -9,6 +9,7 @@ pub const F_SEUL: f64 = 4.0
 pub const F_PERDU: f64 = 5.0
 pub const F_TEMPS: f64 = 6.0
 pub const F_VIES: f64 = 7.0
+pub const F_DEVANCE: f64 = 8.0
 
 // Ce qui s'ouvre.
 const O_PEINTURE: f64 = 0.0
@@ -37,6 +38,19 @@ priv fn gagner_simple(mut j: Jeu, type: u64, titre: f64) { gagner_titre(mut j, t
 priv fn gagner_titre(mut j: Jeu, type: u64, titre: f64, a: f64, b: f64) {
     let t = tarif(j.r, type)
     gagner(mut j, type, t.0, t.1, titre, a, b)
+}
+
+/// Un sablier : du temps ; en Survie, où le temps ne compte pas, une réparation, et une vie perdue rendue tous les trois.
+priv fn prendre_sablier(mut j: Jeu) {
+    if j.partie.survie == 0.0 {
+        gagner_simple(mut j, G_SABLIER, SANS_TITRE)
+        return
+    }
+    let n = j.r.sabliers_vie
+    let rendue = n > 0.0 && (j.partie.comptes[G_SABLIER] + 1.0) % n == 0.0 && j.partie.vies < j.r.vies
+    if rendue { j.partie.vies += 1.0 }
+    soigner(mut j, j.r.soin_sablier / 100.0)
+    gagner_simple(mut j, G_SABLIER, if rendue { T_VIE } else { T_REPAREE })
 }
 
 /// Combien il en faut pour gagner ce circuit : plus en Survie.
@@ -115,11 +129,17 @@ priv fn animer_course(mut j: Jeu) {
     j.partie.prochaine = std.f64.ceil(j.autos[MOI].etape * n / j.terrains[t].nb_route.to_f64()) % n // la flèche vise le premier devant : un raté est oublié
     while recent(j, j.partie.prochaine) { j.partie.prochaine = (j.partie.prochaine + 1.0) % n }
     traverser(mut j, en_jeu)
-    for n in 1..j.nb_voitures { // trop loin : il revient dans la course, aussi abîmé qu'il l'était ; les derniers ne se cherchent pas longtemps
-        let i = j.voitures[n].to_u64()
-        let loin = if j.partie.restants < 4.0 || j.partie.mission != AUCUN { 190.0 } else { 330.0 }
-        if j.autos[i].morte == 0.0 && ecart(lieu(j, i), lieu(j, MOI)) > loin { renaitre_loin(mut j, i, j.autos[i].vie) }
-    }
+    if en_jeu && en_course(j) { classer(mut j) }
+    let v = elan(j, MOI)
+    let cap = cap_route(j, j.autos[MOI].etape)
+    let sur_la_course = en_jeu && j.partie.mission == AUCUN && j.autos[MOI].morte == 0.0 && j.autos[MOI].piste == AUCUN && j.autos[MOI].loin < 14.0
+    j.partie.contresens = contresens(j.partie.contresens, v.x * std.f64.cos(cap) - v.z * std.f64.sin(cap), std.f64.hypot(v.x, v.z), sur_la_course)
+}
+
+/// Depuis combien de temps il roule à l'envers. `avance` : sa vitesse dans le sens de la course. À l'arrêt ou en travers, le doute profite au compteur.
+priv fn contresens(depuis: f64, avance: f64, vitesse: f64, sur_la_course: bool) -> f64 {
+    if !sur_la_course || avance > 1.0 { return 0.0 }
+    if vitesse > 5.0 && avance < -0.5 * vitesse { depuis + PAS } else { depuis }
 }
 
 /// Une passerelle prise au début et tenue jusqu'au bout : les check-points qu'elle saute comptent.
@@ -139,6 +159,71 @@ priv fn traverser(mut j: Jeu, en_jeu: bool) {
         for k in 0..PORTES {
             let i = indice_porte(j, k.to_f64())
             if i > de && i < a && !recent(j, k.to_f64()) { franchir(mut j, k.to_f64(), true) }
+        }
+    }
+}
+
+// ---------- La course contre les autres : le premier au bout de ses tours l'emporte ----------
+
+/// Contre la montre seulement : ni mission, ni Survie, ni démonstration.
+priv fn en_course(j: Jeu) -> bool {
+    j.partie.mission == AUCUN && j.partie.survie == 0.0 && j.partie.essai == 0.0 && j.partie.garage == 0.0
+}
+
+/// Ce que j'ai parcouru, en tours : les check-points comptent.
+priv fn mon_parcours(j: Jeu) -> f64 { j.partie.comptes[G_TOUR] + j.partie.arceaux / std.f64.max(1.0, j.r.arceaux) }
+
+/// Ceux qui courent pour gagner. Le chef, le kamikaze et le bouchon ont mieux à faire.
+priv fn designer_coureurs(mut j: Jeu) {
+    let reste = if en_course(j) { j.r.coureurs } else { 0.0 }
+    for n in 1..j.nb_voitures {
+        j.autos[j.voitures[n]].coureur = 0.0
+        j.autos[j.voitures[n]].parcours = 0.0
+    }
+    for tour in 0..2 { // d'abord ceux qui ne pensent qu'à ça
+        for n in 1..j.nb_voitures {
+            let i = j.voitures[n].to_u64()
+            let k = j.autos[i].f.caractere
+            let ne_pour = k == pilotes.PILOTE || k == FROUSSARD
+            if reste < 1.0 || ne_pour != (tour == 0) || j.autos[i].rival != 0.0 || k == pilotes.CHEF || k == pilotes.KAMIKAZE || k == pilotes.BOUCHON { continue }
+            j.autos[i].coureur = 1.0
+            reste -= 1.0
+        }
+    }
+}
+
+/// Elle avance de `points` de route ; au bout de ses tours, elle a gagné.
+priv fn courser(mut j: Jeu, i: u64, points: f64) {
+    if !en_course(j) || j.partie.finie != 0.0 { return }
+    let n = j.terrains[j.carte].nb_route.to_f64()
+    let avant = j.autos[i].parcours
+    let ici = avant + (std.f64.rem_euclid(points + n / 2.0, n) - n / 2.0) / (n * calcul.borner(j.r.arceaux / PORTES.to_f64(), 0.1, 1.0)) // un tour vaut pour elle ce qu'il vaut pour moi
+    j.autos[i].parcours = ici
+    let but = viser3(j, j.carte, false)
+    if avant < but - 1.0 && ici >= but - 1.0 && but > 1.0 && j.autos[i].coureur == 1.0 {
+        j.autos[i].coureur = 2.0 // une seule annonce
+        dire(mut j, P_DERNIER_TOUR, j.autos[i].f.nom, 0.0, 0.0, 1.4, true)
+    }
+    if ici >= but {
+        classer(mut j)
+        terminer(mut j, F_DEVANCE)
+        note(mut j, 220.0, 0.5, 0.25, CARRE, 0.0)
+        note(mut j, 147.0, 1.0, 0.25, CARRE, 0.35)
+    }
+}
+
+priv fn classer(mut j: Jeu) {
+    let mien = mon_parcours(j)
+    let mieux: f64 = -9.0
+    j.partie.place = 1.0
+    j.partie.meneur = AUCUN
+    for n in 1..j.nb_voitures {
+        let a = j.voitures[n].to_u64()
+        if j.autos[a].vaincu != 0.0 || j.autos[a].coureur == 0.0 { continue }
+        if j.autos[a].parcours > mien { j.partie.place += 1.0 }
+        if j.autos[a].parcours > mieux {
+            mieux = j.autos[a].parcours
+            j.partie.meneur = a.to_f64()
         }
     }
 }
@@ -167,15 +252,11 @@ priv fn compter_rivaux(mut j: Jeu, i: u64) {
     j.partie.restants = restants
     let mission = j.partie.mission
     if mission != AUCUN && mission != FINALE {
-        if i.to_f64() == j.partie.proie { vaincre(mut j, F_MISSION) }
+        if i.to_f64() == j.partie.proie || mission == MEUTE && restants == 0.0 { vaincre(mut j, F_MISSION) }
         return
     }
     if restants > 0.0 || j.partie.nb_renforts > 0 { return }
-    if mission != AUCUN { vaincre(mut j, F_ROI) } else if j.partie.survie != 0.0 && j.partie.vague < j.livre.vagues {
-        j.partie.vague += 1.0
-        j.partie.releve = 3.0
-        dire(mut j, P_VAGUE, 0.0, 0.0, 0.0, 1.6, true)
-    } else { vaincre(mut j, F_SEUL) }
+    vaincre(mut j, if mission != AUCUN { F_ROI } else { F_SEUL })
 }
 
 priv fn ouvre(mut j: Jeu, genre: f64, a: f64, b: f64) {
@@ -205,7 +286,7 @@ priv fn debloquer(mut j: Jeu) {
         }
         if dernier && j.progres.couronnes[n] == 0.0 {
             j.progres.couronnes[n] = 1.0
-            j.progres.peinture = c
+            j.progres.peintures[j.progres.voiture.to_u64()] = c
             ouvre(mut j, O_PEINTURE, c, 0.0)
         }
         if dernier && au_dessus && j.progres.ouverts[n + 1] >= 0.0 { mener_a(mut j, 0.0, n.to_f64() + 1.0, false) }
@@ -250,7 +331,7 @@ priv fn animer_defis(mut j: Jeu) {
         j.progres.credits += gain
         j.partie.defis += std.f64.pow(2.0, k.to_f64())
         if tous_faits(j, c) {
-            j.progres.peinture = c.to_f64()
+            j.progres.peintures[j.progres.voiture.to_u64()] = c.to_f64()
             ouvre(mut j, O_PEINTURE, c.to_f64(), 0.0)
         }
         garder(mut j)
@@ -263,26 +344,12 @@ priv fn animer_defis(mut j: Jeu) {
 
 priv fn animer_mission(mut j: Jeu, dt: f64) {
     let mission = j.partie.mission
-    if j.partie.releve > 0.0 {
-        j.partie.releve -= dt
-        if j.partie.releve <= 0.0 { // la seconde vague
-            for n in 1..j.nb_voitures {
-                let i = n - 1
-                renaitre(mut j, j.voitures[n].to_u64(), j.autos[MOI].etape + 34.0 + 4.0 * (i / 3).to_f64(), ((i % 3).to_f64() - 1.0) * 5.4, 1.0)
-            }
-            j.partie.restants = (j.nb_voitures - 1).to_f64()
-        }
-    }
     if j.partie.lancee != 0.0 && j.partie.duree > 1.1 && j.partie.duree - dt <= 1.1 { // une fois « Partez ! » effacé
         let r = mon_rival(j)
         if mission != AUCUN { dire(mut j, P_MISSION, mission, 0.0, 0.0, 1.6, true) } else if r != AUCUN { dire(mut j, P_RETOUR, j.autos[r.to_u64()].f.nom, 0.0, 0.0, 1.6, true) }
     }
     if mission == FINALE && j.partie.gagnee != 0.0 && chance(mut j, dt * 5.0) { feter(mut j) }
-    if j.partie.nb_renforts > 0 && j.partie.lancee != 0.0 && j.partie.finie == 0.0 {
-        let restants = j.partie.restants
-        let vient = if j.livre.circuits[j.carte].arene > 0.0 { restants < j.livre.circuits[j.carte].ensemble } else { j.partie.duree - j.partie.arrivee > (if restants < 5.0 { 8.0 } else { 40.0 }) }
-        if vient { renforcer(mut j) }
-    }
+    if j.partie.nb_renforts > 0 && j.partie.lancee != 0.0 && j.partie.finie == 0.0 && j.partie.restants < j.livre.circuits[j.carte].ensemble { renforcer(mut j) }
     if j.partie.lancee != 0.0 && j.partie.garage == 0.0 && j.partie.edition == 0.0 && j.partie.finie < 1.0 { animer_defis(mut j) }
     if mission != DEPOTS || j.partie.finie != 0.0 { return }
     for k in 0..j.partie.nb_depots {
@@ -344,12 +411,13 @@ priv fn partie_neuve(j: Jeu) -> Partie {
     let c = j.livre.circuits[j.carte].mission
     let mission = if j.progres.mission != 0.0 || j.livre.circuits[j.carte].arene > 0.0 { c } else { AUCUN }
     Partie {
-        comptes: [0.0; 15], mission, proie: AUCUN, nb_depots: 0, depots: j.partie.depots.clone(), sautes: 0.0, vague: 1.0, releve: 0.0,
+        comptes: [0.0; 15], mission, proie: AUCUN, nb_depots: 0, depots: j.partie.depots.clone(), sautes: 0.0, 
         survie: calcul.vrai(j.progres.survie != 0.0 && mission == AUCUN), vies: j.r.vies, gagnee: 0.0, verse: 0.0, titre: 0.0,
         chrono: if mission != AUCUN { arrondi(j.livre.circuits[j.carte].temps * j.r.temps_mission) } else { j.r.depart }, duree: 0.0, score: 0.0, jauge: 0.0, muet: -1.0, combo: 0.0, meilleur: 0.0, dernier: -99.0, lancee: 0.0,
         compte: j.r.compte, dit: 0.0, finie: 0.0, edition: 0.0, garage: 0.0, pause: j.partie.pause, essai: 0.0, prochaine: 1.0, arceaux: 0.0, nb_recents: 1.0, recents: [0.0; 3], vol_max: 0.0, detruite: 0.0, passage: AUCUN, coupee: 0.0,
-        par_baril: 0.0, varie: 0.0, soigne: 0.0, nb_epaves: 0.0, epaves: [0.0; 3], defis: 0.0, nb_ouverts: 0, ouverts: [Ouvert { genre: 0.0, a: 0.0, b: 0.0 }; 6], nb_renforts: 0, renforts: [0.0; 12], arrivee: 0.0, restants: 0.0, rival_battu: 0.0,
+        par_baril: 0.0, varie: 0.0, soigne: 0.0, nb_epaves: 0.0, epaves: [0.0; 3], defis: 0.0, nb_ouverts: 0, ouverts: [Ouvert { genre: 0.0, a: 0.0, b: 0.0 }; 6], nb_renforts: 0, renforts: [0.0; 12], restants: 0.0, rival_battu: 0.0,
         consigne: 0.0, suite: AUCUN, suite_prime: 0.0, nouveau: j.partie.nouveau, nouveau_niveau: j.partie.nouveau_niveau, nouvelle_mission: j.partie.nouvelle_mission,
+        place: 1.0, meneur: AUCUN, contresens: 0.0,
     }
 }
 
@@ -386,6 +454,7 @@ pub fn commencer(mut j: Jeu) {
         j.autos[v].affront = 0.0
     }
     j.partie.restants = rivaux.to_f64()
+    designer_coureurs(mut j)
     if mission == TETE { j.partie.proie = CHEF.to_f64() }
     if mission == FUITE {
         let proie = j.voitures[1].to_u64()
@@ -396,7 +465,7 @@ pub fn commencer(mut j: Jeu) {
             }
         }
         j.partie.proie = proie.to_f64()
-        renaitre(mut j, proie, lignes.to_f64() * 4.0 + 30.0, 0.0, 1.0)
+        renaitre(mut j, proie, lignes.to_f64() * 4.0 + 8.0, 0.0, 1.0) // juste devant la grille
     }
     if mission == DEPOTS { reperer_depots(mut j) }
     j.nb_zombies = 0

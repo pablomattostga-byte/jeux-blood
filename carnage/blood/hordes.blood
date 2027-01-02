@@ -167,7 +167,7 @@ priv fn faucher(mut j: Jeu, k: u64, ux: f64, uz: f64, credit: bool) {
     let f = if entier { 0.25 } else { calcul.borner(0.35 + (kmh - j.r.vitesse_eclat) / 70.0, 0.35, 1.3) } // violence : 1 vers 95 km/h
     if !a_terre { j.attente[g] = j.heure + j.livre.genres[g].attente }
     if mien && !a_terre && j.zombies[k].b.genre != foule.PORTEUR { gagner(mut j, G_ZOMBIE, j.r.gain_zombie * j.livre.genres[g].fois, j.livre.genres[g].points, T_GENRE, g.to_f64(), 0.0) }
-    if mien && actif(j, EXPLOSIF) { amorcer(mut j, vec(ici.x, ici.y + 1.0, ici.z), 0.08 + tirage(mut j) * 0.15, 0.0, false) }
+    if mien && actif(j, EXPLOSIF) { amorcer(mut j, vec(ici.x, ici.y + 1.0, ici.z), 0.08 + tirage(mut j) * 0.15, 0.0, false, true) }
     bruit_mou(mut j, f / (1.0 + loin / 15.0))
     j.zombies[k].vol = 0.001
     j.zombies[k].prise = AUCUN
@@ -204,7 +204,7 @@ priv fn finir(mut j: Jeu, k: u64, mien: bool) {
     if genre == foule.PORTEUR {
         if mien { ouvrir(mut j, if chance(mut j, 0.4) { RALLONGE } else { std.f64.floor(tirage(mut j) * 6.0).to_u64() }) }
     } else if genre == foule.KAMIKAZE {
-        amorcer(mut j, ici, 0.0, 1.1, true)
+        amorcer(mut j, ici, 0.0, 1.1, true, mien)
     } else if genre == foule.GONFLE {
         for i in 0..34 {
             let v = vec(hasard(mut j, 6.0), 1.0 + hasard(mut j, 3.0), hasard(mut j, 6.0))
@@ -222,10 +222,10 @@ priv fn finir(mut j: Jeu, k: u64, mien: bool) {
     }
 }
 
-/// Une explosion dans `t` secondes. `taille` nulle : celle d'un zombie explosif.
-priv fn amorcer(mut j: Jeu, p: solides.Vec3, t: f64, taille: f64, blesse: bool) {
+/// Une explosion dans `t` secondes. `taille` nulle : celle d'un zombie explosif. `mien` : à mon crédit.
+priv fn amorcer(mut j: Jeu, p: solides.Vec3, t: f64, taille: f64, blesse: bool, mien: bool) {
     if j.nb_petards == 256 { return }
-    j.petards[j.nb_petards] = Petard { p, t, taille, blesse: calcul.vrai(blesse) }
+    j.petards[j.nb_petards] = Petard { p, t, taille, blesse: calcul.vrai(blesse), mien: calcul.vrai(mien) }
     j.nb_petards += 1
 }
 
@@ -381,7 +381,7 @@ priv fn signaler(mut j: Jeu, k: u64, signal: u32, d: f64, dt: f64) {
         j.zombies[k].bond = libre
         j.zombies[k].bond_t = 0.0
         j.zombies[k].depart = vec(j.zombies[k].b.x, j.zombies[k].b.y, j.zombies[k].b.z)
-        hurler(mut j, d)
+        voix(mut j, C_GRIMPEUR, d)
     }
     if signal & foule.BIPE != 0 { note(mut j, 1200.0, 0.05, 0.16 * (1.1 - d / 55.0), CARRE, 0.0) }
     if signal & foule.VU != 0 {
@@ -393,11 +393,8 @@ priv fn signaler(mut j: Jeu, k: u64, signal: u32, d: f64, dt: f64) {
     if signal & foule.REPERE != 0 {
         let moi = j.zombies[k].b.cible == 0.0
         if moi || d < 80.0 {
-            let v = 0.5 / (1.0 + d / 40.0)
             cri(mut j, k, 0xff5a2b)
-            note(mut j, 70.0, 0.8, v, SCIE, 0.0)
-            note(mut j, 93.0, 0.7, v, SCIE, 0.05)
-            note(mut j, 52.0, 0.9, v, CARRE, 0.1)
+            voix(mut j, C_TRAQUEUR, d)
         }
         if moi { dire(mut j, P_TRAQUEUR, 0.0, 0.0, 0.0, 1.1, false) }
     }
@@ -444,14 +441,6 @@ priv fn rencontrer(mut j: Jeu, k: u64, i: u64, c: solides.Choc, dt: f64) -> bool
     false
 }
 
-/// Le cri du grimpeur.
-priv fn hurler(mut j: Jeu, d: f64) {
-    let v = 0.3 / (1.0 + d / 20.0)
-    note(mut j, 1180.0, 0.5, v, SCIE, 0.0)
-    note(mut j, 1420.0, 0.35, v * 0.8, SCIE, 0.07)
-    note(mut j, 760.0, 0.5, v * 0.7, CARRE, 0.16)
-}
-
 /// Un saut d'une demi-seconde vers sa prise ; elle bouge, il la suit.
 priv fn bondir(mut j: Jeu, k: u64, dt: f64) {
     let libre = j.zombies[k].bond
@@ -475,7 +464,7 @@ priv fn agripper(mut j: Jeu, k: u64, ou: f64) {
     j.zombies[k].monte = 0.0
     j.zombies[k].b.phase = 0.0
     if j.autos[MOI].mordue == 0.0 { dire(mut j, P_GRIMPEURS, 0.0, 0.0, 0.0, 1.0, false) }
-    hurler(mut j, 0.0)
+    voix(mut j, C_GRIMPEUR, 0.0)
     bruit_de_choc(mut j, 0.4, 0.0, true)
     j.secousse = std.f64.max(j.secousse, 0.45)
 }
@@ -520,10 +509,7 @@ priv fn crier(mut j: Jeu, k: u64, d: f64, dt: f64) {
     if j.zombies[k].cri > 0.0 { return }
     j.zombies[k].cri = 0.9
     cri(mut j, k, 0xd9c8ff)
-    let v = 0.22 / (1.0 + d / 25.0)
-    note(mut j, 620.0, 0.5, v, SCIE, 0.0)
-    note(mut j, 655.0, 0.5, v, SCIE, 0.0)
-    note(mut j, 930.0, 0.35, v * 0.6, SCIE, 0.1)
+    voix(mut j, C_HURLEUR, d)
 }
 
 /// Accroché à ma voiture : il l'alourdit et l'abîme ; une glissade, un vol, une figure ou un gros choc le décroche.
@@ -558,7 +544,7 @@ priv fn mordre(mut j: Jeu, k: u64, dt: f64) {
     abimer(mut j, j.r.morsure / 100.0 * PI / 7.0) // arrivé en haut, il martèle, un bras après l'autre : chaque bras qui s'abat blesse
     bruit_de_choc(mut j, 0.25, 0.0, true)
     j.secousse = std.f64.max(j.secousse, 0.3)
-    if chance(mut j, 0.15) { hurler(mut j, 3.0) }
+    if chance(mut j, 0.15) { voix(mut j, C_GRIMPEUR, 3.0) }
     for a in 0..9 {
         let v = vec(u.x + hasard(mut j, 4.0), 3.0 + hasard(mut j, 2.0), u.z + hasard(mut j, 4.0))
         jeter(mut j, vec(pied.x, pied.y + 1.0, pied.z), v, teinte(if a % 2 != 0 { ETINCELLE } else { 0xdfe8ee }), 0.12, 0.5, 1.0, 0.0)

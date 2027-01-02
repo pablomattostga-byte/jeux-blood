@@ -239,7 +239,7 @@ priv fn animer_objets(mut j: Jeu, dt: f64) {
                     ouvrir(mut j, o.rang.to_u64() % PROPRES)
                     return
                 }
-                gagner_simple(mut j, G_SABLIER, SANS_TITRE)
+                prendre_sablier(mut j)
                 note(mut j, 1319.0, 0.4, 0.2, TRIANGLE, 0.0)
                 note(mut j, 1760.0, 0.6, 0.2, TRIANGLE, 0.1)
             }

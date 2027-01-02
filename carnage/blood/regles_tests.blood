@@ -27,7 +27,11 @@ priv fn mettre_en_scene(mut j: Jeu, scene: u32, graine: u32) {
         8 => passer_des_portes(mut j)
         9 => perdre_du_temps(mut j)
         10 => poursuivre_un_rival(mut j)
-        11 => peindre(mut j)
+        11 => passer_au_pinceau(mut j)
+        12 => affaiblir(mut j)
+        13 => faire_sauter(mut j)
+        14 => prendre_des_sabliers(mut j)
+        15 => se_faire_devancer(mut j)
         _ => assert false
     }
 }
@@ -79,7 +83,7 @@ priv fn preparer(mut j: Jeu, graine: u32) {
     j.livre.circuits[4].arene = 90.0
     j.livre.survie = [2.0, 1.5]
     j.progres.ouverts[0] = 0.0
-    j.progres.peinture = AUCUN
+    for v in 0..14 { j.progres.peintures[v] = AUCUN }
     j.progres.rival = AUCUN
     j.partie.mission = AUCUN
     j.partie.nouveau = AUCUN
@@ -118,21 +122,25 @@ priv fn au_garage(mut j: Jeu) {
     }
 }
 
-test "une peinture ne se choisit que si elle est gagnée, et l'on revient toujours à celle d'origine" (seed: u64, mut random: std.Tape) {
+test "une peinture à gagner ne se choisit pas avant, les autres toujours ; et peindre une voiture ne touche pas aux autres" (seed: u64, mut random: std.Tape) {
     let aucun: Vec<Jeu> = []
     assert carnage_scene(mut aucun, 0, 0) == 0
     provide { Scenes } { assert rejouer(11, au_hasard(mut random)) }
 }
 
-priv fn peindre(mut j: Jeu) {
+priv fn passer_au_pinceau(mut j: Jeu) {
     for k in 0..15 { j.progres.defis[k] = calcul.vrai(chance(mut j, 0.7)) }
     for k in 0..4 { j.progres.couronnes[k] = calcul.vrai(chance(mut j, 0.3)) }
-    let origine: u64 = 0
-    for _ in 0..12 {
-        changer_peinture(mut j)
-        if j.progres.peinture == AUCUN { origine += 1 } else { assert peinture_gagnee(j, j.progres.peinture.to_u64()) }
+    for v in 0..14 { j.progres.voitures[v] = calcul.vrai(chance(mut j, 0.6)) }
+    for _ in 0..200 {
+        let avant = j.progres.clone()
+        let v = parmi(mut j, 14.0)
+        let k = parmi(mut j, 16.0).to_f64() - 1.0
+        j.progres.voiture = v.to_f64()
+        let permis = a_moi(j, v) && (k < 0.0 || k > CHEFS.to_f64() && k < PEINTURES.to_f64() || k >= 0.0 && k <= CHEFS.to_f64() && peinture_gagnee(j, k.to_u64()))
+        assert peindre(mut j, k) == permis
+        for w in 0..14 { assert j.progres.peintures[w] == if w == v && permis { k } else { avant.peintures[w] } }
     }
-    assert origine >= 2
 }
 
 // ---------- Ce qui rapporte ----------
@@ -210,6 +218,63 @@ test "trois check-points différents font un tour, et tourner autour du même n'
     provide { Scenes } { assert rejouer(8, 1) }
 }
 
+test "un rival qui boucle ses tours avant moi gagne la course, sauf en Survie ou en mission, et le détruire l'arrête" {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(15, 1) }
+}
+
+priv fn se_faire_devancer(mut j: Jeu) {
+    j.terrains[0].nb_route = 100
+    j.nb_voitures = 4
+    for n in 1..4 {
+        j.voitures[n] = (n + 1).to_u32()
+        j.autos[n + 1].vaincu = 0.0
+        j.autos[n + 1].rival = 0.0
+        j.autos[n + 1].f.caractere = if n == 1 { pilotes.BOUCHON } else if n == 2 { pilotes.PILOTE } else { FROUSSARD }
+    }
+    j.r.coureurs = 3.0
+    j.r.arceaux = 10.0
+    designer_coureurs(mut j)
+    assert j.autos[2].coureur == 0.0 && j.autos[3].coureur == 1.0 && j.autos[4].coureur == 1.0
+    for _ in 0..25 { courser(mut j, 4, 4.0) }
+    for _ in 0..15 { courser(mut j, 3, 10.0) }
+    courser(mut j, 3, -90.0) // le point zéro franchi : dix de plus, pas quatre-vingt-dix de moins
+    classer(mut j)
+    assert j.partie.place == 3.0 && j.partie.meneur == 3.0 && j.autos[3].coureur == 2.0 && j.partie.finie == 0.0
+    j.autos[3].vaincu = 1.0
+    classer(mut j)
+    assert j.partie.place == 2.0 && j.partie.meneur == 4.0
+    j.partie.comptes[G_TOUR] = 1.0
+    j.partie.arceaux = 1.0
+    classer(mut j)
+    assert j.partie.place == 1.0
+    let avant = j.autos[4].parcours
+    j.r.arceaux = 5.0 // un tour de cinq check-points sur dix : la moitié du circuit
+    courser(mut j, 4, 5.0)
+    assert std.f64.abs(j.autos[4].parcours - avant - 0.1) < 0.000001
+    j.autos[4].parcours = avant
+    j.r.arceaux = 10.0
+    j.partie.survie = 1.0
+    for _ in 0..30 { courser(mut j, 4, 10.0) }
+    assert j.partie.finie == 0.0
+    j.partie.survie = 0.0
+    for _ in 0..11 { courser(mut j, 4, 10.0) }
+    assert j.partie.finie > 0.0 && j.partie.titre == F_DEVANCE && j.partie.gagnee == 0.0
+}
+
+test "le contresens monte tant qu'on roule à l'envers, et retombe dès qu'on repart dans le bon sens ou qu'on quitte la course" (seed: u64, mut random: std.Tape) {
+    for _ in 0..50 {
+        let vitesse = 5.5 + random.pick(350).to_f64() / 10.0
+        let depuis = random.pick(100).to_f64() / 10.0
+        assert contresens(depuis, -vitesse, vitesse, true) > depuis
+        assert contresens(depuis, 0.0, vitesse, true) == depuis
+        assert contresens(depuis, vitesse, vitesse, true) == 0.0
+        assert contresens(depuis, -vitesse, vitesse, false) == 0.0
+        assert contresens(depuis, -2.0, 2.0, true) == depuis // une marche arrière ne compte pas
+    }
+}
+
 priv fn passer_des_portes(mut j: Jeu) {
     j.batis[0].nb_portes = PORTES
     for k in 0..PORTES { j.batis[0].portes[k] = Porte { x: 100.0 * k.to_f64(), z: 0.0, cap: 0.0, large: 20.0 } }
@@ -273,7 +338,7 @@ priv fn relever_un_defi(mut j: Jeu) {
     j.partie.vol_max = 2.5
     j.partie.gagnee = 1.0
     for _ in 0..5 { animer_defis(mut j) }
-    assert j.progres.credits == 900.0 && tous_faits(j, 0) && j.progres.peinture == 0.0
+    assert j.progres.credits == 900.0 && tous_faits(j, 0) && j.progres.peintures[j.progres.voiture.to_u64()] == 0.0
     assert j.partie.defis == 7.0
 }
 
@@ -374,4 +439,93 @@ priv fn annoncer_trop(mut j: Jeu) {
     assert j.echo.nb == plein + 8 && j.echo.l[plein] == DIRE
     for _ in 0..10000 { dire(mut j, P_DEFI, 1.0, 2.0, 3.0, 1.0, true) }
     assert j.echo.nb <= PLEIN
+}
+
+// ---------- Les rivaux : les autres les abîment, moi seul les achève ----------
+
+/// Deux rivaux en course, solides comme en vrai.
+priv fn aligner(mut j: Jeu) {
+    j.r.solidite = 60.0
+    j.r.achever = 15.0
+    j.r.acharnement = 2.0
+    j.solidite = 1.0
+    j.nb_voitures = 3
+    for i in 1..3 {
+        j.voitures[i] = (i + 1).to_u32()
+        j.autos[i + 1].f.solidite = 1.0
+        j.autos[i + 1].c.haut.y = 1.0
+        j.autos[i + 1].heurte = -9.0
+    }
+    j.partie.restants = 2.0
+}
+
+test "sans moi, rien ne détruit un rival ; affaibli, un seul de mes chocs l'achève et l'épave est à moi" (seed: u64, mut random: std.Tape) {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(12, au_hasard(mut random)) }
+}
+
+priv fn affaiblir(mut j: Jeu) {
+    aligner(mut j)
+    for i in 2..4 {
+        if i == 3 { j.autos[i].rival = 1.0 } // le rival attitré comme les autres
+        for _ in 0..60 {
+            blesser(mut j, i, tirage(mut j) * 50.0)
+            assert j.autos[i].vie >= 0.15 && j.autos[i].morte == 0.0 && j.autos[i].vaincu == 0.0
+        }
+        blesser(mut j, i, 999.0) // un colosse
+        assert j.autos[i].vie == 0.15 && j.partie.nb_epaves == (i - 2).to_f64()
+        j.autos[i].heurte = j.heure
+        blesser(mut j, i, 9.5) // moi, à une trentaine de km/h
+        assert j.autos[i].morte > 0.0 && j.autos[i].vaincu == 1.0 && j.partie.nb_epaves == (i - 1).to_f64()
+    }
+    assert j.partie.restants == 0.0 && j.partie.gagnee == 1.0
+}
+
+test "un kamikaze que je n'ai pas touché affaiblit un rival ; si c'est moi, il le détruit" {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(13, 7) }
+}
+
+priv fn faire_sauter(mut j: Jeu) {
+    aligner(mut j)
+    j.autos[2].f.solidite = 0.2
+    let c = corps_de(2)
+    j.m.corps[c].masse = 700.0
+    j.m.corps[c].p = vec(200.0, 1.0, 0.0)
+    for mien in 0..2 {
+        amorcer(mut j, vec(203.0, 1.0, 0.0), 0.0, 1.1, true, mien == 1)
+        sauter(mut j)
+        assert j.nb_petards == 0
+        if mien == 0 { assert j.autos[2].vie == 0.15 && j.partie.nb_epaves == 0.0 } else { assert j.autos[2].vaincu == 1.0 && j.partie.nb_epaves == 1.0 }
+    }
+}
+
+// ---------- Les sabliers ----------
+
+test "contre la montre un sablier donne du temps ; en survie il répare, et tous les trois rend une vie, sans dépasser le plein" {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(14, 7) }
+}
+
+priv fn prendre_des_sabliers(mut j: Jeu) {
+    j.r.gain_sablier = 15.0
+    j.r.soin_sablier = 30.0
+    j.r.sabliers_vie = 3.0
+    j.r.vies = 5.0
+    j.autos[MOI].vie = 0.1
+    prendre_sablier(mut j)
+    assert j.partie.chrono == 105.0 && j.autos[MOI].vie == 0.1
+    j.partie.comptes[G_SABLIER] = 0.0
+    j.partie.survie = 1.0
+    j.partie.vies = 3.0
+    for n in 1..13 {
+        prendre_sablier(mut j)
+        assert j.partie.chrono == 105.0 && j.autos[MOI].vie <= 1.0
+        assert j.partie.vies == std.f64.min(5.0, 3.0 + std.f64.floor(n.to_f64() / 3.0))
+        if n == 1 { assert j.autos[MOI].vie > 0.39 && j.autos[MOI].vie < 0.41 }
+    }
+    assert j.autos[MOI].vie == 1.0
 }

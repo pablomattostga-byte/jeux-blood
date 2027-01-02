@@ -22,7 +22,7 @@ const FORMES = {
 export const ATELIER = {
   moteur: { nom: 'Moteur', prix: [600, 1500, 3500], par: { vitesse: 1.04, acceleration: 1.08 } },
   parechocs: { nom: 'Pare-chocs', prix: [500, 1200, 3000], par: { coup: 1.15 } },
-  blindage: { nom: 'Blindage', prix: [700, 1800, 4000], par: { degats: 0.8 } },
+  blindage: { nom: 'Blindage', prix: [500, 1200, 3000], par: { degats: 0.92 } },
 };
 
 // Les véhicules à choisir. Chaque chiffre multiplie le réglage général ; ce qui n'est pas écrit vaut 1.
@@ -42,7 +42,7 @@ export const VEHICULES = [
   { nom: 'Bourrasque', special: 'souffle', prix: 3000, mot: 'Elle glisse partout pareil, sable ou route. Prévois loin : elle ne freine pas.', couleur: '#1f7a8c', ...FORMES.bourrasque,
     masse: 0.9, vitesse: 1.06, adherence: 0.6, coup: 0.9, terrain: 0.05, controle: 1.1, angle: 1.3, charge: 0.8, frein: 0.5 },
   { nom: 'Enclume', special: 'onde', prix: 4000, mot: 'Lente à lancer, pénible à dévier. Rien ne l’arrête, pas même le sable.', couleur: '#d99a1c', ...FORMES.enclume,
-    masse: 2.4, vitesse: 0.9, acceleration: 0.8, direction: 0.8, adherence: 0.85, coup: 1.6, terrain: 0.4, controle: 0.7, courbe: 0.85, angle: 0.8, charge: 1.2 },
+    masse: 2.4, vitesse: 0.9, acceleration: 0.8, direction: 0.8, adherence: 0.85, coup: 1.6, terrain: 0.4, controle: 0.7, courbe: 0.85, angle: 0.8, charge: 1.2, degats: 0.75 },
   { nom: 'Guillotine', special: 'couperet', prix: 5000, mot: 'La plus rapide sur la route. Perdue dans le sable, et fragile comme du verre.', couleur: '#ece4d2', ...FORMES.guillotine,
     masse: 0.7, vitesse: 1.22, acceleration: 1.25, direction: 1.1, adherence: 1.35, coup: 0.8, terrain: 1.3, controle: 0.9, courbe: 1.1, angle: 0.8, charge: 1.15, degats: 1.5 },
   { nom: 'Mastodonte', special: 'pietinement', prix: 6500, mot: 'Haut perché, il se moque du terrain. Mais dans les virages, il penche.', couleur: '#6c3fd0', ...FORMES.mastodonte,
@@ -329,11 +329,11 @@ const OBJETS_ARENE = [
 const MISSIONS = [
   { type: 'fuite', nom: 'Le fuyard', temps: 100, proie: 'Puce', ordre: 'Rattrape-le !', mot: 'Un pilote file avec ta paie. Rattrape-le et détruis-le.', perdu: 'Il s’est échappé' },
   { type: 'depots', nom: 'Feu d’artifice', temps: 110, combien: 5, ordre: 'Fais sauter cinq dépôts !', mot: 'Fais sauter cinq dépôts de barils. La flèche montre le plus proche.', perdu: 'Trop de barils debout' },
-  { type: 'meute', nom: 'La meute', temps: 120, ordre: 'Tiens deux minutes !', mot: 'Ils sont tous après toi, et ils reviennent. Survis deux minutes, sur une seule vie.', perdu: 'La meute t’a eu' },
+  { type: 'meute', nom: 'La meute', temps: 120, ordre: 'Tiens deux minutes !', mot: 'Ils sont tous après toi. Survis deux minutes sur une seule vie, ou détruis-les tous.', perdu: 'La meute t’a eu' },
   { type: 'chef', nom: 'Dernière sortie', temps: 120, ordre: 'Abats le chef !', mot: 'Le chef quitte la ville dans deux minutes. Détruis-le avant.', perdu: 'Il a quitté la ville' },
   { type: 'finale', nom: 'La finale', temps: 300, ensemble: 2, ordre: 'Qu’il n’en reste qu’un : toi !', mot: 'Les quatre chefs, dans une arène fermée. Deux d’abord, puis un nouveau à chaque épave.', perdu: 'La foule réclame un autre champion' },
 ];
-// Les défis, dont les règles sont dans blood/partie.blood. Les trois d'un circuit donnent sa peinture, pour toutes les voitures ; metal : 0 = comme d'origine, 1 = miroir
+// Les défis, dont les règles sont dans blood/partie.blood. Les trois d'un circuit donnent sa peinture ; metal : 0 = comme d'origine, 1 = miroir
 const DEFIS = [
   [{ mot: 'Coupe une voiture en deux' }, { mot: 'Reste 2 s en l’air d’un seul vol' }, { mot: 'Gagne sans payer de réparation' }],
   [{ mot: 'Détruis trois rivaux avec des barils' }, { mot: 'Enchaîne jusqu’à ×20' }, { mot: 'Trouve quatre caissons en une partie' }],
@@ -341,29 +341,30 @@ const DEFIS = [
   [{ mot: 'Écrase cinq rivaux contre un mur' }, { mot: 'Détruis trois rivaux en 20 secondes' }, { mot: 'Boucle trois tours en moins de trois minutes' }],
   [],
 ];
-export const PEINTURES = [{ nom: 'Or des sables', couleur: '#d99a24', metal: 0.85 }, { nom: 'Givre', couleur: '#bfe3f2', metal: 0.5 }, { nom: 'Braise', couleur: '#a8160c', metal: 0.7 }, { nom: 'Chrome', couleur: '#d5d9dc', metal: 1 }, { nom: 'Nuit royale', couleur: '#43158a', metal: 0.9 }]; // une par circuit ; la dernière, pour qui gagne la finale
+export const PEINTURES = [{ nom: 'Or des sables', couleur: '#d99a24', metal: 0.85 }, { nom: 'Givre', couleur: '#bfe3f2', metal: 0.5 }, { nom: 'Braise', couleur: '#a8160c', metal: 0.7 }, { nom: 'Chrome', couleur: '#d5d9dc', metal: 1 }, { nom: 'Nuit royale', couleur: '#43158a', metal: 0.9 },
+  ...Object.entries({ Os: '#e9e2d0', Charbon: '#1d1e22', Rouge: '#d11f1a', Orange: '#f26a12', Jaune: '#f4c51c', Vert: '#3c9440', Bleu: '#1f62c9', Rose: '#ea4f9c' }).map(([nom, couleur]) => ({ nom, couleur, metal: 0 }))]; // les cinq premières se gagnent, celles-ci sont libres ; blood/garage.blood // une par circuit ; la dernière, pour qui gagne la finale
 export const CIRCUITS = [
   { nom: 'Les Dunes', plante: 'cactus', graine: 7, relief: 1, allure: 1, ambiance: 'desert', revetement: 'asphalte', obstacles: ['rocher', 'muret'], sol: ['#a88763', '#9c7b58', '#e3b765', '#d9ab59'], piste: ['#7d5f42', '#8f7050'], but: { tour: 3, zombie: 80 }, mission: MISSIONS[0],
-    renforts: 2, // rivaux qui entrent en cours de course, pris parmi ceux d'un palier plus haut
+    invites: 2, // rivaux de plus sur la grille, pris parmi ceux d'un palier plus haut
     route: [
   [-250, -40], [-235, -215], [-70, -275], [50, -170], [205, -265], [310, -120],
   [215, 15], [300, 175], [150, 290], [5, 185], [-130, 285], [-295, 180],
-], musique: { tempo: 126, ton: 0 }, chemins: CHEMINS_DUNES, passerelles: PASSERELLES_DUNES, objets: OBJETS_DUNES },
+], musique: 'dunes', chemins: CHEMINS_DUNES, passerelles: PASSERELLES_DUNES, objets: OBJETS_DUNES },
   { nom: 'La Saline', plante: 'arbreMort', graine: 23, relief: 0.8, allure: 1.08, ambiance: 'plein', revetement: 'beton', eau: 0.55, obstacles: ['conteneur', 'muret'], sol: ['#b9b0a4', '#ada498', '#efeae0', '#e2dccf'], piste: ['#857b70', '#978d80'], but: { tour: 3, zombie: 110 }, mission: MISSIONS[1],
-    route: [[-300, -100], [-270, -280], [-100, -310], [10, -200], [130, -100], [260, -180], [325, -20], [295, 180], [165, 215], [60, 100], [-60, 60], [-130, 170], [-70, 290], [-250, 305], [-320, 110]], musique: { tempo: 116, ton: -3 }, chemins: CHEMINS_SALINE, passerelles: PASSERELLES_SALINE, objets: OBJETS_SALINE },
+    route: [[-300, -100], [-270, -280], [-100, -310], [10, -200], [130, -100], [260, -180], [325, -20], [295, 180], [165, 215], [60, 100], [-60, 60], [-130, 170], [-70, 290], [-250, 305], [-320, 110]], musique: 'saline', chemins: CHEMINS_SALINE, passerelles: PASSERELLES_SALINE, objets: OBJETS_SALINE },
   { nom: 'Le Canyon', plante: 'arbreMort', graine: 41, relief: 1.35, allure: 1.15, ambiance: 'crepuscule', revetement: 'asphalte', obstacles: ['rocher', 'rocher', 'muret'], sol: ['#8e4f38', '#824732', '#c97c49', '#bd7141'], piste: ['#5f3325', '#70402e'], but: { tour: 3, zombie: 140 }, mission: MISSIONS[2],
-    route: [[-310, 0], [-215, -120], [-310, -250], [-160, -315], [-60, -180], [60, -300], [215, -300], [180, -150], [315, -60], [195, 60], [315, 190], [200, 310], [60, 200], [-60, 305], [-210, 285], [-150, 130], [-240, 110]], musique: { tempo: 134, ton: -2 }, chemins: CHEMINS_CANYON, passerelles: PASSERELLES_CANYON, objets: OBJETS_CANYON },
+    route: [[-310, 0], [-215, -120], [-310, -250], [-160, -315], [-60, -180], [60, -300], [215, -300], [180, -150], [315, -60], [195, 60], [315, 190], [200, 310], [60, 200], [-60, 305], [-210, 285], [-150, 130], [-240, 110]], musique: 'canyon', chemins: CHEMINS_CANYON, passerelles: PASSERELLES_CANYON, objets: OBJETS_CANYON },
   { nom: 'La Cité', plante: 'lampadaire', graine: 58, relief: 0.15, allure: 1.15, ambiance: 'couvert', revetement: 'asphalte', ville: PLAN_CITE, mailles: MAILLES, obstacles: ['muret', 'conteneur'], sol: ['#6f7a4c', '#5d6a43', '#85827c', '#77746f'], piste: ['#4f4b4a', '#5c5855'], but: { tour: 3, zombie: 160 }, mission: MISSIONS[3],
     debris: [[0.24, 1.6, 0.24, 0, 0.8, 0, '#4c5157'], [0.2, 1.8, 0.2, 0, 2.5, 0, '#5a6067'], [1.6, 0.16, 0.16, 0.6, 5, 0, '#4c5157'], [0.7, 0.2, 0.4, 1.3, 4.9, 0, '#fff1c4']],
-    route: rues([[-300, 60], [-300, -300], [-60, -300], [-60, -60], [60, -60], [60, -300], [300, -300], [300, 60], [180, 60], [180, 300], [-60, 300], [-60, 180], [-300, 180]]), musique: { tempo: 142, ton: 2 }, chemins: [], passerelles: PASSERELLES_CITE, objets: OBJETS_CITE },
+    route: rues([[-300, 60], [-300, -300], [-60, -300], [-60, -60], [60, -60], [60, -300], [300, -300], [300, 60], [180, 60], [180, 300], [-60, 300], [-60, 180], [-300, 180]]), musique: 'cite', chemins: [], passerelles: PASSERELLES_CITE, objets: OBJETS_CITE },
   { nom: 'L’Arène', arene: 118, plante: 'arbreMort', graine: 77, relief: 0, allure: 1.1, ambiance: 'arene', revetement: 'asphalte', obstacles: [], sol: ['#7a6248', '#6d563f', '#a5845a', '#987950'], piste: ['#5f4a38', '#6b543f'], but: { tour: 3, zombie: 80 }, mission: MISSIONS[4], // arene : son rayon ; pas de course ici, seulement la finale
-    route: Array.from({ length: 12 }, (_, i) => [Math.round(80 * Math.cos(i * Math.PI / 6)), Math.round(-80 * Math.sin(i * Math.PI / 6))]), musique: { tempo: 150, ton: -5 }, chemins: [], passerelles: [], objets: OBJETS_ARENE },
+    route: Array.from({ length: 12 }, (_, i) => [Math.round(80 * Math.cos(i * Math.PI / 6)), Math.round(-80 * Math.sin(i * Math.PI / 6))]), musique: 'arene', chemins: [], passerelles: [], objets: OBJETS_ARENE },
 ].map((c, i) => ({ ...c, defis: DEFIS[i] }));
 
 // ---------- Ce que les règles et la page partagent ----------
 export const NEUTRE = { masse: 1, vitesse: 1, acceleration: 1, direction: 1, adherence: 1, coup: 1, controle: 1, courbe: 1, angle: 1, charge: 1, turbo: 1, terrain: 1, degats: 1, frein: 1, roulis: 1, plus: [] };
 export const PALIERS = [null, { couleur: '#4ab8ff', duree: 0.6, prime: [0.5, 20] }, { couleur: '#ff9a1f', duree: 1.1, prime: [1, 50] }, { couleur: '#ff4fd8', duree: 1.7, prime: [2, 120] }]; // les trois turbos du dérapage ; prime : secondes et points
-export const BUTS = { tour: ['Tours', 2], zombie: ['Zombies', 1.5] }, VAGUES = 2; // trois façons de gagner un circuit : les tours, les zombies, ou plus aucun rival ; combien de fois plus en Survie, et ses vagues
+export const BUTS = { tour: ['Tours', 2], zombie: ['Zombies', 1.5] }; // trois façons de gagner un circuit : les tours, les zombies, ou plus aucun rival ; combien de fois plus en Survie
 for (const t of Object.values(TYPES)) {
   t.eclats ??= t.blocs;
   t.milieu = t.masse ? t.blocs[0][1] / 2 + (t.blocs[0][4] - t.blocs[0][1] / 2) : 0; // un corps mobile tourne autour de son centre

@@ -29,7 +29,7 @@ priv fn peser_moi(mut j: Jeu) {
 /// Tout s'envole autour. `retourner` : les voitures retombent sur le toit.
 priv fn secouer(mut j: Jeu, ici: solides.Vec3, rayon: f64, fort: f64, couleur: f64, degats: f64, retourner: bool) {
     j.secousse = 1.0
-    bruit_de_choc(mut j, 1.0, 2.0, false)
+    bruit_d_explosion(mut j, 1.3, 0.0)
     for i in 0..90 {
         let a = i.to_f64() / 90.0 * 2.0 * PI
         let k = rayon * 0.71
@@ -127,8 +127,9 @@ priv fn sauter(mut j: Jeu) {
     let p = j.petards[i].p
     let taille = if j.petards[i].taille != 0.0 { j.petards[i].taille } else { 0.3 }
     let blesse = j.petards[i].blesse != 0.0
+    let mien = j.petards[i].mien != 0.0
     for k in (i + 1)..j.nb_petards { j.petards[k - 1] = j.petards[k] }
     j.nb_petards -= 1
-    souffler(mut j, p, true, taille)
+    souffler(mut j, p, mien, taille)
     if blesse && !actif(j, EXPLOSIF) && ecart(p, lieu(j, MOI)) < 6.5 { abimer(mut j, j.r.degats_kamikaze / 100.0) }
 }

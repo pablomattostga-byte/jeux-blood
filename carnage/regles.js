@@ -4,7 +4,7 @@ import { Vector3, Quaternion, Matrix4 } from 'three';
 import { J, NOMS, regler, appeler, demander, vider, hex, poserLigne, prime, prise, renommer, hauteur, sol, asseoir, surRoute as rangRoute } from './pont.js';
 import { REGLAGES } from './reglages.js';
 import { SURNOMS, cleDefi } from './carriere.js';
-import { PALIERS, NEUTRE, BUTS, VAGUES, PEINTURES, VEHICULES, CARACTERES, RIVAUX, TYPES, POUVOIRS, SPECIAUX, ZOMBIES, CIRCUITS, NIVEAUX } from './monde.js';
+import { PALIERS, NEUTRE, BUTS, PEINTURES, VEHICULES, CARACTERES, RIVAUX, TYPES, POUVOIRS, SPECIAUX, ZOMBIES, CIRCUITS, NIVEAUX } from './monde.js';
 
 const borne = (x, a, b) => Math.min(b, Math.max(a, x));
 const vers = (vitesse, dt) => 1 - Math.exp(-vitesse * dt); // rapprochement indépendant de la cadence
@@ -62,7 +62,7 @@ class Voiture {
     this.profil = p; if (this.rang) this.type = p;
   }
 }
-relayer(Voiture, v => v.a, ['absente', 'rival', 'vie', 'morte', 'vaincu', 'plate', 'perdu', 'etape', 'voie', 'loin', 'attaque', 'affront', 'actif', 'gros', 'mordue', 'chute', 'pique', 'ronde', 'tranche', 'abri', 'heurte']);
+relayer(Voiture, v => v.a, ['absente', 'rival', 'vie', 'morte', 'vaincu', 'coureur', 'parcours', 'plate', 'perdu', 'etape', 'voie', 'loin', 'attaque', 'affront', 'actif', 'gros', 'mordue', 'chute', 'pique', 'ronde', 'tranche', 'abri', 'heurte']);
 relayer(Voiture, v => v.a.c, ['allure', 'glisse', 'perte', 'auSol', 'tempsAir', 'saute', 'travers', 'charge', 'palier', 'turbo', 'figure', 'volant', 'touche']);
 const troupe = Array.from({ length: RIVAUX.length + 2 }, (_, i) => new Voiture(i)), [moi, chef] = troupe, voitures = [moi], rivaux = []; // troupe : toutes, même celles qui ne courent pas à ce palier
 
@@ -158,12 +158,13 @@ const pesanteur = () => demander('pesanteur');
 
 // ---------- La partie ----------
 const COMPTES = ['zombie', 'coup', 'ecrase', 'toit', 'explosion', 'porte', 'tour', 'passerelle', 'colosse', 'sablier', 'casse', 'derapage', 'vol', 'figure', 'caisson'];
-const TITRES = ['', 'Circuit gagné', 'Mission réussie', 'Roi du carnage', 'Plus un seul rival', () => carte.mission.perdu, 'Temps écoulé', 'Plus de vies'];
-const OUVERTS = [a => `peinture « ${PEINTURES[a].nom} »`, a => CIRCUITS[a].nom, a => `mission « ${CIRCUITS[a].mission.nom} »`, (a, b) => `${CIRCUITS[a].nom} en ${NIVEAUX[b].nom}`];
+const TITRES = ['', 'Circuit gagné', 'Mission réussie', 'Roi du carnage', 'Plus un seul rival', () => carte.mission.perdu, 'Temps écoulé', 'Plus de vies', () => `${nomme(troupe[J.partie.meneur].a.f.nom)} a fini avant toi`];
+const OUVERTS = [a => ({ mot: `Peinture « ${PEINTURES[a].nom} »`, teinte: PEINTURES[a].couleur }), a => ({ mot: `Circuit « ${CIRCUITS[a].nom} »` }), a => ({ mot: `Mission « ${CIRCUITS[a].mission.nom} »` }), (a, b) => ({ mot: `« ${CIRCUITS[a].nom} » en ${NIVEAUX[b].nom}` })];
 const nomme = i => NOMS.vehicules[i], credits = n => `${n} crédits`;
 class Partie {
   get mission() { return J.partie.mission < 0 ? null : carte.mission; }
   get proie() { return J.partie.proie < 0 ? null : troupe[J.partie.proie]; }
+  get meneur() { return J.partie.meneur < 0 ? null : troupe[J.partie.meneur]; }
   get titre() { const t = TITRES[J.partie.titre]; return typeof t === 'string' ? t : t(); }
   get renforts() { return [...J.partie.renforts.subarray(0, J.partie.nbRenforts)].map(i => troupe[i]); }
   get defis() { return carte.defis.filter((_, k) => J.partie.defis >> k & 1).map(d => d.mot); } // ceux de cette partie
@@ -171,7 +172,7 @@ class Partie {
   get nouveau() { const { nouveau: k, nouveauNiveau: n, nouvelleMission: m } = J.partie; return k < 0 ? null : [k, n, !!m]; }
   get suite() { const { suite: r, suitePrime: n } = J.partie; return r < 0 ? '' : `${SURNOMS[nomme(r)]} t’a échappé et reviendra plus fort. Prime : ${credits(n)}.`; }
 }
-relayer(Partie, () => J.partie, ['sautes', 'vague', 'survie', 'vies', 'gagnee', 'verse', 'chrono', 'duree', 'score', 'jauge', 'combo', 'meilleur', 'lancee', 'compte', 'finie', 'edition', 'garage', 'pause', 'essai', 'prochaine', 'arceaux', 'volMax', 'detruite', 'restants', 'soigne', 'arrivee', 'rivalBattu']);
+relayer(Partie, () => J.partie, ['sautes', 'survie', 'vies', 'gagnee', 'verse', 'chrono', 'duree', 'score', 'jauge', 'combo', 'meilleur', 'lancee', 'compte', 'finie', 'edition', 'garage', 'pause', 'essai', 'prochaine', 'arceaux', 'volMax', 'detruite', 'restants', 'soigne', 'rivalBattu', 'place', 'contresens']);
 COMPTES.forEach((nom, k) => Object.defineProperty(Partie.prototype, nom, { get() { return J.partie.comptes[k]; }, set(x) { J.partie.comptes[k] = x; } }));
 const partie = new Partie();
 
@@ -181,7 +182,7 @@ const pouvoir = k => ({ ...POUVOIRS, ...SPECIAUX })[NOMS.pouvoirs[k]];
 const TITRE = [
   () => '', a => ['', 'Turbo', 'Super turbo', 'Méga turbo'][a], a => ['Toupie', 'Salto avant', 'Salto arrière', 'Tonneau'][a], a => `${a} figures`, a => `${a > 1.8 ? 'Vol énorme' : a > 1.2 ? 'Grand vol' : 'Vol'} ${virgule(a)} s`,
   () => 'Écrasée', nomme, () => 'Coupée en deux', a => CARACTERES[NOMS.caracteres[a]].nom, a => ZOMBIES[NOMS.zombies[a]].prime?.[2] ?? '', () => 'Colosse', (a, b) => b && pouvoir(a).survie || pouvoir(a).nom,
-  () => 'Grillée', () => 'Fauchée', () => 'Piquée', () => 'Découpée', () => 'Pulvérisée', (a, b) => `Check-point ${a}/${b}`, () => 'Raccourci',
+  () => 'Grillée', () => 'Fauchée', () => 'Piquée', () => 'Découpée', () => 'Pulvérisée', (a, b) => `Check-point ${a}/${b}`, () => 'Raccourci', () => 'Réparée', () => '+1 vie',
 ];
 const PHRASES = {
   0: (type, points, s, combo, titre, a, b, tour) => {
@@ -189,15 +190,15 @@ const PHRASES = {
     return (COMPTES[type] === 'tour' ? `Tour ${tour} !  ` : quoi && quoi + '  ') + (s ? `+${virgule(s)} s` : `+${points}`) + (combo > 1 ? `  ×${combo}` : '');
   },
   1: n => `${n} figures différentes : boost !`, 2: () => 'Raté', 3: i => `${nomme(i)} entre en course !`, 4: i => `${nomme(i)} est à toi !`, 5: (i, n) => `${SURNOMS[nomme(i)]} est fini ! Prime : ${credits(n)}`, 7: () => 'Porteur de caisson !', 9: () => 'Un traqueur te chasse !',
-  12: k => `${pouvoir(k).nom} : prêt !`, 13: k => `${pouvoir(k).nom} !`, 14: (i, k) => `${nomme(i)} : ${pouvoir(k).nom} !`, 15: vies => vies ? `Détruite, encore ${vies} vie${vies > 1 ? 's' : ''}` : 'Détruite', 16: () => 'Grimpeur ! Dérape ou saute', 18: () => 'Seconde vague !',
-  19: () => carte.mission.ordre, 20: i => `${SURNOMS[nomme(i)]} est de retour`, 21: n => `Défi réussi ! +${credits(n)}`, 22: (a, b) => `Dépôt ${a}/${b} !`, 23: () => 'Pas la place de sauter',
+  12: k => `${pouvoir(k).nom} : prêt !`, 13: k => `${pouvoir(k).nom} !`, 14: (i, k) => `${nomme(i)} : ${pouvoir(k).nom} !`, 15: vies => vies ? `Détruite, encore ${vies} vie${vies > 1 ? 's' : ''}` : 'Détruite', 16: () => 'Grimpeur ! Dérape ou saute',
+  19: () => carte.mission.ordre, 20: i => `${SURNOMS[nomme(i)]} est de retour`, 21: n => `Défi réussi ! +${credits(n)}`, 22: (a, b) => `Dépôt ${a}/${b} !`, 23: () => 'Pas la place de sauter', 24: i => `${nomme(i)} entame son dernier tour !`,
 };
 const ANNONCES = {
   1: ([hz, duree, volume, forme, attente]) => dire('note', hz, duree, volume, FORMES[forme], attente), 2: l => dire('bouffee', ...l), 3: ([force, longueur, metal]) => dire('bruitDeChoc', force, longueur, !!metal), 4: ([f]) => dire('bruitMou', f), 5: ([f]) => dire('bruitSec', f),
   6: ([x, y, z, a, b, c, couleur, ...suite]) => dire('jeter', { x, y, z }, [a, b, c], hex(couleur), ...suite), 7: ([x, y, z, couleur]) => dire('onde', { x, y, z }, hex(couleur)), 8: ([cap]) => dire('regarder', cap),
   9: ([i]) => { troupe[i].habiller(); dire('vetir', troupe[i]); }, 10: ([i, x, y, z, force]) => dire('bosseler', troupe[i], { x, y, z }, force), 11: ([i]) => dire('calciner', troupe[i]), 12: ([i]) => dire('refaire', troupe[i]), 13: ([i, face]) => dire('arracher', troupe[i], face), 14: ([i]) => dire('couper', troupe[i]),
   15: ([i, force]) => dire('filmer', troupe[i], force), 16: () => dire('paysage'), 17: ([k]) => dire('montrer', objets[k]), 18: l => dire('garnir', Object.fromEntries(NOMS.objets.map((nom, k) => [nom, l[k]]))),
-  19: ([taille, important, phrase, ...l]) => dire('annoncer', PHRASES[phrase](...l), taille, !!important), 20: ([n]) => dire('decompter', n || 'Partez !'), 21: () => dire('relire'), 22: () => { relireProgres(); garderProgres(); }, 24: ([k]) => memoire.ecrire('carnage-voiture', nomme(k)),
+  19: ([taille, important, phrase, ...l]) => dire('annoncer', PHRASES[phrase](...l), taille, !!important), 20: ([n]) => dire('decompter', n || 'Partez !'), 21: () => dire('relire'), 22: () => { relireProgres(); garderProgres(); }, 24: ([k]) => memoire.ecrire('carnage-voiture', nomme(k)), 25: ([qui, loin]) => dire('crier', qui, loin), 26: ([taille, loin]) => dire('exploser', taille, loin),
 };
 function agir(nom, ...a) { // appelle une règle, puis fait ce qu'elle annonce
   regler(R); const rendu = appeler(nom, ...a); relireProgres(); suivre(); return rendu;
@@ -214,7 +215,7 @@ let beta = false, cleProgres = '', voiture = 0;
 function lireProgres() { // en bêta, tout est ouvert, dans une sauvegarde à part : la vraie progression ne bouge pas ; « carnage-progres » garde celle d'avant la remise à zéro
   beta = !!R.beta; cleProgres = beta ? 'carnage-progres-beta' : 'carnage-progres-2';
   const dernier = CIRCUITS.length - 1, tout = { credits: 999999, voitures: VEHICULES.map(v => v.nom), ouverts: NIVEAUX.map(() => dernier) };
-  Object.assign(progres, { credits: 0, atelier: {}, speciaux: [], voitures: [VEHICULES[0].nom], rival: null, defis: [], peinture: -1, couronnes: [], carriere: {}, appris: null, ouvert: 0, ouverts: null, circuit: 0, niveau: 0, survie: false, mission: false, courses: null });
+  Object.assign(progres, { credits: 0, atelier: {}, speciaux: [], voitures: [VEHICULES[0].nom], rival: null, defis: [], peintures: null, couronnes: [], carriere: {}, appris: null, ouvert: 0, ouverts: null, circuit: 0, niveau: 0, survie: false, mission: false, courses: null });
   try { Object.assign(progres, JSON.parse(memoire.lire(cleProgres))); } catch {}
   Object.assign(progres, beta && tout);
   progres.ouverts ??= [progres.ouvert, progres.ouvert - 1]; // une sauvegarde d'avant les niveaux : ce qu'elle avait gagné ouvre « Normal »
@@ -222,6 +223,7 @@ function lireProgres() { // en bêta, tout est ouvert, dans une sauvegarde à pa
   if (!progres.courses) for (let n = NIVEAUX.length - 2; n >= 0; n--) if (progres.ouverts[n + 1] >= 0) progres.ouverts[n] = Math.max(progres.ouverts[n], Math.min(dernier, progres.ouverts[n + 1] + 1)); // un circuit ajouté après coup s'ouvre à qui a gagné le précédent
   progres.courses = NIVEAUX.map((_, n) => beta ? dernier : Math.max(progres.courses?.[n] ?? -1, progres.ouverts[n] - 1, progres.ouverts[n + 1] ?? -1)); // par niveau, la dernière course gagnée : elle ouvre la mission
   progres.appris ??= progres.credits || progres.voitures.length > 1 || progres.courses[0] >= 0 ? ['derapage', 'saut', 'figure', 'special'] : []; // qui a déjà joué connaît les gestes
+  progres.peintures ??= progres.peinture >= 0 ? Object.fromEntries(VEHICULES.map(v => [v.nom, progres.peinture])) : {}; delete progres.peinture; // avant, une seule pour toutes les voitures
   delete progres.ouvert; // par niveau, le dernier circuit ouvert (−1 : aucun)
   progres.niveau = borne(progres.niveau | 0, 0, NIVEAUX.length - 1); if (progres.ouverts[progres.niveau] < 0) progres.niveau = 0;
   progres.circuit = borne(progres.circuit | 0, 0, progres.ouverts[progres.niveau]);
@@ -230,16 +232,16 @@ function lireProgres() { // en bêta, tout est ouvert, dans une sauvegarde à pa
 const defisDe = f => CIRCUITS.flatMap((_, c) => [0, 1, 2].map(k => f(cleDefi(c, k), c * 3 + k))), CARRIERE = ['parties', 'victoires', 'temps', 'record', 'primes', 'epaves', 'zombies', 'tours', 'coupees', 'caissons'];
 function confier() { // la progression, donnée aux règles
   const p = J.progres, g = progres, r = g.rival;
-  Object.assign(p, { beta, credits: g.credits, rival: r ? NOMS.vehicules.indexOf(r.nom) : -1, force: r?.force, perdu: r?.perdu, peinture: g.peinture, circuit: g.circuit, niveau: g.niveau, survie: g.survie, mission: g.mission });
-  VEHICULES.forEach(({ nom }, v) => { p.voitures[v] = g.voitures.includes(nom); p.speciaux[v] = g.speciaux.includes(nom); PIECES.forEach((k, i) => { p.atelier[v * 3 + i] = g.atelier[nom]?.[k] ?? 0; }); });
+  Object.assign(p, { beta, credits: g.credits, rival: r ? NOMS.vehicules.indexOf(r.nom) : -1, force: r?.force, perdu: r?.perdu, circuit: g.circuit, niveau: g.niveau, survie: g.survie, mission: g.mission });
+  VEHICULES.forEach(({ nom }, v) => { p.voitures[v] = g.voitures.includes(nom); p.speciaux[v] = g.speciaux.includes(nom); p.peintures[v] = g.peintures[nom] ?? -1; PIECES.forEach((k, i) => { p.atelier[v * 3 + i] = g.atelier[nom]?.[k] ?? 0; }); });
   defisDe((cle, k) => { p.defis[k] = g.defis.includes(cle); }); NIVEAUX.forEach((_, n) => { p.couronnes[n] = g.couronnes.includes(n); p.ouverts[n] = g.ouverts[n]; p.courses[n] = g.courses[n]; });
   for (const k of CARRIERE) p.carriere[k] = g.carriere[k] ?? 0;
 }
 function relireProgres() { // et relue, telle que les règles l'ont faite
   const p = J.progres, g = progres, possede = l => VEHICULES.filter((_, v) => l[v]).map(v => v.nom);
   voiture = p.voiture;
-  Object.assign(g, { credits: p.credits, peinture: p.peinture, circuit: p.circuit, niveau: p.niveau, survie: !!p.survie, mission: !!p.mission, rival: p.rival < 0 ? null : { nom: nomme(p.rival), force: p.force, perdu: p.perdu } });
-  g.voitures = possede(p.voitures); g.speciaux = possede(p.speciaux); g.defis = defisDe((cle, k) => p.defis[k] ? cle : null).filter(Boolean); g.couronnes = [...p.couronnes.keys()].filter(n => p.couronnes[n]); g.ouverts = [...p.ouverts]; g.courses = [...p.courses];
+  Object.assign(g, { credits: p.credits, circuit: p.circuit, niveau: p.niveau, survie: !!p.survie, mission: !!p.mission, rival: p.rival < 0 ? null : { nom: nomme(p.rival), force: p.force, perdu: p.perdu } });
+  g.voitures = possede(p.voitures); g.speciaux = possede(p.speciaux); g.peintures = Object.fromEntries(VEHICULES.map(({ nom }, v) => [nom, p.peintures[v]]).filter(([, k]) => k >= 0)); g.defis = defisDe((cle, k) => p.defis[k] ? cle : null).filter(Boolean); g.couronnes = [...p.couronnes.keys()].filter(n => p.couronnes[n]); g.ouverts = [...p.ouverts]; g.courses = [...p.courses];
   VEHICULES.forEach(({ nom }, v) => { const l = p.atelier.subarray(v * 3, v * 3 + 3); if (l.some(n => n) || g.atelier[nom]) g.atelier[nom] = Object.fromEntries(PIECES.map((k, i) => [k, l[i]]).filter(([, n]) => n)); });
   if (p.carriere.parties) for (const k of CARRIERE) g.carriere[k] = p.carriere[k];
 }
@@ -271,7 +273,7 @@ const niveau = (v, nom) => J.progres.atelier[rang(v) * 3 + piece(nom)], niveauSu
 const prixPiece = nom => { const prix = voir('prix_piece', piece(nom)); return prix < 0 ? undefined : prix; }, ameliorable = nom => !!voir('ameliorable', piece(nom)), ameliorer = nom => agir('ameliorer', piece(nom)); // rien au dernier niveau
 const choisirVoiture = (k, vue) => agir('choisir', (k + VEHICULES.length) % VEHICULES.length, VUES[vue] ?? -1), essayer = (k = voiture) => agir('essayer', (k + VEHICULES.length) % VEHICULES.length);
 const acheter = () => !!agir('acheter'), acheterSpecial = () => !!agir('acheter_special');
-const peintureGagnee = k => !!voir('peinture_gagnee', k), changerPeinture = () => agir('changer_peinture');
+const peinturePermise = k => !!voir('peinture_permise', k), peindre = k => !!agir('peindre', k);
 const tousFaits = k => !!voir('tous_faits', k), primeRival = (r, n) => Math.round(prime(r.force, NIVEAUX[n].gain) * R.primeRival);
 const changerMode = () => agir('changer_mode'), changerStade = (k, n = progres.niveau) => agir('changer_stade', k, n);
 const flamber = (p, taille) => agir('flamber', p.x, p.y, p.z, taille);
@@ -301,6 +303,6 @@ agir('naitre');
 export {
   brancher, borne, vers, hasard, flamber, memoire, R, origine, base, pouvoirs, pesanteur, etat, monde, CASE, N, DEMI, carte, route, surRoute, capRoute, pointRoute, niveaux, hauteur, nature, dalle, LARGEUR, EPAISSEUR, REBORD, pistes, portes, passerelles, tablier, sol,
   RAYON, NEUTRE, moi, chef, rivaux, voitures, troupe, remettre, PALIERS, TAILLE, MILIEU, TROUPE, zombies, hausse, lieuPrise, GEANT, PORTEE, ECRASE, colosses, MORCEAUX, morceaux, flammes,
-  objets, charger, asseoir, batir, ajouts, retraits, poserObjet, oterObjet, partie, progres, beta, garderProgres, BUTS, viser3, VAGUES, tousFaits, primeRival, peintureGagnee, changerPeinture, missionOuverte, depotProche, commencer, agir,
+  objets, charger, asseoir, batir, ajouts, retraits, poserObjet, oterObjet, partie, progres, beta, garderProgres, BUTS, viser3, tousFaits, primeRival, peinturePermise, peindre, missionOuverte, depotProche, commencer, agir,
   prixReparation, reparable, payerReparation, cloturer, aMoi, niveau, niveauSuivant, essayer, voiture, choisirVoiture, acheter, prixPiece, ameliorable, ameliorer, auMaximum, aSpecial, specialAchetable, acheterSpecial, chargee, utiliser, changerMode, changerStade, rentrer, pas,
 };

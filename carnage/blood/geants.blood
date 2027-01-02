@@ -160,7 +160,7 @@ priv fn pilonner(mut j: Jeu, k: u64) {
     let loin = if d < 4.0 { 0.0 } else { d }
     let l = loin / 15.0
     j.secousse = std.f64.max(j.secousse, 1.0 / (1.0 + l * l))
-    bruit_de_choc(mut j, 1.0 / (1.0 + loin / 30.0), 1.0, false)
+    bruit_d_explosion(mut j, 0.7, loin)
     for n in 0..j.nb_voitures {
         let i = j.voitures[n].to_u64()
         let e = moins(lieu(j, i), ici)
@@ -197,8 +197,7 @@ priv fn animer_colosses(mut j: Jeu, dt: f64) {
                 continue
             }
             if signal & foule.LEVE != 0 {
-                note(mut j, 70.0, j.r.arme_colosse, 0.35, SCIE, 0.0)
-                note(mut j, 74.0, j.r.arme_colosse, 0.3, SCIE, 0.0)
+                voix(mut j, C_COLOSSE, geant_a(j, k, lieu(j, MOI)))
             }
             j.m.corps[corps_geant(k)].p = vec(j.colosses[k].b.x, j.colosses[k].b.y + 1.7, j.colosses[k].b.z)
             j.m.corps[corps_geant(k)].q = pivot(vec(0.0, 1.0, 0.0), j.colosses[k].b.cap)

@@ -3,12 +3,12 @@
 namespace pilotes
 
 /// Les caractères, dans l'ordre de `CARACTERES` (monde.js).
-const CHEF: f64 = 0.0
-const PILOTE: f64 = 1.0
+pub const CHEF: f64 = 0.0
+pub const PILOTE: f64 = 1.0
 const BELIER: f64 = 2.0
 const CRAMPON: f64 = 3.0
-const BOUCHON: f64 = 4.0
-const KAMIKAZE: f64 = 5.0
+pub const BOUCHON: f64 = 4.0
+pub const KAMIKAZE: f64 = 5.0
 const ZINZIN: f64 = 6.0
 const FROUSSARD: f64 = 7.0
 
@@ -48,12 +48,16 @@ pub struct Course {
     pub dt: f64
     /// Leur vitesse de croisière sur ce circuit.
     pub croisiere: f64
+    /// La vie sous laquelle une voiture se traîne.
+    pub a_bout: f64
     /// Le réglage, puis ce que la difficulté multiplie.
     pub agressivite: f64
     pub durete_agressivite: f64
     pub durete_allure: f64
     /// À quel point ils restent groupés autour du joueur.
     pub groupe: f64
+    /// L'allure de ceux qui font la course.
+    pub allure_course: f64
     /// Combien peuvent le suivre sur une piste.
     pub suiveurs: f64
     pub restants: f64
@@ -85,6 +89,9 @@ pub struct Pilote {
     /// Le rival attitré du joueur ; celui qu'il faut rattraper.
     pub rival: f64
     pub fuyard: f64
+    /// Court pour gagner, et son avance sur le joueur, en tours.
+    pub coureur: f64
+    pub avance: f64
     /// Sa place préférée sur la largeur de la route.
     pub voie: f64
     /// Le point de route qu'elle vise, et son sens.
@@ -108,6 +115,10 @@ pub struct Pilote {
 
 /// Son attaque est finie : à la page de faire varier au sort le temps où elle restera calme, déjà dans `humeur`.
 pub const CALME: u32 = 1
+
+/// En mètres : au-delà, une voiture abîmée ne se traîne plus.
+const HORS_DE_VUE: f64 = 120.0
+const SEMEE: f64 = 200.0
 
 /// Une place sur la largeur de la route, une vitesse, et parfois droit sur le joueur.
 @derive(Copy)
@@ -168,12 +179,20 @@ priv fn decider(t: terrain.Terrain, c: Course, mut v: Pilote) -> Plan {
     } else {
         c.durete_agressivite * if c.restants < 4.0 || v.rival != 0.0 { 2.0 } else { 1.0 }
     }
-    let portee = k.portee * c.agressivite * hargneux
+    let portee = k.portee * c.agressivite * hargneux * if v.coureur != 0.0 { 0.5 } else { 1.0 }
     let sienne = std.f64.max(0.0, c.proie.allure)
-    let meute = calcul.borner(1.0 - devant(t, v, c.proie) / 250.0 * c.groupe, 0.7, 1.45) // celles de derrière forcent, celles de devant lèvent le pied
+    let avance_route = devant(t, v, c.proie)
+    if v.piste == AUCUNE && v.attaque == 0.0 && v.fuyard == 0.0 && v.coureur == 0.0 { // trop loin, elle fait demi-tour et vient à sa rencontre : personne n'est jamais ramené d'un coup
+        if v.sens_route > 0.0 { if dist > SEMEE { v.sens_route = -1.0 } } else if dist < 90.0 { rejoindre_route(t, mut v) }
+    }
+    let meute = if v.coureur != 0.0 { // il ne lève un peu le pied que loin devant, et force quand il est derrière
+        c.allure_course * calcul.borner(1.05 - v.avance * 1.5, 0.75, 1.3)
+    } else if dist < HORS_DE_VUE { // celles de derrière forcent, celles de devant lèvent le pied
+        calcul.borner(1.0 - avance_route / 250.0 * c.groupe, 0.7, 1.45)
+    } else if v.sens_route < 0.0 { 1.3 } else if avance_route > 0.0 { if c.restants < 4.0 { 0.25 } else { 0.6 } } else { 1.6 } // hors de vue, elles l'attendent ou foncent le rejoindre
     let plan = Plan {
         voie: if nom == ZINZIN { 6.5 * std.f64.sin(c.heure * 1.2 + v.numero) } else { v.voie },
-        vite: c.croisiere * v.vitesse * c.durete_allure * meute * (0.6 + 0.4 * v.vie),
+        vite: c.croisiere * v.vitesse * c.durete_allure * meute * (if dist < HORS_DE_VUE { 0.6 + 0.4 * v.vie } else { 1.0 }),
         droit: false,
         signal: 0,
     }
@@ -291,7 +310,7 @@ priv fn pister(t: terrain.Terrain, c: Course, mut v: Pilote) {
         }
         return
     }
-    if c.proie.piste == AUCUNE { return }
+    if c.proie.piste == AUCUNE || v.coureur != 0.0 { return }
     v.guet -= c.dt
     if v.guet > 0.0 { return }
     v.guet = 0.2
@@ -361,6 +380,7 @@ pub fn conduire(t: terrain.Terrain, c: Course, mut v: Pilote) -> u32 {
     v.frein = 0.0
     pister(t, c, mut v)
     let plan = decider(t, c, mut v)
+    if v.vie <= c.a_bout && std.f64.hypot(v.p.x - c.proie.p.x, v.p.z - c.proie.p.z) < HORS_DE_VUE { plan.vite *= 0.75 } // elle se traîne : au joueur de l'achever
     let route = v.piste == AUCUNE
     let s = if route { v.sens_route } else { v.sens_piste }
     if route { progresser(t, mut v) }

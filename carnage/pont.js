@@ -3,7 +3,7 @@
 import { Color } from 'three';
 import NOYAU, { RANGS } from './noyau.js';
 import { Vecteur, Rotation } from './physique.js';
-import { ATELIER, BUTIN, BUTS, CARACTERES, CHEF_DES, CIRCUITS, DURETE, NEUTRE, NIVEAUX, PALIERS, PEINTURES, POUVOIRS, RIVAUX, SAUT, SPECIAUX, TYPES, VAGUES, VEHICULES, ZOMBIES } from './monde.js';
+import { ATELIER, BUTIN, BUTS, CARACTERES, CHEF_DES, CIRCUITS, DURETE, NEUTRE, NIVEAUX, PALIERS, PEINTURES, POUVOIRS, RIVAUX, SAUT, SPECIAUX, TYPES, VEHICULES, ZOMBIES } from './monde.js';
 
 const module = await WebAssembly.compile(Uint8Array.from(atob(NOYAU), c => c.charCodeAt(0)));
 const B = (await WebAssembly.instantiate(module)).exports;
@@ -69,7 +69,7 @@ function poserModele(v, t) {
   remplir(v.blocs, t.blocs, poserPiece); remplir(v.eclats, t.eclats, poserPiece);
 }
 function poserCircuit(v, c) {
-  Object.assign(v, { graine: c.graine, relief: c.relief, allure: c.allure, ville: !!c.ville, arene: c.arene, tours: c.but.tour, zombies: c.but.zombie, renforts: c.renforts, mission: MISSIONS.indexOf(c.mission.type), temps: c.mission.temps, combien: c.mission.combien,
+  Object.assign(v, { graine: c.graine, relief: c.relief, allure: c.allure, ville: !!c.ville, arene: c.arene, tours: c.but.tour, zombies: c.but.zombie, invites: c.invites, mission: MISSIONS.indexOf(c.mission.type), temps: c.mission.temps, combien: c.mission.combien,
     proie: NOMS.vehicules.indexOf(c.mission.proie), ensemble: c.mission.ensemble, nbDefis: c.defis.length, nbObstacles: c.obstacles.length, nbRoute: c.route.length * 2, nbChemins: c.chemins.length, nbPonts: c.passerelles.length, nbObjets: c.objets.length, nbDebris: c.debris?.length ?? 0 });
   v.obstacles.set(c.obstacles.map(o => NOMS.objets.indexOf(o))); v.route.set(c.route.flat());
   if (c.ville) { v.mailles.set(c.mailles); v.plan.set([...c.ville.join('')].map(q => PATES.indexOf(q))); }
@@ -83,7 +83,7 @@ function poserCircuit(v, c) {
   L.primes.set(Object.values(CARACTERES).map(c => c.prime ?? 1)); L.gains.set(NIVEAUX.map(n => n.gain)); L.durete.set(['agressivite', 'allure', 'solidite', 'brutalite', 'degats'].flatMap(k => DURETE[k])); L.chefDes = CHEF_DES;
   L.prix.set(NOMS.pieces.flatMap(p => ATELIER[p].prix)); L.par.set([ATELIER.moteur.par.vitesse, ATELIER.moteur.par.acceleration, ATELIER.parechocs.par.coup, ATELIER.blindage.par.degats]);
   NOMS.pouvoirs.forEach((k, i) => { L.durees[i] = pouvoirs[k].duree ?? 0; L.couleurs[i] = couleur(pouvoirs[k].couleur); });
-  L.paliers.set(PALIERS.flatMap(p => p ? [couleur(p.couleur), p.duree, ...p.prime] : [0, 0, 0, 0])); L.peintures.set(PEINTURES.flatMap(p => [couleur(p.couleur), p.metal])); L.survie.set([BUTS.tour[1], BUTS.zombie[1]]); L.vagues = VAGUES;
+  L.paliers.set(PALIERS.flatMap(p => p ? [couleur(p.couleur), p.duree, ...p.prime] : [0, 0, 0, 0])); L.peintures.set(PEINTURES.flatMap(p => [couleur(p.couleur), p.metal])); L.survie.set([BUTS.tour[1], BUTS.zombie[1]]);
   poserChemin(L.saut, { butin: SAUT }); poserChemin(L.butin, {});
   J.graine = Math.random() * 4294967296;
 }

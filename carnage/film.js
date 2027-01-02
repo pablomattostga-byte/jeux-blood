@@ -4,7 +4,7 @@ import { brancher, borne, flamber, hasard, R, moi, monde, partie, sol, voitures 
 import { gene as bouche } from './pont.js';
 import { calciner, refaire, couper } from './dessin.js';
 import { jeter } from './particules.js';
-import { bruitDeChoc } from './sons.js';
+import { bruitDeChoc, exploser } from './sons.js';
 
 const AVANT = 1.1, APRES = 1.3, TOUR = 420, PAR = 8, TROUPE = 16; // secondes gardées de part et d'autre du choc ; images gardées ; nombres par voiture ; voitures au plus
 const bobine = []; // les dernières images : { t, v: place, rotation et vie de chaque voiture, arrieres }
@@ -55,10 +55,10 @@ function passer(reel) { // avance le film ; rend le temps écoulé à l'image
     v.tourne.vmult(C.Vec3.UNIT_X, v.avant); v.tourne.vmult(C.Vec3.UNIT_Y, v.haut); v.tourne.vmult(C.Vec3.UNIT_Z, v.droite);
     v.vie = a.v[d + 7];
     const arriere = a.arrieres.find(r => r[0] === v);
-    if (v.vie <= 0 && !v.morte) { v.morte = 1; if (film.i) { flamber(v.lieu, 0.55); bruitDeChoc(0.9, 1.4); } calciner(v); if (arriere) couper(v); }
+    if (v.vie <= 0 && !v.morte) { v.morte = 1; if (film.i) { flamber(v.lieu, 0.55); exploser(1, 0); } calciner(v); if (arriere) couper(v); }
     if (arriere) { const suite = b.arrieres.find(r => r[0] === v) ?? arriere; v.arriere = { p: arriere[1].clone().lerp(suite[1], k), q: arriere[2].clone().slerp(suite[2], k) }; }
   });
-  if (!film.eclat && film.t >= prise.t) { film.eclat = true; bruitDeChoc(1, 0.4, true); for (let i = 0; i < 30; i++) jeter(moi.lieu.vadd(prise.v.lieu).scale(0.5), [hasard(8), 3 + hasard(4), hasard(8)], i % 3 ? '#ffb02e' : prise.v.profil.couleur, i % 3 ? 0.1 : 0.22, 0.8); }
+  if (!film.eclat && film.t >= prise.t) { film.eclat = true; bruitDeChoc(1, 0, true); for (let i = 0; i < 30; i++) jeter(moi.lieu.vadd(prise.v.lieu).scale(0.5), [hasard(8), 3 + hasard(4), hasard(8)], i % 3 ? '#ffb02e' : prise.v.profil.couleur, i % 3 ? 0.1 : 0.22, 0.8); }
   const { centre } = partie.film, pres = moi.lieu.distanceTo(prise.v.lieu) < 9 ? 0.35 : 0; // la victime au centre, et moi dans l'image si je suis tout près
   prise.v.lieu.lerp(moi.lieu, pres, vise); centre.lerp(vise, cadre ? Math.min(1, reel * 6) : 1, centre); cadre++;
   partie.film.angle += reel * 0.22;

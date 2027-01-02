@@ -11,7 +11,7 @@ priv fn pilote(t: terrain.Terrain, i: i64, caractere: f64) -> Pilote {
     let cap = terrain.cap_route(t, i)
     Pilote {
         p: vec(q.x, 0.5, q.z), avant: vec(std.f64.cos(cap), 0.0, -std.f64.sin(cap)), droite: vec(std.f64.sin(cap), 0.0, std.f64.cos(cap)),
-        debout: 1.0, allure: 20.0, vie: 1.0, au_sol: 4.0, numero: 3.0, caractere, vitesse: 1.0, rival: 0.0, fuyard: 0.0, voie: 2.0,
+        debout: 1.0, allure: 20.0, vie: 1.0, au_sol: 4.0, numero: 3.0, caractere, vitesse: 1.0, rival: 0.0, fuyard: 0.0, coureur: 0.0, avance: 0.0, voie: 2.0,
         etape: i.to_f64(), sens_route: 1.0, piste: AUCUNE, rang: 0.0, sens_piste: 1.0, guet: 0.0, attaque: 0.0, humeur: -1.0, rancune: 0.0,
         recule: 0.0, bloquee: 0.0, volant: 0.0, gaz: 0.0, frein: 0.0,
     }
@@ -20,7 +20,7 @@ priv fn pilote(t: terrain.Terrain, i: i64, caractere: f64) -> Pilote {
 priv fn course(t: terrain.Terrain, i: i64) -> Course {
     let q = terrain.point_route(t, i)
     Course {
-        heure: 1.0, dt: PAS, croisiere: 28.0, agressivite: 1.0, durete_agressivite: 1.0, durete_allure: 1.0, groupe: 1.0, suiveurs: 3.0, restants: 10.0,
+        heure: 1.0, dt: PAS, croisiere: 28.0, a_bout: 0.15, agressivite: 1.0, durete_agressivite: 1.0, durete_allure: 1.0, groupe: 1.0, allure_course: 1.0, suiveurs: 3.0, restants: 10.0,
         duree: 30.0, meutier: 0.0, ville: 0.0, caracteres: [Caractere { portee: 60.0, hargne: 6.0, calme: 5.0 }; 8],
         proie: Proie { p: vec(q.x, 0.5, q.z), v: ZERO, allure: 20.0, etape: i.to_f64(), voie: 0.0, loin: 0.0, piste: AUCUNE, rang: 0.0, sens_piste: 1.0 },
         attaquants: 0.0, derriere: 0.0,
@@ -64,6 +64,7 @@ test "tout seul, il suit la route et fait le tour" {
     c.caracteres[1].portee = 0.0
     let loin: f64 = 0.0
     for _ in 0..3600 {
+        c.proie.p = vec(v.p.x + 50.0, 0.5, v.p.z) // jamais loin, sinon elle ferait demi-tour
         let _ = conduire(t, c, mut v)
         rouler(mut v)
         loin = std.f64.max(loin, std.f64.sqrt(terrain.sur_route(t, v.p.x, v.p.z).d))
@@ -82,6 +83,34 @@ test "jamais toutes à la fois : la quatrième attend son tour" {
     c.attaquants = 2.0
     let _ = conduire(t, c, mut v)
     assert v.attaque == 1.0
+}
+
+test "personne n'est ramené de force : trop loin devant, il m'attend ; loin derrière, il me rattrape" {
+    let t = terrain.carre()
+    let c = course(t, 0)
+    c.caracteres[1].portee = 0.0
+    c.restants = 3.0
+    let ici = pilote(t, 5, PILOTE)
+    let loin_devant = pilote(t, 65, PILOTE)
+    let loin_derriere = pilote(t, -65, PILOTE)
+    assert ecart(loin_devant.p, c.proie.p) > HORS_DE_VUE && ecart(loin_devant.p, c.proie.p) < SEMEE && ecart(loin_derriere.p, c.proie.p) > HORS_DE_VUE && ecart(loin_derriere.p, c.proie.p) < SEMEE
+    let croise = decider(t, c, mut ici).vite
+    assert decider(t, c, mut loin_devant).vite < croise * 0.6
+    assert decider(t, c, mut loin_derriere).vite > croise * 1.2
+}
+
+test "semé, il fait demi-tour et vient à ma rencontre" {
+    let t = terrain.carre()
+    let c = course(t, 0)
+    c.caracteres[1].portee = 0.0
+    let v = pilote(t, -150, PILOTE)
+    let pres: f64 = 1000.0
+    for _ in 0..9000 {
+        let _ = conduire(t, c, mut v)
+        rouler(mut v)
+        pres = std.f64.min(pres, std.f64.hypot(v.p.x - c.proie.p.x, v.p.z - c.proie.p.z))
+    }
+    assert pres < 90.0 // là, il reprend le sens de la course, à portée de vue
 }
 
 test "son attaque finie, il se calme" {
@@ -148,6 +177,7 @@ test "monté sur une passerelle, il la suit jusqu'au bout" {
         v.avant = vec(d.cosinus, 0.0, -d.sinus)
         v.droite = vec(d.sinus, 0.0, d.cosinus)
         v.voie = 0.0
+        c.proie.p = vec(d.x + 50.0, 0.5, d.z)
         let _ = conduire(t, c, mut v)
         assert v.etape >= 20.0 && v.etape <= 90.0 && std.f64.abs(v.volant) < 0.6
     }

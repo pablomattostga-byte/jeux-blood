@@ -25,6 +25,8 @@ pub struct Reglages {
     pub braquage: f64
     pub braquage_vite: f64
     pub freinage: f64
+    /// La vitesse de pointe en marche arrière, en km/h.
+    pub recul: f64
     pub adherence: f64
     pub arriere: f64
     pub derapage: f64
@@ -211,7 +213,7 @@ priv fn mener(r: Reglages, mut a: Auto, part: f64, sur_sol: f64) {
         frein = 0.0
     } else if a.cmd.frein != 0.0 {
         frein = 0.0
-        if a.allure > 1.0 { frein = freins } else { pousse = -reprise * 0.6 * (1.0 - calcul.borner(-a.allure / 12.0, 0.0, 1.0)) }
+        if a.allure > 1.0 { frein = freins } else { pousse = -reprise * 0.8 * (1.0 - calcul.borner(-a.allure / std.f64.max(1.0, r.recul * a.profil.vitesse / 3.6), 0.0, 1.0)) }
     } else if a.cmd.gaz != 0.0 {
         frein = if a.allure < -1.0 { freins } else { 0.0 }
         pousse = reprise * (1.0 - a.perte) * std.f64.max(0.0, 1.0 - sur_sol * sur_sol)

@@ -33,22 +33,23 @@ pub fn peinture_gagnee(j: Jeu, k: u64) -> bool {
     false
 }
 
-/// La suivante parmi les gagnées, puis celle d'origine.
-pub fn changer_peinture(mut j: Jeu) {
-    let k = j.progres.peinture
-    loop {
-        k = if k >= CHEFS.to_f64() { AUCUN } else { k + 1.0 }
-        if k < 0.0 || peinture_gagnee(j, k.to_u64()) { break }
-    }
-    j.progres.peinture = k
+/// Celle-ci peut-elle se choisir ? Les libres, toujours.
+pub fn peinture_permise(j: Jeu, k: u64) -> bool { k < PEINTURES && (k > CHEFS || peinture_gagnee(j, k)) }
+
+/// Peint la voiture montrée ; -1 : sa couleur d'origine. Rend vrai si c'est fait.
+pub fn peindre(mut j: Jeu, k: f64) -> bool {
+    let v = j.progres.voiture.to_u64()
+    if !a_moi(j, v) || k >= 0.0 && !peinture_permise(j, k.to_u64()) { return false }
+    j.progres.peintures[v] = if k >= 0.0 { k } else { AUCUN }
     garder(mut j)
+    true
 }
 
 /// La voiture telle que l'atelier l'a faite ; `regard` : avec cette pièce en plus, ou son pouvoir, pour voir.
 pub fn amelioree(j: Jeu, v: u64, regard: f64) -> Fiche {
     let f = j.livre.vehicules[v].clone()
-    let p = j.progres.peinture
-    if p >= 0.0 && peinture_gagnee(j, p.to_u64()) {
+    let p = j.progres.peintures[v]
+    if p >= 0.0 && peinture_permise(j, p.to_u64()) {
         f.couleur = j.livre.peintures[p.to_u64() * 2]
         f.metal = j.livre.peintures[p.to_u64() * 2 + 1]
     }

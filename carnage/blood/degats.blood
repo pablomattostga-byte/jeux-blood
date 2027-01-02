@@ -11,10 +11,12 @@ priv fn encadrer_course(mut j: Jeu, dt: f64) {
     j.course.heure = j.heure
     j.course.dt = dt
     j.course.croisiere = j.r.allure_cible * j.livre.circuits[carte].allure / 3.6
+    j.course.a_bout = j.r.achever / 100.0
     j.course.agressivite = j.r.agressivite
     j.course.durete_agressivite = j.agressivite
     j.course.durete_allure = j.allure
     j.course.groupe = j.r.meute
+    j.course.allure_course = j.r.allure_course
     j.course.suiveurs = j.r.suiveurs
     j.course.restants = j.partie.restants
     j.course.duree = j.partie.duree
@@ -48,10 +50,11 @@ priv fn conduire(mut j: Jeu, i: u64, dt: f64) {
     let a = j.autos[i]
     let v = pilotes.Pilote {
         p, avant: a.c.avant, droite: a.c.droite, debout: a.c.haut.y, allure: a.c.allure, vie: a.vie, au_sol: a.c.au_sol, numero: i.to_f64(), caractere: a.f.caractere, vitesse: a.f.allure,
-        rival: calcul.vrai(a.rival != 0.0), fuyard: calcul.vrai(i.to_f64() == j.partie.proie && j.partie.mission == FUITE), voie: a.voie, etape: a.etape, sens_route: a.sens_route,
+        rival: calcul.vrai(a.rival != 0.0), fuyard: calcul.vrai(i.to_f64() == j.partie.proie && j.partie.mission == FUITE), coureur: a.coureur, avance: a.parcours - mon_parcours(j), voie: a.voie, etape: a.etape, sens_route: a.sens_route,
         piste: a.piste, rang: a.rang, sens_piste: a.sens_piste, guet: a.guet, attaque: a.attaque, humeur: a.humeur, rancune: a.rancune, recule: a.recule, bloquee: a.bloquee, volant: 0.0, gaz: 0.0, frein: 0.0,
     }
     let signal = pilotes.conduire(j.terrains[j.carte], j.course, mut v)
+    courser(mut j, i, v.etape - a.etape)
     j.autos[i].etape = v.etape
     j.autos[i].sens_route = v.sens_route
     j.autos[i].piste = v.piste
@@ -67,6 +70,26 @@ priv fn conduire(mut j: Jeu, i: u64, dt: f64) {
     j.autos[i].c.cmd.gaz = v.gaz
     j.autos[i].c.cmd.frein = v.frein
     if signal & pilotes.CALME != 0 { j.autos[i].humeur *= 0.6 + tirage(mut j) * 0.8 }
+    decoincer(mut j, i, dt)
+}
+
+/// Coincée depuis cinq secondes : remise à côté, comme le joueur peut le faire ; encore coincée, sur la route.
+/// Sous mes yeux, on attend plus longtemps, et elle est seulement remise à côté : personne n'apparaît ailleurs.
+priv fn decoincer(mut j: Jeu, i: u64, dt: f64) {
+    let p = lieu(j, i)
+    j.autos[i].fige += dt
+    if std.f64.hypot(p.x - j.autos[i].fige_x, p.z - j.autos[i].fige_z) > 4.0 {
+        j.autos[i].fige = 0.0
+        j.autos[i].fige_x = p.x
+        j.autos[i].fige_z = p.z
+    }
+    let ecart = std.f64.hypot(p.x - lieu(j, MOI).x, p.z - lieu(j, MOI).z)
+    if j.autos[i].fige < (if ecart < 200.0 { 11.0 } else { 5.0 }) { return }
+    j.autos[i].fige = 0.0
+    j.autos[i].piste = AUCUN
+    j.autos[i].sens_route = 1.0
+    remettre(mut j, i)
+    j.autos[i].etape = etape_ici(j, lieu(j, i).x, lieu(j, i).z)
 }
 
 // ---------- Nos voitures se cognent ----------
@@ -287,12 +310,16 @@ priv fn casser(mut j: Jeu, i: u64, avant: f64, de: Option<solides.Vec3>) {
     if avant > 0.25 && vie <= 0.25 && vie > 0.0 { perdre(mut j, i, de) }
 }
 
+/// Les zombies, les murs et les autres ne font que l'affaiblir : elle fume et se traîne, mais c'est à moi de l'achever.
 priv fn blesser(mut j: Jeu, i: u64, degats: f64) {
     if j.autos[i].morte != 0.0 { return }
     let avant = j.autos[i].vie
     let proie = if i.to_f64() == j.partie.proie && !grand(j, i) { 1.6 } else { 1.0 }
     j.autos[i].vie -= degats / (j.r.solidite * j.solidite * j.autos[i].f.solidite * proie) * (if j.autos[i].c.haut.y < 0.3 { j.r.acharnement } else { 1.0 })
-    if par_moi(j, i) { j.autos[i].affront += avant - j.autos[i].vie }
+    let plancher = if grand(j, i) || j.autos[i].rival != 0.0 { std.f64.max(1.0, j.r.achever) } else { j.r.achever } // même à zéro, un chef et mon rival ne partent que de ma main
+    if par_moi(j, i) { j.autos[i].affront += avant - j.autos[i].vie } else if i != MOI && plancher > 0.0 {
+        j.autos[i].vie = std.f64.max(j.autos[i].vie, std.f64.min(avant, plancher / 100.0))
+    }
     if j.autos[i].vie <= 0.0 {
         exploser(mut j, i)
     } else {
@@ -351,7 +378,7 @@ priv fn exploser(mut j: Jeu, i: u64) {
     if mien { compter_epave(mut j, i, en_deux) }
     if mien { filmer(mut j, i, 30.0 + (if frais { j.autos[i].force } else { 0.0 }) + (if en_deux { 20.0 } else { 0.0 }) + (if chef || j.autos[i].rival != 0.0 { 15.0 } else { 0.0 })) }
     souffler(mut j, p, mien, if chef { 1.8 } else { 1.0 })
-    if j.partie.garage == 0.0 && j.partie.mission != MEUTE && (mien || !chef && j.autos[i].rival == 0.0) { // une épave l'est pour de bon ; un chef et mon rival ne partent que de ma main
+    if j.partie.garage == 0.0 { // une épave l'est pour de bon
         j.autos[i].vaincu = 1.0
         if j.autos[i].rival != 0.0 { toucher_prime(mut j, i) }
         compter_rivaux(mut j, i)
@@ -408,7 +435,7 @@ priv fn souffler(mut j: Jeu, p: solides.Vec3, mien: bool, taille: f64) {
     flamber(mut j, p, taille)
     let l = loin / 40.0
     j.secousse = std.f64.max(j.secousse, 1.0 / (1.0 + l * l))
-    bruit_de_choc(mut j, taille / (1.0 + loin / 60.0), 1.7 * taille, false)
+    bruit_d_explosion(mut j, taille, loin)
     for k in 0..j.nb_zombies { // plus ils sont près, plus ça souffle
         let dx = j.zombies[k].b.x - p.x
         let dz = j.zombies[k].b.z - p.z
@@ -480,6 +507,7 @@ priv fn renaitre(mut j: Jeu, v: u64, i: f64, voie: f64, vie: f64) {
     j.autos[v].sens_route = 1.0
     j.autos[v].rancune = 0.0
     j.autos[v].calee = 0.0
+    j.autos[v].fige = 0.0
     j.autos[v].feu = 0.0
     j.autos[v].actif = 0.0
     j.autos[v].repit = j.r.pouvoir_chef / 2.0

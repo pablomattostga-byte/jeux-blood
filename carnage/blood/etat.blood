@@ -20,6 +20,8 @@ pub const PORTES: u64 = 10
 pub const CIRCUITS: u64 = 5
 /// Combien de voitures de chef : une par circuit, l'arène exceptée.
 pub const CHEFS: u64 = 4
+/// Les peintures : les cinq premières se gagnent.
+pub const PEINTURES: u64 = 13
 pub const AUCUN: f64 = -1.0
 
 // Les types d'objets, dans l'ordre de `TYPES` (monde.js).
@@ -123,6 +125,8 @@ pub struct Reglages {
     pub gain_passerelle: f64
     pub gain_tour: f64
     pub gain_sablier: f64
+    pub soin_sablier: f64
+    pub sabliers_vie: f64
     pub gain_casse: f64
     pub gain_zombie: f64
     pub gain_coup: f64
@@ -182,6 +186,8 @@ pub struct Reglages {
     pub ralenti: f64
     pub allure_cible: f64
     pub agressivite: f64
+    pub coureurs: f64
+    pub allure_course: f64
     pub suiveurs: f64
     pub brutalite: f64
     pub meute: f64
@@ -191,6 +197,7 @@ pub struct Reglages {
     pub usure: f64
     pub acharnement: f64
     pub temps_toit: f64
+    pub achever: f64
     pub acceleration: f64
     pub vitesse_max: f64
     pub freinage: f64
@@ -349,7 +356,7 @@ pub struct Circuit {
     pub arene: f64
     pub tours: f64
     pub zombies: f64
-    pub renforts: f64
+    pub invites: f64
     pub mission: f64
     pub temps: f64
     pub combien: f64
@@ -395,11 +402,10 @@ pub struct Livre {
     pub couleurs: [f64; 21]
     /// Les turbos : couleur, durée, secondes et points, pour les paliers 0 à 3.
     pub paliers: [f64; 16]
-    /// La couleur et le métal de chaque peinture.
-    pub peintures: [f64; 10]
-    /// Combien de fois plus de tours, et de zombies, en Survie ; et combien de vagues.
+    /// La couleur et le métal de chaque peinture : d'abord les cinq à gagner, puis les libres.
+    pub peintures: [f64; 26]
+    /// Combien de fois plus de tours, et de zombies, en Survie.
     pub survie: [f64; 2]
-    pub vagues: f64
     pub saut: Chemin
     pub butin: Chemin
     pub circuits: [Circuit; 5]
@@ -492,6 +498,9 @@ pub struct Auto {
     pub rang: f64
     pub sens_piste: f64
     pub sens_route: f64
+    /// Court pour gagner ; et ce qu'elle a parcouru, en tours.
+    pub coureur: f64
+    pub parcours: f64
     pub guet: f64
     pub attaque: f64
     pub humeur: f64
@@ -501,6 +510,10 @@ pub struct Auto {
     pub colle: f64
     pub affront: f64
     pub calee: f64
+    /// Depuis quand elle n'avance plus, et où.
+    pub fige: f64
+    pub fige_x: f64
+    pub fige_z: f64
     pub feu: f64
     /// Le pouvoir du chef : ce qu'il en reste, et le temps avant le suivant.
     pub actif: f64
@@ -618,6 +631,7 @@ pub struct Petard {
     pub t: f64
     pub taille: f64
     pub blesse: f64
+    pub mien: f64
 }
 
 /// Un choc sur une voiture : où, et de quelle force.
@@ -668,8 +682,6 @@ pub struct Partie {
     pub nb_depots: u64
     pub depots: [Depot; 16]
     pub sautes: f64
-    pub vague: f64
-    pub releve: f64
     pub survie: f64
     pub vies: f64
     pub gagnee: f64
@@ -711,7 +723,6 @@ pub struct Partie {
     pub ouverts: [Ouvert; 6]
     pub nb_renforts: u64
     pub renforts: [f64; 12]
-    pub arrivee: f64
     pub restants: f64
     pub rival_battu: f64
     pub consigne: f64
@@ -722,6 +733,11 @@ pub struct Partie {
     pub nouveau: f64
     pub nouveau_niveau: f64
     pub nouvelle_mission: f64
+    /// Ma place dans la course, et le rival le mieux placé (-1 : aucun).
+    pub place: f64
+    pub meneur: f64
+    /// Depuis combien de secondes je roule à l'envers.
+    pub contresens: f64
 }
 
 @repr(C)
@@ -753,7 +769,8 @@ pub struct Progres {
     /// Les défis gagnés, trois par circuit ; la finale gagnée, par niveau.
     pub defis: [f64; 15]
     pub couronnes: [f64; 4]
-    pub peinture: f64
+    /// Par voiture, sa peinture dans la liste ; -1 : celle d'origine.
+    pub peintures: [f64; 14]
     /// Par niveau, le dernier circuit ouvert et la dernière course gagnée ; -1 : aucun.
     pub ouverts: [f64; 4]
     pub courses: [f64; 4]

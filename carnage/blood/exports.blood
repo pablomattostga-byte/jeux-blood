@@ -75,8 +75,8 @@ pub fn carnage_acheter_special(mut j: regles.Jeu) -> u32 { oui(regles.acheter_sp
 @export("carnage_ameliorer")
 pub fn carnage_ameliorer(mut j: regles.Jeu, piece: u32) { regles.ameliorer(mut j, piece.to_u64()) }
 
-@export("carnage_changer_peinture")
-pub fn carnage_changer_peinture(mut j: regles.Jeu) { regles.changer_peinture(mut j) }
+@export("carnage_peindre")
+pub fn carnage_peindre(mut j: regles.Jeu, k: f64) -> u32 { oui(regles.peindre(mut j, k)) }
 
 @export("carnage_changer_mode")
 pub fn carnage_changer_mode(mut j: regles.Jeu) { regles.changer_mode(mut j) }
@@ -107,8 +107,8 @@ pub fn carnage_prix_piece(j: regles.Jeu, piece: u32) -> f64 { regles.prix_piece(
 @export("carnage_ameliorable")
 pub fn carnage_ameliorable(j: regles.Jeu, piece: u32) -> u32 { oui(regles.ameliorable(j, piece.to_u64())) }
 
-@export("carnage_peinture_gagnee")
-pub fn carnage_peinture_gagnee(j: regles.Jeu, k: u32) -> u32 { oui(regles.peinture_gagnee(j, k.to_u64())) }
+@export("carnage_peinture_permise")
+pub fn carnage_peinture_permise(j: regles.Jeu, k: u32) -> u32 { oui(regles.peinture_permise(j, k.to_u64())) }
 
 @export("carnage_tous_faits")
 pub fn carnage_tous_faits(j: regles.Jeu, circuit: u32) -> u32 { oui(regles.tous_faits(j, circuit.to_u64())) }

@@ -9,7 +9,7 @@ priv fn vec(x: f64, y: f64, z: f64) -> solides.Vec3 { solides.Vec3 { x, y, z } }
 /// Ceux du jeu, dans reglages.js.
 priv fn reglages() -> Reglages {
     Reglages {
-        vitesse_max: 160.0, acceleration: 11.0, vivacite: 9.0, braquage: 32.0, braquage_vite: 7.0, freinage: 24.0, adherence: 2.2, arriere: 1.04,
+        vitesse_max: 160.0, acceleration: 11.0, vivacite: 9.0, braquage: 32.0, braquage_vite: 7.0, freinage: 24.0, recul: 70.0, adherence: 2.2, arriere: 1.04,
         derapage: 0.5, roulis: 0.08, raideur: 35.0, amorti: 0.45, angle_derapage: 21.0, elan: 10.0, stabilite_air: 4.0, controle_air: 2.5, saut: 7.5,
         duree_figure: 0.6, boost_air: 5.0, redresse: 4.5, rattrape: 2.6, charge: 0.9, duree_turbo: 1.0, turbo: 10.0, sortie: 1.0, controle: 0.75,
         courbe: 16.0, amorce: 4.0, glissade: 1.6, fragilite: 0.6, temps_toit: 8.0, pesanteur: 14.0, dt: PAS,
@@ -229,6 +229,23 @@ test "une épave n'a ni moteur, ni frein, ni suspension" {
     a.morte = 1.0
     let _ = piloter(terrain.vide(), reglages(), mut a)
     assert a.roues.moteur == 0.0 && a.roues.frein_avant == 0.0 && a.roues.raideur == 0.0 && a.roues.amorti == 0.0
+}
+
+test "en marche arrière, le moteur pousse jusqu'à la pointe de recul, plus haute pour une voiture rapide, jamais au-delà" {
+    let t = terrain.vide()
+    for k in 0..30 {
+        let vite = -1.0 - k.to_f64()
+        let lente = auto(vite, 0.0)
+        let vive = auto(vite, 0.0)
+        lente.cmd.gaz = 0.0
+        lente.cmd.frein = 1.0
+        vive.cmd = lente.cmd
+        vive.profil.vitesse = 1.2
+        let _ = piloter(t, reglages(), mut lente)
+        let _ = piloter(t, reglages(), mut vive)
+        assert lente.roues.moteur <= 0.0 && vive.roues.moteur <= lente.roues.moteur
+        assert (lente.roues.moteur < 0.0) == (-vite < 70.0 / 3.6) && (vive.roues.moteur < 0.0) == (-vite < 84.0 / 3.6)
+    }
 }
 
 test "hors de la route, elle reprend moins et perd de la vitesse" {

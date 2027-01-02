@@ -25,6 +25,14 @@ pub const RELIRE: f64 = 21.0
 pub const GARDER: f64 = 22.0
 pub const CHOISIR: f64 = 24.0
 pub const CERCLER: f64 = 7.0
+pub const CRIER: f64 = 25.0
+pub const SAUTER: f64 = 26.0
+
+// Qui crie.
+pub const C_TRAQUEUR: f64 = 0.0
+pub const C_GRIMPEUR: f64 = 1.0
+pub const C_HURLEUR: f64 = 2.0
+pub const C_COLOSSE: f64 = 3.0
 
 // Les formes d'onde d'une note.
 pub const TRIANGLE: f64 = 0.0
@@ -46,12 +54,12 @@ pub const P_PROPRE: f64 = 13.0
 pub const P_CHEF: f64 = 14.0
 pub const P_DETRUITE: f64 = 15.0
 pub const P_GRIMPEURS: f64 = 16.0
-pub const P_VAGUE: f64 = 18.0
 pub const P_MISSION: f64 = 19.0
 pub const P_RETOUR: f64 = 20.0
 pub const P_DEFI: f64 = 21.0
 pub const P_DEPOT: f64 = 22.0
 pub const P_SERRE: f64 = 23.0
+pub const P_DERNIER_TOUR: f64 = 24.0
 
 // Les titres d'un gain.
 pub const SANS_TITRE: f64 = 0.0
@@ -73,6 +81,8 @@ pub const T_DECOUPEE: f64 = 15.0
 pub const T_PULVERISEE: f64 = 16.0
 pub const T_CHECK: f64 = 17.0
 pub const T_RACCOURCI: f64 = 18.0
+pub const T_REPAREE: f64 = 19.0
+pub const T_VIE: f64 = 20.0
 
 /// Ce qui ne fait que passer à l'écran s'arrête avant le reste : une annonce n'est jamais perdue pour une étincelle.
 const DECOR: u64 = 50000
@@ -185,6 +195,10 @@ priv fn fanfare(mut j: Jeu, l: [f64], duree: f64, forme: f64, pas: f64) {
 }
 priv fn bouffee(mut j: Jeu, volume: f64, grave: f64, duree: f64) { envoyer(mut j.echo, BOUFFEE, [volume, grave, duree]) }
 priv fn bruit_de_choc(mut j: Jeu, force: f64, longueur: f64, metal: bool) { envoyer(mut j.echo, TOLE, [force, longueur, calcul.vrai(metal)]) }
+/// Une explosion, de `taille` 1 pour une voiture, entendue de loin.
+priv fn bruit_d_explosion(mut j: Jeu, taille: f64, loin: f64) { envoyer(mut j.echo, SAUTER, [taille, loin]) }
+/// La voix d'un zombie dangereux, entendue de loin.
+priv fn voix(mut j: Jeu, qui: f64, loin: f64) { envoyer(mut j.echo, CRIER, [qui, loin]) }
 priv fn bruit_mou(mut j: Jeu, force: f64) { envoyer(mut j.echo, MOU, [force]) }
 priv fn bruit_sec(mut j: Jeu, force: f64) { envoyer(mut j.echo, SEC, [force]) }
 
