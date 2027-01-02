@@ -156,3 +156,20 @@ test "le colosse lève les bras, laisse le temps de reculer, puis frappe une seu
     assert coups == 1 && quand[0] >= 0.0 && quand[1] - quand[0] >= 1.0
     assert marcher(t, mut c, joueur(231.0, 0.0), false, 1.0, 1.0 / 60.0) == LOIN
 }
+
+test "un colosse ne monte jamais sur la route, où que passe le joueur" (seed: u64, mut random: std.Tape) {
+    let t = terrain.carre()
+    for _ in 0..3 {
+        let i = random.pick(t.nb_route).to_i64()
+        let q = terrain.point_route(t, i)
+        let cap = terrain.cap_route(t, i)
+        let cote = (ACCOTEMENT + 0.5 + random.pick(60).to_f64() / 10.0) * (if random.pick(2) == 0 { -1.0 } else { 1.0 })
+        let c = Colosse { x: q.x + std.f64.sin(cap) * cote, y: 0.0, z: q.z + std.f64.cos(cap) * cote, cap: 0.0, bras: 0.0, pas: 0.0, etat: MARCHE, t: 0.0, repos: 0.0 }
+        if terrain.sur_route(t, c.x, c.z).d < ACCOTEMENT * ACCOTEMENT { continue } // l'intérieur d'un virage : il n'y naît pas
+        for n in 0..120 {
+            let a = terrain.point_route(t, i - 20 + (n / 3).to_i64())
+            let _ = marcher(t, mut c, joueur(a.x, a.z), false, 1.0, 0.125)
+            assert terrain.sur_route(t, c.x, c.z).d >= ACCOTEMENT * ACCOTEMENT
+        }
+    }
+}

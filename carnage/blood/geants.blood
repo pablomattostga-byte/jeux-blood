@@ -188,7 +188,8 @@ priv fn animer_colosses(mut j: Jeu, dt: f64) {
             if j.partie.lancee == 0.0 { continue }
             j.colosses[k].b.t -= dt
             if j.colosses[k].b.t > 0.0 { continue }
-            let b = bord(mut j, 55.0, 60.0, 4.0, 6.0) // au bord de la route, assez loin devant
+            let b = bord(mut j, 55.0, 60.0, foule.ACCOTEMENT + 0.5, 6.0) // à côté de la route, assez loin devant
+            if loin_route(j, b.x, b.z) < foule.ACCOTEMENT { continue } // un virage serré : ce serait sur la route ; on réessaie
             j.colosses[k].b.x = b.x
             j.colosses[k].b.z = b.z
             j.colosses[k].b.cap = b.cap + PI

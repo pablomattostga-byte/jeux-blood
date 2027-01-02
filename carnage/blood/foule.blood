@@ -323,6 +323,9 @@ pub struct Colosse {
     pub repos: f64
 }
 
+/// À quelle distance du milieu de la route il s'arrête : elle reste libre.
+pub const ACCOTEMENT: f64 = 12.5
+
 /// Il lève les bras.
 pub const LEVE: u32 = 2
 /// Le coup touche le sol.
@@ -340,9 +343,12 @@ pub fn marcher(t: terrain.Terrain, mut c: Colosse, j: Joueur, finie: bool, armer
     if c.etat == MARCHE {
         if d < 80.0 && j.vivant {
             c.cap += calcul.borner(tour, -1.6 * dt, 1.6 * dt)
-            if d > 3.5 {
-                c.x += std.f64.cos(c.cap) * 1.3 * dt
-                c.z -= std.f64.sin(c.cap) * 1.3 * dt
+            let x = c.x + std.f64.cos(c.cap) * 1.3 * dt
+            let z = c.z - std.f64.sin(c.cap) * 1.3 * dt
+            let apres = terrain.sur_route(t, x, z).d
+            if d > 3.5 && (apres > ACCOTEMENT * ACCOTEMENT || apres > terrain.sur_route(t, c.x, c.z).d) { // il garde le bord de la route, il n'y monte pas
+                c.x = x
+                c.z = z
                 c.pas += dt * 3.5
             }
         }

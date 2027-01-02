@@ -21,6 +21,7 @@ export const REGLAGES = {
     dureeFigure: [0.6, 0.3, 1.5, 0.05, 'Durée d’une figure (s)'],
     boostFigure: [1, 0, 3, 0.1, 'Turbo à la réception (×)'],
     boostAir: [5, 0, 15, 0.5, 'Poussée en l’air par figure différente (m/s)'],
+    guideVol: [1, 0, 1, 0.1, 'Vols ramenés vers la route, après une rampe'],
     gainFigure: [0, 0, 6, 0.1, 'Temps gagné par figure (tremplins et bosses)'],
   },
   'Dérapage et vols': {

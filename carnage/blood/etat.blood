@@ -103,6 +103,8 @@ pub struct Reglages {
     pub duree_figure: f64
     pub boost_figure: f64
     pub boost_air: f64
+    /// À quel point un vol parti d'une rampe de la course se plie vers elle.
+    pub guide_vol: f64
     pub gain_figure: f64
     pub turbo: f64
     pub duree_turbo: f64
@@ -522,6 +524,8 @@ pub struct Auto {
     pub piste: f64
     pub rang: f64
     pub sens_piste: f64
+    /// Ce qui guide son vol : 0, rien ; 1, la route ; 2 et plus, une passerelle.
+    pub guide: f64
     /// Court pour gagner ; et ce qu'elle a parcouru, en tours.
     pub coureur: f64
     pub parcours: f64

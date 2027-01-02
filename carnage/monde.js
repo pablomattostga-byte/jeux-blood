@@ -222,7 +222,7 @@ const baignade = (x, z, k = 1) => [['caisson', x, z, 0, 0.9], ['sablier', x + 11
 const OBJETS_DUNES = [
   ...baignade(180, -40), ...depot(168, -46),
   // sur la route, à droite : on peut les éviter par la gauche
-  ['tremplin', 108, -195.7, 0.71], ['tremplin', 99.1, 256.9, 2.36], ['tremplin', -291.1, 106.7, 1.32],
+  ['tremplin', 108, -195.7, 0.71], ['tremplin', 273.4, 213.2, -2.28], ['tremplin', -291.1, 106.7, 1.32],
   // la ruelle : des immeubles, un bus en travers, un cul-de-sac
   ['immeuble', -165, -144, 0], ['immeuble', -141, -144, 0], ['immeuble', -117, -144, 0],
   ['immeuble', -165, -107, 0], ['immeuble', -141, -107, 0], ['immeuble', -117, -107, 0], ['immeuble', -88, -125.5, 0],
@@ -253,8 +253,8 @@ const toitCache = (x, z) => [['envol', x, z + 37, 1.57], ['hangar', x, z, 1.57],
 const poser = (nom, ...lieux) => lieux.map(([x, z]) => [nom, x, z, 0]);
 
 const PASSERELLES_SALINE = [
-  { de: 272, a: 380, cote: -1, trou: 0.55, bonus: [['horde', 0.36, 0], ['sablier', 0.575, 0, 1.2], ['baril', 0.75, 3]] },
-  { de: 712, a: 808, cote: 1, trou: 0, bonus: [['caisse', 0.4, -3], ['baril', 0.42, 3], ['horde', 0.62, 0], ['caisson', 0.8, 3.5]] },
+  { de: 300, a: 376, cote: 1, trou: 0.55, bonus: [['horde', 0.36, 0], ['sablier', 0.575, 0, 1.2], ['baril', 0.75, 3]] },
+  { de: 624, a: 736, cote: -1, trou: 0, bonus: [['caisse', 0.4, -3], ['baril', 0.42, 3], ['horde', 0.62, 0], ['caisson', 0.8, 3.5]] },
 ];
 const OBJETS_SALINE = [
   ...baignade(-60, -200), ...depot(-72, -206),
@@ -266,10 +266,10 @@ const OBJETS_SALINE = [
   ...[[20, 130], [250, -135], [-270, 120], [-110, 275], [105, 230], [135, -5], [190, -350], [350, -225], [-350, 190], [200, 350]].flatMap(([x, z]) => depot(x, z)),
 ];
 const PASSERELLES_CANYON = [
-  { de: 200, a: 302, cote: -1, trou: 0, bonus: [['horde', 0.36, 0], ['sablier', 0.575, 0], ['baril', 0.75, 3]] },
-  { de: 464, a: 572, cote: -1, trou: 0.5, bonus: [['caisse', 0.35, 2], ['sablier', 0.525, 0, 1.2], ['horde', 0.8, 0]] },
-  { de: 748, a: 850, cote: -1, trou: 0, bonus: [['caisse', 0.4, -3], ['baril', 0.42, 3], ['caisson', 0.7, 3.5]] },
-  { de: 948, a: 1044, cote: -1, trou: 0.5, bonus: [['sablier', 0.525, 0, 1.2], ['baril', 0.72, 0], ['horde', 0.8, 0]] },
+  { de: 90, a: 162, cote: 1, trou: 0, bonus: [['horde', 0.36, 0], ['sablier', 0.575, 0], ['baril', 0.75, 3]] },
+  { de: 357, a: 433, cote: 1, trou: 0.5, bonus: [['caisse', 0.35, 2], ['sablier', 0.525, 0, 1.2], ['horde', 0.8, 0]] },
+  { de: 699, a: 783, cote: 1, trou: 0, bonus: [['caisse', 0.4, -3], ['baril', 0.42, 3], ['caisson', 0.7, 3.5]] },
+  { de: 900, a: 972, cote: 1, trou: 0.5, bonus: [['sablier', 0.525, 0, 1.2], ['baril', 0.72, 0], ['horde', 0.8, 0]] },
 ];
 const OBJETS_CANYON = [
   ...baignade(-100, -120, -1), ...depot(-112, -128),

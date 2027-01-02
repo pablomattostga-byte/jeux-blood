@@ -41,6 +41,7 @@ priv fn mettre_en_scene(mut j: Jeu, scene: u32, graine: u32) {
         22 => s_acharner(mut j)
         23 => enchainer_les_megas(mut j)
         24 => patienter_au_depart(mut j)
+        25 => s_envoler(mut j)
         _ => assert false
     }
 }
@@ -826,5 +827,40 @@ priv fn enchainer_les_megas(mut j: Jeu) {
             assert (j.partie.nouveau == k.to_f64() + 1.0) == (tour == 0 && k + 1 < CIRCUITS)
             assert j.progres.ouverts[0] == 0.0 && j.progres.ouverts[1] == AUCUN && j.progres.courses[0] == AUCUN
         }
+    }
+}
+
+test "un vol parti d'une rampe de la course retombe sur la route, sans gagner ni perdre de vitesse" (seed: u64, mut random: std.Tape) {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(25, au_hasard(mut random)) }
+}
+
+priv fn s_envoler(mut j: Jeu) {
+    terrain.tracer(mut j.terrains[0], [-200.0, -200.0, 0.0, -200.0, 200.0, -200.0, 200.0, 200.0, -200.0, 200.0])
+    j.r.guide_vol = 1.0
+    let c = corps_de(MOI)
+    for essai in 0..60 {
+        let libre = essai % 6 == 5
+        let i = std.f64.floor(tirage(mut j) * 500.0)
+        let q = point_route(j, i)
+        let sens = cap_route(j, i) + (if essai % 2 == 0 { 0.0 } else { PI })
+        let cap = sens + hasard(mut j, 0.5)
+        let vite = 18.0 + tirage(mut j) * 27.0
+        j.m.corps[c].p = vec(q.x + hasard(mut j, 4.0), 9.0, q.z + hasard(mut j, 4.0))
+        j.m.corps[c].q = pivot(vec(0.0, 1.0, 0.0), cap)
+        j.m.corps[c].v = vec(std.f64.cos(cap) * vite, 0.0, -std.f64.sin(cap) * vite)
+        j.autos[MOI].c.au_sol = 0.0
+        j.autos[MOI].c.temps_air = 1.0
+        j.autos[MOI].guide = if libre { LIBRE } else { VERS_LA_ROUTE }
+        for _ in 0..110 {
+            guider_le_vol(mut j)
+            let v = j.m.corps[c].v
+            assert std.f64.abs(std.f64.hypot(v.x, v.z) - vite) < 0.001
+            j.m.corps[c].p = plus(j.m.corps[c].p, fois(v, PAS))
+        }
+        let p = lieu(j, MOI)
+        let v = j.m.corps[c].v
+        if libre { assert std.f64.abs(calcul.replier(std.f64.atan2(-v.z, v.x) - cap)) < 0.001 } else { assert loin_route(j, p.x, p.z) < LARGE }
     }
 }
