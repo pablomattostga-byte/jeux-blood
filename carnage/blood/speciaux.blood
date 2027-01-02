@@ -250,7 +250,7 @@ priv fn retomber(mut j: Jeu, i: u64, dt: f64) {
         aplatir(mut j, a)
         j.m.corps[c].w = vec(0.0, 0.0, 0.0)
     }
-    secouer(mut j, p, 9.0, 5.0, j.livre.couleurs[BOND], 6.0, false)
+    secouer(mut j, p, 14.0, 8.0, j.livre.couleurs[BOND], 30.0, true) // celles d'à côté se retournent
 }
 
 /// Elle monte, puis s'abat.
@@ -315,7 +315,7 @@ priv fn foudroyer(mut j: Jeu, i: u64, dt: f64) {
         note(mut j, 90.0, 0.25, 0.3, SCIE, 0.0)
         note(mut j, 1400.0, 0.08, 0.2, CARRE, 0.0)
         gagner_simple(mut j, G_COUP, T_GRILLEE)
-        blesser(mut j, a, 18.0)
+        blesser(mut j, a, 32.0)
     }
     for k in 0..j.nb_zombies {
         let z = zombie_la(j, k)

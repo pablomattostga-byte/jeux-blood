@@ -235,7 +235,7 @@ let beta = false, cleProgres = '', voiture = 0;
 function lireProgres() { // en bêta, tout est ouvert, dans une sauvegarde à part : la vraie progression ne bouge pas ; « carnage-progres » garde celle d'avant la remise à zéro
   beta = !!R.beta; cleProgres = beta ? 'carnage-progres-beta' : 'carnage-progres-2';
   const dernier = CIRCUITS.length - 1, tout = { credits: 999999, voitures: VEHICULES.map(v => v.nom), ouverts: NIVEAUX.map(() => dernier) };
-  Object.assign(progres, { credits: 0, atelier: {}, speciaux: [], abattus: [], voitures: [VEHICULES[0].nom], rival: null, defis: [], peintures: null, couronnes: [], carriere: {}, appris: null, megas: 0, ouvert: 0, ouverts: null, circuit: 0, niveau: 0, survie: false, mission: 0, courses: null });
+  Object.assign(progres, { credits: 0, atelier: {}, speciaux: [], abattus: [], voitures: [VEHICULES[0].nom], rival: null, defis: [], peintures: null, couronnes: [], carriere: {}, appris: null, megas: 0, domptes: [], ouvert: 0, ouverts: null, circuit: 0, niveau: 0, survie: false, mission: 0, courses: null });
   try { Object.assign(progres, JSON.parse(memoire.lire(cleProgres))); } catch {}
   Object.assign(progres, beta && tout);
   progres.ouverts ??= [progres.ouvert, progres.ouvert - 1]; // une sauvegarde d'avant les niveaux : ce qu'elle avait gagné ouvre « Normal »
@@ -257,12 +257,13 @@ function confier() { // la progression, donnée aux règles
   VEHICULES.forEach(({ nom }, v) => { p.voitures[v] = g.voitures.includes(nom); p.speciaux[v] = g.speciaux.includes(nom); p.abattus[v] = g.abattus.includes(nom); p.peintures[v] = g.peintures[nom] ?? -1; PIECES.forEach((k, i) => { p.atelier[v * 3 + i] = borne(g.atelier[nom]?.[k] | 0, 0, ATELIER[k].prix.length); }); });
   defisDe((cle, k) => { p.defis[k] = g.defis.includes(cle); }); NIVEAUX.forEach((_, n) => { p.couronnes[n] = g.couronnes.includes(n); p.ouverts[n] = g.ouverts[n]; p.courses[n] = g.courses[n]; });
   for (const k of CARRIERE) p.carriere[k] = g.carriere[k] ?? 0;
+  for (let k = 0; k < p.domptes.length; k++) p.domptes[k] = borne(g.domptes?.[k] | 0, 0, NIVEAUX.length);
 }
 function relireProgres() { // et relue, telle que les règles l'ont faite
   const p = J.progres, g = progres, possede = l => VEHICULES.filter((_, v) => l[v]).map(v => v.nom);
   voiture = p.voiture;
   Object.assign(g, { credits: p.credits, circuit: p.circuit, niveau: p.niveau, survie: !!p.survie, mission: p.mission, megas: p.megas, rival: p.rival < 0 ? null : { nom: nomme(p.rival), force: p.force, perdu: p.perdu } });
-  g.voitures = possede(p.voitures); g.speciaux = possede(p.speciaux); g.abattus = possede(p.abattus); g.peintures = Object.fromEntries(VEHICULES.map(({ nom }, v) => [nom, p.peintures[v]]).filter(([, k]) => k >= 0)); g.defis = defisDe((cle, k) => p.defis[k] ? cle : null).filter(Boolean); g.couronnes = [...p.couronnes.keys()].filter(n => p.couronnes[n]); g.ouverts = [...p.ouverts]; g.courses = [...p.courses];
+  g.voitures = possede(p.voitures); g.speciaux = possede(p.speciaux); g.abattus = possede(p.abattus); g.peintures = Object.fromEntries(VEHICULES.map(({ nom }, v) => [nom, p.peintures[v]]).filter(([, k]) => k >= 0)); g.defis = defisDe((cle, k) => p.defis[k] ? cle : null).filter(Boolean); g.couronnes = [...p.couronnes.keys()].filter(n => p.couronnes[n]); g.ouverts = [...p.ouverts]; g.courses = [...p.courses]; g.domptes = [...p.domptes];
   VEHICULES.forEach(({ nom }, v) => { const l = p.atelier.subarray(v * 3, v * 3 + 3); if (l.some(n => n) || g.atelier[nom]) g.atelier[nom] = Object.fromEntries(PIECES.map((k, i) => [k, l[i]]).filter(([, n]) => n)); });
   if (p.carriere.parties) for (const k of CARRIERE) g.carriere[k] = p.carriere[k];
 }

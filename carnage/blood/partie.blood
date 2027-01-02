@@ -283,6 +283,8 @@ priv fn debloquer(mut j: Jeu) {
     j.partie.nouveau = AUCUN
     if j.partie.mission == BOSS {
         let genre = j.livre.circuits[j.carte].lieu.genre
+        let g = genre.to_u64() - 1
+        j.progres.domptes[g] = std.f64.max(j.progres.domptes[g], j.progres.niveau + 1.0)
         if j.progres.megas < genre {
             j.progres.megas = genre
             let suivant = repaire(j, genre + 1.0)
@@ -433,7 +435,7 @@ priv fn partie_neuve(j: Jeu) -> Partie {
     let mission = if j.progres.mission == 2.0 && j.livre.circuits[j.carte].lieu.genre != 0.0 { BOSS } else if j.progres.mission != 0.0 || j.livre.circuits[j.carte].arene > 0.0 { c } else { AUCUN }
     Partie {
         comptes: [0.0; 15], mission, proie: AUCUN, nb_depots: 0, depots: j.partie.depots.clone(), sautes: 0.0, 
-        survie: calcul.vrai(j.progres.survie != 0.0 && mission == AUCUN), vies: j.r.vies, gagnee: 0.0, verse: 0.0, titre: 0.0,
+        survie: calcul.vrai(j.progres.survie != 0.0 && mission == AUCUN), vies: j.r.vies, gagnee: 0.0, reprise: calcul.vrai(mission == BOSS && j.progres.domptes[j.livre.circuits[j.carte].lieu.genre.to_u64() - 1] > j.progres.niveau), verse: 0.0, titre: 0.0,
         chrono: if mission != AUCUN { arrondi((if mission == BOSS { j.livre.circuits[j.carte].lieu.temps } else { j.livre.circuits[j.carte].temps }) * j.r.temps_mission) } else { arrondi(j.r.depart * j.livre.departs[j.progres.niveau.to_u64()]) }, duree: 0.0, score: 0.0, jauge: 0.0, muet: -1.0, combo: 0.0, meilleur: 0.0, dernier: -99.0, lancee: 0.0,
         compte: j.r.compte, gaz: 0.0, appui: 0.0, dit: 0.0, finie: 0.0, edition: 0.0, garage: 0.0, pause: j.partie.pause, essai: 0.0, prochaine: 1.0, arceaux: 0.0, nb_recents: 1.0, recents: [0.0; 3], vol_max: 0.0, detruite: 0.0, passage: AUCUN, coupee: 0.0,
         par_baril: 0.0, varie: 0.0, soigne: 0.0, nb_epaves: 0.0, epaves: [0.0; 3], defis: 0.0, nb_ouverts: 0, ouverts: [Ouvert { genre: 0.0, a: 0.0, b: 0.0 }; 6], nb_renforts: 0, renforts: [0.0; 12], restants: 0.0, rival_battu: 0.0,
@@ -596,7 +598,7 @@ priv fn rebours(mut j: Jeu, dt: f64) {
 
 /// Le score de la partie devient des crédits, une seule fois. Rend ce qui a été versé.
 pub fn encaisser_credits(mut j: Jeu) -> f64 {
-    let prime = if j.partie.gagnee == 0.0 { 0.0 } else if j.partie.mission == BOSS { j.r.credit_boss } else if j.partie.mission != AUCUN { j.r.credit_mission } else { j.r.credit_victoire }
+    let prime = if j.partie.gagnee == 0.0 { 0.0 } else if j.partie.mission == BOSS { j.r.credit_boss * (if j.partie.reprise != 0.0 { j.r.reprise_boss / 100.0 } else { 1.0 }) } else if j.partie.mission != AUCUN { j.r.credit_mission } else { j.r.credit_victoire }
     let gain = arrondi((j.partie.score * j.r.credit_score / 100.0 + prime) * gain_du_niveau(j)) - j.partie.verse
     if gain > 0.0 {
         j.partie.verse += gain

@@ -42,6 +42,7 @@ export const REGLAGES = {
   },
   'Pouvoir de la voiture': {
     armureRage: [80, 0, 100, 5, 'Rage : dégâts absorbés (%)'],
+    coupRage: [3, 1, 6, 0.5, 'Rage : force de tes coups (×)'],
     scoreSpecial: [10000, 1000, 60000, 1000, 'Score à faire pour le charger'],
     recharge: [90, 0, 300, 5, 'Temps pour qu’il se charge tout seul (s, 0 = jamais)'],
     prixSpecial: [6000, 0, 30000, 500, 'Prix à l’atelier (crédits)'],
@@ -78,6 +79,7 @@ export const REGLAGES = {
     creditVictoire: [1000, 0, 5000, 100, 'Crédits pour une course gagnée'],
     creditMission: [1500, 0, 5000, 100, 'Crédits pour une mission réussie'],
     creditBoss: [6000, 0, 20000, 500, 'Crédits pour un méga-boss abattu'],
+    repriseBoss: [25, 0, 100, 5, 'Sa prime s’il est déjà abattu (%)'],
     creditDefi: [800, 0, 5000, 100, 'Crédits pour un défi réussi'],
     primeRival: [1, 0, 5, 0.1, 'Prime de ton rival attitré (×)'],
   },

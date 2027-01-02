@@ -154,6 +154,7 @@ pub struct Reglages {
     pub credit_victoire: f64
     pub credit_mission: f64
     pub credit_boss: f64
+    pub reprise_boss: f64
     pub credit_defi: f64
     pub prime_rival: f64
     pub nombre: f64
@@ -215,6 +216,7 @@ pub struct Reglages {
     pub solidite: f64
     /// Ce que la Rage absorbe des dégâts reçus, en pour cent.
     pub armure_rage: f64
+    pub coup_rage: f64
     pub ecrasement: f64
     pub usure: f64
     pub acharnement: f64
@@ -816,6 +818,8 @@ pub struct Partie {
     pub survie: f64
     pub vies: f64
     pub gagnee: f64
+    /// Un méga-boss que j'ai déjà abattu à cette difficulté, ou plus haut : sa prime est réduite.
+    pub reprise: f64
     pub verse: f64
     pub titre: f64
     pub chrono: f64
@@ -912,6 +916,8 @@ pub struct Progres {
     pub courses: [f64; 4]
     /// Combien de méga-boss sont tombés : chacun ouvre le suivant.
     pub megas: f64
+    /// Par méga-boss, jusqu'à quelle difficulté je l'ai abattu : 0, jamais ; 1, en Facile ; 4, en Enfer.
+    pub domptes: [f64; 4]
     pub circuit: f64
     pub niveau: f64
     pub survie: f64

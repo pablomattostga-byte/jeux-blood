@@ -53,6 +53,7 @@ priv fn mettre_en_scene(mut j: Jeu, scene: u32, graine: u32) {
         34 => aller_ailleurs(mut j)
         35 => chasser_le_chef(mut j)
         36 => s_accrocher(mut j)
+        37 => refaire_un_mega(mut j)
         _ => assert false
     }
 }
@@ -1038,6 +1039,41 @@ priv fn enchainer_les_megas(mut j: Jeu) {
         }
     }
     assert !mega_ouvert(j, ARENE) && repaire(j, 5.0) == AUCUN
+}
+
+test "un méga-boss paie sa prime entière une fois par difficulté, puis un quart ; le refaire plus facile ne rapporte pas plus" {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(37, 7) }
+}
+
+/// Ce que rapporte de l'abattre à ce niveau.
+priv fn abattre_au_niveau(mut j: Jeu, niveau: f64) -> f64 {
+    j.progres.niveau = niveau
+    j.partie = partie_neuve(j)
+    vaincre(mut j, F_MISSION)
+    let gain = encaisser_credits(mut j)
+    assert encaisser_credits(mut j) == gain // jamais deux fois
+    gain
+}
+
+priv fn refaire_un_mega(mut j: Jeu) {
+    j.r.credit_boss = 6000.0
+    j.r.reprise_boss = 25.0
+    j.livre.gains = [1.0, 1.4, 2.0, 3.0]
+    j.progres.ouverts[3] = 0.0
+    j.progres.megas = 4.0
+    j.progres.mission = 2.0
+    for genre in 1..=4 {
+        let k = repaire(j, genre.to_f64())
+        j.carte = k.to_u64()
+        j.progres.circuit = k
+        assert abattre_au_niveau(mut j, 0.0) == 6000.0
+        assert abattre_au_niveau(mut j, 0.0) == 1500.0
+        assert abattre_au_niveau(mut j, 3.0) == 18000.0
+        assert abattre_au_niveau(mut j, 3.0) == 4500.0
+        assert abattre_au_niveau(mut j, 2.0) == 3000.0
+    }
 }
 
 test "le bouton fait le tour des quatre façons de jouer, et le méga-boss remplace la course par son lieu" {

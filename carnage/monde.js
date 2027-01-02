@@ -159,8 +159,8 @@ export const TYPES = {
 // Ce que donnent les caissons, à tour de rôle dans l'ordre de la carte. duree en secondes, sans durée l'effet est immédiat.
 // Le pouvoir propre à chaque voiture (special) : acheté à l'atelier, chargé par le score. court : ce qui tient sur le bouton.
 export const SPECIAUX = {
-  rage: { nom: 'Rage', court: 'Rage', duree: 8, couleur: '#ff3b1f', mot: 'tes coups font deux fois plus mal, et tu ne sens presque plus les leurs. Chaque épave ou zombie la prolonge d’une seconde.' },
-  bond: { nom: 'Puce sauteuse', court: 'Bond', couleur: '#17b5a5', mot: 'un bond géant qui retombe sur la voiture la plus proche devant toi, et l’écrase.' },
+  rage: { nom: 'Rage', court: 'Rage', duree: 8, couleur: '#ff3b1f', mot: 'tes coups font trois fois plus mal, et tu ne sens presque plus les leurs. Chaque épave ou zombie la prolonge d’une seconde.' },
+  bond: { nom: 'Puce sauteuse', court: 'Bond', couleur: '#17b5a5', mot: 'un bond géant qui écrase la voiture la plus proche devant toi, et retourne celles d’à côté.' },
   onde: { nom: 'Onde de choc', court: 'Onde', couleur: '#ffb02e', mot: 'elle saute et retombe de tout son poids. Zombies fauchés, voitures retournées à 25 m.' },
   arc: { nom: 'Court-circuit', court: 'Arc', duree: 6, couleur: '#5fe3ff', mot: 'un arc électrique frappe tout ce que tu frôles. Les voitures calent et partent en toupie.' },
   tourbillon: { nom: 'Tourbillon', court: 'Tourne', duree: 7, couleur: '#3fd6ae', mot: 'elle tourne sur elle-même, lames sorties. Tout ce qui approche est découpé et éjecté.' },
