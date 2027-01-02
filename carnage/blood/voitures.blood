@@ -472,7 +472,6 @@ priv fn arriere(j: Jeu, cote: f64) -> solides.Vec3 {
 
 /// Avant chaque pas de physique.
 priv fn piloter(mut j: Jeu, i: u64) {
-    if i == MOI { guider_le_vol(mut j) }
     lire_corps(mut j, i)
     j.autos[i].c.profil = j.autos[i].f.profil
     if i == MOI { adapter(mut j) }
@@ -625,7 +624,6 @@ priv fn subir(mut j: Jeu, i: u64, quoi: u32, c: conduite.Instant) {
     if quoi & (conduite.FIGURES | conduite.VOL | conduite.TOMBE) != 0 { j.partie.vol_max = std.f64.max(j.partie.vol_max, c.vol) }
     if quoi & conduite.FIGURES != 0 { recevoir(mut j, c.vol, c.net > 0.3) }
     if quoi & conduite.VOL != 0 { gagner(mut j, G_VOL, c.vol * j.r.gain_vol, prix_du_vol(c.vol), T_VOL, c.vol, 0.0) }
-    if quoi & (conduite.FIGURES | conduite.VOL) != 0 { rebondir(mut j, c.vol) }
     if quoi & conduite.TOMBE != 0 { rater(mut j) }
     if quoi & conduite.TOIT != 0 { gagner_simple(mut j, G_TOIT, SANS_TITRE) }
     if quoi & conduite.REDRESSER != 0 { remettre(mut j, i) }
