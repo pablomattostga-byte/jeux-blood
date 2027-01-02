@@ -250,14 +250,20 @@ pub struct Fiche {
     pub profil: conduite.Profil
     pub coup: f64
     pub terrain: f64
+    /// Ce que le sable lui coûte ; en dessous de zéro, il la pousse.
+    pub sable: f64
+    /// Ce que vaut son adhérence sur la route, et ailleurs.
+    pub route: f64
+    pub hors: f64
     /// Ce que l'eau lui coûte ; en dessous de zéro, elle la pousse.
     pub eau: f64
     pub degats: f64
     /// Longueur, hauteur, largeur ; puis celles de la cabine, et son avancée.
     pub caisse: [f64; 3]
     pub cabine: [f64; 4]
-    /// Son pouvoir (0 : rage…), ou -1.
+    /// Son pouvoir (0 : rage…), ou -1 tant qu'il n'est pas acheté ; et son atout, compté pareil, qu'elle a toujours.
     pub special: f64
+    pub atout: f64
     pub couleur: f64
     pub metal: f64
     pub prix: f64
@@ -540,6 +546,16 @@ pub struct Auto {
     pub ronde: f64
     pub proie: f64
     pub tranche: f64
+    /// Où en est la boule de la Massue quand elle dérape : 0, rangée ; 1, tendue vers l'extérieur.
+    pub balant: f64
+    /// Sa boule passe par-dessus la cabine : 0, non ; 1, elle touche le sol devant ; 2, elle est revenue.
+    pub pilon: f64
+    /// L'élan qui la porte ; depuis quand je freine ; jusqu'à quand son poids gêne la marche arrière.
+    pub lance_boule: f64
+    pub freine: f64
+    pub alourdie: f64
+    /// L'adhérence du sol où je roule.
+    pub prise: f64
     /// Quand et où elle a été remise en place.
     pub remise: f64
     pub remise_x: f64
@@ -824,6 +840,14 @@ pub struct Jeu {
     pub degats: f64
     pub lenteur: f64
     pub secousse: f64
+    /// Ma voiture passe au travers de ce qu'elle touche jusqu'à la fin de l'instant : son élan d'avant le choc.
+    pub perce: f64
+    pub elan_v: solides.Vec3
+    pub elan_w: solides.Vec3
+    /// Jusqu'à quand les autres voitures passent sous la mienne.
+    pub dessus: f64
+    /// La Guillotine était lancée à l'instant d'avant.
+    pub lancee: f64
     pub chocs: f64
     pub brume: f64
     /// Le dernier bruit de choc ; le dernier coup entre voitures ; les chocs déjà vus par les grimpeurs.

@@ -27,36 +27,37 @@ export const ATELIER = {
 
 // Les véhicules à choisir. Chaque chiffre multiplie le réglage général ; ce qui n'est pas écrit vaut 1.
 // masse, vitesse, acceleration, direction, adherence, coup (dégâts et projection),
-// terrain (vitesse perdue hors de la route), eau (celle perdue dans un bassin ; en dessous de 0, l'eau la pousse) ; en dérapage : controle (serrer ou élargir au volant), courbe, angle,
-// charge (plus petit = turbo plus vite prêt), turbo.
+// terrain (vitesse perdue hors de la route), sable et eau (de même, là ; en dessous de 0, ils la poussent), route et hors (adhérence sur la route, et ailleurs) ; en dérapage : controle (serrer ou élargir au volant), courbe, angle,
+// charge (plus petit = turbo plus vite prêt), rose (de même, pour le troisième palier seulement), turbo ; vol (figures et boosts en l'air).
+// Chacune a son atout, que « mot » annonce ; ceux qui ne sont pas des chiffres sont dans blood/atouts.blood.
 export const VEHICULES = [
-  { nom: 'Teigne', special: 'rage', mot: 'Bonne partout, facile à prendre en main.', couleur: '#e0451f', ...FORMES.teigne },
-  { nom: 'Puce', special: 'bond', prix: 1000, mot: 'Vive et agile, elle se faufile. Mais elle rebondit sur les grosses.', couleur: '#17b5a5', ...FORMES.buggy,
-    masse: 0.6, vitesse: 0.92, acceleration: 1.25, adherence: 1.4, coup: 0.7, terrain: 0.8, eau: 1.1, controle: 1.15, courbe: 1.15 },
-  { nom: 'Toupie', special: 'tourbillon', prix: 1500, mot: 'Trois roues et le tournis. Elle vire sur place, et se couche pour un rien.', couleur: '#2fa88a', ...FORMES.toupie,
-    masse: 0.5, vitesse: 0.95, acceleration: 1.3, direction: 1.2, adherence: 1.2, coup: 0.65, terrain: 0.9, eau: 1.2, controle: 1.3, courbe: 1.3, angle: 1.2, charge: 0.85, degats: 1.1, roulis: 1.3 },
-  { nom: 'Scorpion', special: 'dard', prix: 2000, mot: 'Né dans les dunes : le sable le freine à peine. Mais il casse vite.', couleur: '#e8d414', ...FORMES.scorpion,
-    masse: 0.75, acceleration: 1.15, adherence: 1.1, coup: 0.75, terrain: 0.25, eau: 1.3, controle: 1.1, courbe: 1.05, angle: 1.15, degats: 1.15 },
+  { nom: 'Teigne', special: 'rage', mot: 'Bonne partout. Ses enchaînements durent presque deux fois plus longtemps.', couleur: '#e0451f', ...FORMES.teigne },
+  { nom: 'Puce', special: 'bond', prix: 1000, mot: 'Vive et agile. Ses figures et ses boosts en l’air comptent double.', couleur: '#17b5a5', ...FORMES.buggy,
+    masse: 0.6, vitesse: 0.92, acceleration: 1.25, adherence: 1.4, coup: 0.7, terrain: 0.8, eau: 1.1, controle: 1.15, courbe: 1.15, vol: 2 },
+  { nom: 'Toupie', special: 'tourbillon', prix: 1500, mot: 'Elle vire sur place, et son boost rose arrive bien plus tôt. Mais un rien la couche.', couleur: '#2fa88a', ...FORMES.toupie,
+    masse: 0.5, vitesse: 0.95, acceleration: 1.3, direction: 1.2, adherence: 1.2, coup: 0.65, terrain: 0.9, eau: 1.2, controle: 1.3, courbe: 1.3, angle: 1.2, charge: 0.85, rose: 0.25, degats: 1.1, roulis: 1.3 },
+  { nom: 'Scorpion', special: 'dard', prix: 2000, mot: 'Né dans les dunes : il va plus vite dans le sable que sur la route. Mais il casse vite.', couleur: '#e8d414', ...FORMES.scorpion,
+    masse: 0.75, acceleration: 1.15, adherence: 1.1, coup: 0.75, terrain: 0.25, sable: -0.5, eau: 1.3, controle: 1.1, courbe: 1.05, angle: 1.15, degats: 1.15 },
   { nom: 'Anguille', special: 'arc', prix: 2500, mot: 'Dans l’eau, elle va deux fois plus vite. Le turbo monte vite, mais elle cogne peu.', couleur: '#e2437f', ...FORMES.anguille,
     masse: 0.85, vitesse: 1.1, coup: 0.8, terrain: 1.3, eau: -2, controle: 1.2, courbe: 1.1, angle: 1.3, charge: 0.75 },
-  { nom: 'Bourrasque', special: 'souffle', prix: 3000, mot: 'Elle glisse partout pareil, sable ou route. Prévois loin : elle ne freine pas.', couleur: '#1f7a8c', ...FORMES.bourrasque,
-    masse: 0.9, vitesse: 1.06, adherence: 0.6, coup: 0.9, terrain: 0.05, eau: 0, controle: 1.1, angle: 1.3, charge: 0.8, frein: 0.5 },
-  { nom: 'Enclume', special: 'onde', prix: 4000, mot: 'Lente à lancer, pénible à dévier. Rien ne l’arrête, pas même le sable.', couleur: '#d99a1c', ...FORMES.enclume,
+  { nom: 'Bourrasque', special: 'souffle', prix: 3000, mot: 'Ni l’eau ni le sable ne la ralentissent. Prévois loin : elle ne freine pas.', couleur: '#1f7a8c', ...FORMES.bourrasque,
+    masse: 0.9, vitesse: 1.06, adherence: 0.6, coup: 0.9, terrain: 0.05, sable: 0, eau: 0, controle: 1.1, angle: 1.3, charge: 0.8, frein: 0.5 },
+  { nom: 'Enclume', special: 'onde', prix: 4000, mot: 'Lente à lancer, pénible à dévier. Percuter un rival ne lui prend pas un km/h.', couleur: '#d99a1c', ...FORMES.enclume,
     masse: 2.4, vitesse: 0.9, acceleration: 0.8, direction: 0.8, adherence: 0.85, coup: 1.6, terrain: 0.4, eau: 0.6, controle: 0.7, courbe: 0.85, angle: 0.8, charge: 1.2, degats: 0.75 },
-  { nom: 'Guillotine', special: 'couperet', prix: 5000, mot: 'La plus rapide sur la route. Perdue dans le sable, et fragile comme du verre.', couleur: '#ece4d2', ...FORMES.guillotine,
-    masse: 0.7, vitesse: 1.22, acceleration: 1.25, direction: 1.1, adherence: 1.35, coup: 0.8, terrain: 1.3, eau: 1.5, controle: 0.9, courbe: 1.1, angle: 0.8, charge: 1.15, degats: 1.5 },
-  { nom: 'Mastodonte', special: 'pietinement', prix: 6500, mot: 'Haut perché, il se moque du terrain. Mais dans les virages, il penche.', couleur: '#6c3fd0', ...FORMES.mastodonte,
-    masse: 2.2, vitesse: 0.95, acceleration: 0.95, direction: 0.9, adherence: 0.95, coup: 1.5, terrain: 0.15, eau: 0.3, controle: 0.75, courbe: 0.9, charge: 1.15, degats: 0.8, roulis: 1.5 },
-  { nom: 'Faucheuse', special: 'moisson', prix: 8000, mot: 'Lente et large, elle récolte tout ce qui marche, et souvent ce qui roule.', couleur: '#e07a1c', ...FORMES.faucheuse,
+  { nom: 'Guillotine', special: 'couperet', prix: 5000, mot: 'Lancée à fond sur la route, plus aucun zombie ne l’arrête. Perdue ailleurs, et fragile.', couleur: '#ece4d2', ...FORMES.guillotine,
+    masse: 0.7, vitesse: 1.35, allure: 1.22, acceleration: 1.45, direction: 1.1, adherence: 1.35, route: 1.25, coup: 0.8, terrain: 1.3, eau: 1.5, controle: 0.9, courbe: 1.1, angle: 0.8, charge: 1.15, turbo: 0.7, degats: 1.5 },
+  { nom: 'Mastodonte', special: 'pietinement', prix: 6500, mot: 'À l’aise partout hors des routes. Un rival déjà mal en point, il lui roule dessus.', couleur: '#6c3fd0', ...FORMES.mastodonte,
+    masse: 2.2, vitesse: 0.95, acceleration: 0.95, direction: 0.9, adherence: 0.95, coup: 1.5, terrain: 0.1, hors: 1.25, eau: 0.3, controle: 0.75, courbe: 0.9, charge: 1.15, degats: 0.8, roulis: 1.5 },
+  { nom: 'Faucheuse', special: 'moisson', prix: 8000, mot: 'Lente et large. Chaque zombie fauché la répare un peu.', couleur: '#e07a1c', ...FORMES.faucheuse,
     masse: 2.8, vitesse: 0.86, acceleration: 0.8, direction: 0.8, adherence: 0.9, coup: 1.8, terrain: 0.4, eau: 0.6, controle: 0.65, courbe: 0.8, angle: 0.8, charge: 1.25, degats: 0.8 },
   // Les voitures des chefs : pas à vendre, on les gagne en détruisant le chef du circuit (chef : ce qu'il vaut comme adversaire)
-  { nom: 'Broyeuse', special: 'machoires', trophee: 0, mot: 'Treize tonnes de mauvaise humeur. Elle pousse tout ce qui dépasse.', couleur: '#7d8a2e', ...FORMES.benne,
+  { nom: 'Broyeuse', special: 'machoires', trophee: 0, mot: 'Treize tonnes. Elle traverse caisses, murets et conteneurs, et s’en répare.', couleur: '#7d8a2e', ...FORMES.benne,
     masse: 3.2, vitesse: 0.88, acceleration: 0.75, direction: 0.75, adherence: 0.85, coup: 2, terrain: 0.3, eau: 0.5, controle: 0.6, courbe: 0.8, angle: 0.8, charge: 1.3, degats: 0.7, chef: { masse: 3.4, solidite: 6, allure: 1 } },
-  { nom: 'Brasier', special: 'feu', trophee: 1, mot: 'Longue et rapide en ligne droite. Prévois large dans les virages.', couleur: '#c4271a', ...FORMES.pompier,
+  { nom: 'Brasier', special: 'feu', trophee: 1, mot: 'Rapide en ligne droite. Les explosions ne lui font rien : elles la poussent.', couleur: '#c4271a', ...FORMES.pompier,
     masse: 2.6, vitesse: 1.12, acceleration: 0.95, direction: 0.75, adherence: 0.9, coup: 1.6, terrain: 0.6, eau: 0.3, controle: 0.7, courbe: 0.85, angle: 0.9, charge: 1.1, degats: 0.75, chef: { masse: 2.8, solidite: 7, allure: 1.12 } },
-  { nom: 'Corbillard', special: 'cortege', trophee: 2, mot: 'Lourd, vif et solide : le dernier véhicule que tes rivaux verront.', couleur: '#3a3342', ...FORMES.corbillard,
+  { nom: 'Corbillard', special: 'cortege', trophee: 2, mot: 'Lourd et vif. Chaque rival détruit lui rend de la vie et le relance.', couleur: '#3a3342', ...FORMES.corbillard,
     masse: 2, vitesse: 1.12, acceleration: 1.2, adherence: 1.1, coup: 1.7, terrain: 0.6, eau: 0.8, controle: 1, courbe: 1, degats: 0.7, chef: { masse: 2.4, solidite: 6, allure: 1.2 } },
-  { nom: 'Massue', special: 'boulet', trophee: 3, mot: 'Une grue de démolition qui n’a jamais su s’arrêter au bon immeuble.', couleur: '#2b5fa8', ...FORMES.grue,
+  { nom: 'Massue', special: 'boulet', trophee: 3, mot: 'Sa boule suit l’élan : sur le côté en dérapage, droit devant si tu piles.', couleur: '#2b5fa8', ...FORMES.grue,
     masse: 2.9, vitesse: 1, acceleration: 0.9, direction: 0.9, adherence: 1, coup: 1.9, terrain: 0.4, eau: 0.5, controle: 0.85, courbe: 0.95, angle: 1, charge: 1.05, degats: 0.65, chef: { masse: 3.2, solidite: 7.5, allure: 1.18 } },
 ];
 
@@ -87,8 +88,8 @@ export const CHEF_DES = 1, CHEFS = 4; // CHEFS : combien de voitures de chef, un
 
 // La meute : les voitures du garage, une de chaque, repeintes en couleurs usées. Ce qu'elles valent vient de leur fiche ; seul le caractère change.
 const rival = (nom, des, caractere, couleur) => {
-  const { masse = 1, vitesse = 1, degats = 1, modele, caisse, cabine, capot } = VEHICULES.find(v => v.nom === nom);
-  return { nom, des, caractere, couleur, modele, caisse, cabine, capot, masse, solidite: masse ** 0.7 / degats, allure: vitesse };
+  const { masse = 1, vitesse = 1, allure = vitesse, degats = 1, modele, caisse, cabine, capot } = VEHICULES.find(v => v.nom === nom);
+  return { nom, des, caractere, couleur, modele, caisse, cabine, capot, masse, solidite: masse ** 0.7 / degats, allure };
 };
 export const RIVAUX = [
   rival('Anguille', 0, 'pilote', '#4a7f9c'), rival('Toupie', 0, 'zinzin', '#c9a24f'), rival('Teigne', 0, 'crampon', '#5f6f4a'), rival('Guillotine', 0, 'pilote', '#4b4a55'), rival('Puce', 0, 'froussard', '#b0753c'),
@@ -116,9 +117,11 @@ export const TYPES = {
   tour: { libelle: 'Grande tour', masse: 0, blocs: [[16, 42, 16, 0, 16, 0, '#7d7a86']] },
   boutique: { libelle: 'Boutiques', masse: 0, blocs: [[26, 9, 12, 0, 1.5, 0, '#a08a78']] },
   pavillon: { libelle: 'Maison', masse: 0, blocs: [[13, 7, 9, 0, 1.5, 0, '#d8d2c4']] },
-  muret: { libelle: 'Muret de béton', masse: 0, blocs: [[5, 1.9, 0.9, 0, 0.35, 0, '#a5a09a']] },
+  muret: { libelle: 'Muret de béton', masse: 0, prime: [0, 10], blocs: [[5, 1.9, 0.9, 0, 0.35, 0, '#a5a09a']], eclats: [ // seule la Broyeuse le casse, comme le conteneur
+    [1.3, 0.7, 0.8, -1.7, 0.35, 0, '#a5a09a'], [1.1, 0.6, 0.8, -0.4, 0.3, 0, '#948f89'], [1.4, 0.8, 0.8, 1.1, 0.4, 0, '#b0aba5'], [0.9, 0.6, 0.7, 2, 0.9, 0, '#a5a09a'], [1, 0.5, 0.7, -1.2, 1, 0, '#b0aba5'], [0.9, 0.45, 0.7, 0.3, 1, 0, '#948f89']] },
   rocher: { libelle: 'Rocher', masse: 0, blocs: [[3.9, 3.6, 3.3, 0, 0.5, 0, '#a08c72']] },
-  conteneur: { libelle: 'Conteneur', masse: 0, blocs: [[9, 3.2, 2.5, 0, 1, 0, '#8a4a26']] },
+  conteneur: { libelle: 'Conteneur', masse: 0, prime: [0, 20], blocs: [[9, 3.2, 2.5, 0, 1, 0, '#8a4a26']], eclats: [
+    [4.2, 2.4, 0.12, -2.1, 1.3, 1.2, '#8a4a26'], [4.2, 2.4, 0.12, 2.1, 1.3, 1.2, '#7c4222'], [4.2, 2.4, 0.12, -2.1, 1.3, -1.2, '#7c4222'], [4.2, 2.4, 0.12, 2.1, 1.3, -1.2, '#8a4a26'], [4.4, 0.12, 2.4, -2.2, 2.6, 0, '#96532c'], [4.4, 0.12, 2.4, 2.2, 2.6, 0, '#8a4a26'], [0.12, 2.4, 2.3, 4.4, 1.3, 0, '#6e3a1e'], [0.12, 2.4, 2.3, -4.4, 1.3, 0, '#6e3a1e']] },
   garee: { libelle: 'Voiture garée', masse: 800, blocs: [[4, 1.15, 1.8, 0, 0.72, 0, '#8d8a94']] },
   bus: { libelle: 'Camion en travers', masse: 2500, blocs: [[10, 2.9, 2.6, 0, 1.55, 0, '#c98f2b']] },
   caisse: { libelle: 'Caisse', masse: 50, casse: 4, prime: [0.3, 5], blocs: [[1.4, 1.4, 1.4, 0, 0.7, 0]], eclats: [
@@ -369,7 +372,7 @@ export const CIRCUITS = [
 ].map((c, i) => ({ ...c, defis: DEFIS[i] }));
 
 // ---------- Ce que les règles et la page partagent ----------
-export const NEUTRE = { masse: 1, vitesse: 1, acceleration: 1, direction: 1, adherence: 1, coup: 1, controle: 1, courbe: 1, angle: 1, charge: 1, turbo: 1, terrain: 1, eau: 1, degats: 1, frein: 1, roulis: 1, plus: [] };
+export const NEUTRE = { masse: 1, vitesse: 1, acceleration: 1, direction: 1, adherence: 1, coup: 1, controle: 1, courbe: 1, angle: 1, charge: 1, turbo: 1, vol: 1, rose: 1, recul: 1, terrain: 1, route: 1, hors: 1, eau: 1, degats: 1, frein: 1, roulis: 1, plus: [] };
 export const PALIERS = [null, { couleur: '#4ab8ff', duree: 0.6, prime: [0.5, 20] }, { couleur: '#ff9a1f', duree: 1.1, prime: [1, 50] }, { couleur: '#ff4fd8', duree: 1.7, prime: [2, 120] }]; // les trois turbos du dérapage ; prime : secondes et points
 export const BUTS = { tour: ['Tours', 2], zombie: ['Zombies', 1.5] }; // trois façons de gagner un circuit : les tours, les zombies, ou plus aucun rival ; combien de fois plus en Survie
 for (const t of Object.values(TYPES)) {

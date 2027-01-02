@@ -62,7 +62,7 @@ class Voiture {
     this.profil = p; if (this.rang) this.type = p;
   }
 }
-relayer(Voiture, v => v.a, ['absente', 'rival', 'vie', 'morte', 'vaincu', 'coureur', 'parcours', 'plate', 'perdu', 'etape', 'voie', 'loin', 'attaque', 'affront', 'actif', 'gros', 'mordue', 'chute', 'pique', 'ronde', 'tranche', 'abri', 'heurte']);
+relayer(Voiture, v => v.a, ['absente', 'rival', 'vie', 'morte', 'vaincu', 'coureur', 'parcours', 'plate', 'perdu', 'etape', 'voie', 'loin', 'attaque', 'affront', 'actif', 'gros', 'mordue', 'chute', 'pique', 'ronde', 'balant', 'pilon', 'tranche', 'abri', 'heurte']);
 relayer(Voiture, v => v.a.c, ['allure', 'glisse', 'perte', 'auSol', 'tempsAir', 'saute', 'travers', 'charge', 'palier', 'turbo', 'surPlace', 'figure', 'volant', 'touche']);
 const troupe = Array.from({ length: RIVAUX.length + 2 }, (_, i) => new Voiture(i)), [moi, chef] = troupe, voitures = [moi], rivaux = []; // troupe : toutes, même celles qui ne courent pas à ce palier
 

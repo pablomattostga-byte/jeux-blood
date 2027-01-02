@@ -205,6 +205,10 @@ priv fn heurter(mut j: Jeu) {
     let l = std.f64.hypot(dx, dz)
     let x = dx / l
     let z = dz / l
+    if atout(j, PIETINEMENT) && force > 8.0 && j.autos[i].morte == 0.0 && j.autos[i].vie < ECRASABLE && !grand(j, i) {
+        rouler_dessus(mut j, i)
+        return
+    }
     let masse = j.autos[MOI].f.profil.masse
     let coup = j.autos[MOI].f.coup * (if actif(j, RAGE) { 2.0 } else { 1.0 })
     let lance = force * coup / std.f64.max(1.0, std.f64.sqrt(j.autos[i].f.profil.masse)) // les lourdes volent moins
@@ -214,7 +218,7 @@ priv fn heurter(mut j: Jeu) {
     j.m.corps[c].v.y += lance * j.r.soulevement
     j.m.corps[c].w.x += z * lance * j.r.culbute // le toit part dans le sens du coup
     j.m.corps[c].w.z -= x * lance * j.r.culbute
-    let part = std.f64.min(0.95, j.r.percee * std.f64.sqrt(masse))
+    let part = if atout(j, ONDE) { 1.0 } else { std.f64.min(0.95, j.r.percee * std.f64.sqrt(masse)) }
     let w = elan(j, MOI)
     let m = vec(w.x + (j.ma_vitesse.x - w.x) * part, w.y + (j.ma_vitesse.y - w.y) * part, w.z + (j.ma_vitesse.z - w.z) * part)
     j.m.corps[corps_de(MOI)].v = m
@@ -397,6 +401,10 @@ priv fn compter_epave(mut j: Jeu, i: u64, en_deux: bool) {
     let titre = if grand(j, i) { T_VEHICULE } else if en_deux { T_EN_DEUX } else if k > 1.0 { T_CARACTERE } else { SANS_TITRE }
     gagner(mut j, G_EXPLOSION, j.r.gain_explosion * std.f64.min(k, 2.0), 200.0 * k + (if en_deux { 200.0 } else { 0.0 }), titre, if titre == T_VEHICULE { j.autos[i].f.nom } else { sorte }, 0.0)
     j.lenteur = std.f64.max(j.lenteur, 0.6 * j.r.ralenti)
+    if atout(j, CORTEGE) { // chaque mort la nourrit
+        soigner(mut j, 0.12)
+        relancer(mut j, 1.1)
+    }
 }
 
 /// Le chef du circuit est détruit de ma main : sa voiture est à moi.
@@ -462,6 +470,10 @@ priv fn souffler(mut j: Jeu, p: solides.Vec3, mien: bool, taille: f64) {
         let d = moins(lieu(j, i), p)
         let l = norme(d)
         if l < 0.1 || l > 9.0 * large || j.autos[i].morte != 0.0 || i == MOI && actif(j, EXPLOSIF) { continue }
+        if i == MOI && atout(j, FEU) { // le souffle la porte au lieu de la renverser
+            relancer(mut j, 1.1)
+            continue
+        }
         let force = (9.0 * large - l) / std.f64.max(1.0, j.m.corps[c].masse / 1000.0)
         j.m.corps[c].v.x += d.x / l * force
         j.m.corps[c].v.z += d.z / l * force

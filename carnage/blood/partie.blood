@@ -65,7 +65,7 @@ pub fn gagner(mut j: Jeu, type: u64, secondes: f64, points: f64, titre: f64, a: 
     j.partie.comptes[type] += 1.0
     let fait = j.partie.comptes[type]
     if (type == G_TOUR || type == G_ZOMBIE) && j.partie.mission == AUCUN && fait == viser3(j, j.carte, type == G_ZOMBIE) { vaincre(mut j, F_CIRCUIT) }
-    let suite = j.partie.duree - j.partie.dernier < j.r.temps_combo
+    let suite = j.partie.duree - j.partie.dernier < j.r.temps_combo * (if atout(j, RAGE) { PATIENCE } else { 1.0 })
     let temps = secondes
     if type == G_DERAPAGE || type == G_FIGURE { // profite de l'enchaînement sans le nourrir : tourner en rond ne paie pas
         j.partie.combo = if suite { j.partie.combo } else { 1.0 }

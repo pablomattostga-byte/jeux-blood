@@ -22,7 +22,7 @@ priv fn auto(vite: f64, hauteur: f64) -> Auto {
         p: vec(0.0, hauteur, 0.0), q: solides.Quat { x: 0.0, y: 0.0, z: 0.0, w: 1.0 }, v: vec(vite, 0.0, 0.0), w: ZERO,
         avant: vec(1.0, 0.0, 0.0), haut: vec(0.0, 1.0, 0.0), droite: vec(0.0, 0.0, 1.0), prevue: vec(vite, 0.0, 0.0), masse: 1000.0, mienne: 1.0, morte: 0.0,
         cmd: Commandes { volant: 0.0, gaz: 1.0, frein: 0.0, main: 0.0, saut: 0.0, haut: 0.0 },
-        profil: Profil { masse: 1.0, vitesse: 1.0, acceleration: 1.0, direction: 1.0, frein: 1.0, adherence: 1.0, roulis: 1.0, controle: 1.0, courbe: 1.0, angle: 1.0, charge: 1.0, turbo: 1.0 },
+        profil: Profil { masse: 1.0, vitesse: 1.0, acceleration: 1.0, direction: 1.0, frein: 1.0, adherence: 1.0, roulis: 1.0, controle: 1.0, courbe: 1.0, angle: 1.0, charge: 1.0, turbo: 1.0, vol: 1.0, rose: 1.0, recul: 1.0 },
         volant: 0.0, allure: vite, glisse: 0.0, perte: 0.0, au_sol: if hauteur == 0.0 { 4.0 } else { 0.0 }, temps_air: if hauteur == 0.0 { 0.0 } else { 0.5 },
         temps_sol: 1.0, temps_dos: 0.0, sur_toit: 0.0, touche: -1.0, tenu: 0.0, demande: 0.0, saute: 0.0, travers: 0.0, charge: 0.0, palier: 0.0, turbo: 0.0,
         sortie: 0.0, sur_place: 0.0, sens: 0.0, cap: 0.0, lance: 0.0, figure: AUCUNE, reste: 0.0, faites: [0.0; 4],
@@ -367,4 +367,28 @@ test "un sol qui pousse double la reprise et la pointe, et ne freine jamais" {
     let _ = piloter(terrain.vide(), reglages(), mut b)
     assert std.f64.abs(a.roues.moteur - 2.0 * b.roues.moteur) < 0.001 && a.roues.moteur > 0.0
     assert a.v.x == 20.0
+}
+
+/// Combien de temps de dérapage avant le boost rose.
+priv fn attendre_le_rose(rose: f64) -> f64 {
+    let r = reglages()
+    let a = auto(25.0, 0.0)
+    a.profil.rose = rose
+    a.cmd.main = 1.0
+    a.cmd.volant = 1.0
+    a.volant = 1.0
+    a.glisse = 12.0
+    for n in 0..600 {
+        let _ = deraper(r, mut a)
+        a.v = vec(25.0, 0.0, 0.0)
+        if a.palier == 3.0 { return n.to_f64() * PAS }
+    }
+    99.0
+}
+
+test "le boost rose vient au troisième palier, et bien plus tôt pour la Toupie, mais jamais avant le deuxième" {
+    let normal = attendre_le_rose(1.0)
+    let tot = attendre_le_rose(0.25)
+    assert std.f64.abs(normal - 2.7) < 0.05
+    assert tot < normal - 0.5 && tot > 1.8
 }

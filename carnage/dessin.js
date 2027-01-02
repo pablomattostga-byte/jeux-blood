@@ -220,8 +220,10 @@ function actionner(v, dt) { // les pièces qui bougent, plus encore tant que le 
   }
   if (m.trompe || v.gros) v.roues.forEach(r => { const k = r.taille * (1 + 0.5 * v.gros); r.axe.scale.set(k, k, Math.sign(r.axe.scale.z) * r.epaisse * (1 + 0.25 * v.gros)); r.axe.position.y = RAYON * (k - 1 - 1.6 * v.gros); });
   if (m.fleche) { // la flèche s'allonge et tourne, la boule s'écarte en grossissant ; puis tout revient se poser à l'arrière
-    const t = m.fleche.rotation, k = 1 + 1.3 * f; if (actif) t.y = v.ronde; else t.y += (Math.round(t.y / (2 * Math.PI)) * 2 * Math.PI - t.y) * Math.min(1, dt * 5);
-    m.fleche.scale.set(k, 1, 1); m.boule.rotation.order = 'YZX'; m.boule.rotation.set(0, t.y, -1.1 * f); m.boule.scale.setScalar(1 + f); m.boule.position.set(-0.75 - 1.55 * k * Math.cos(t.y), 2.45, 1.55 * k * Math.sin(t.y));
+    const h = v.pilon || 0, l = h < 1 ? h * h : 1 - (h - 1) ** 2 * (5 - 2 * h), b = Math.PI * 1.03 * l; // pilée net : elle passe par-dessus la cabine, et revient
+    const e = Math.max(f, 0.8 * (v.balant || 0), h && Math.min(1, h * 4, (2 - h) * 3)), t = m.fleche.rotation, k = 1 + 1.3 * e; if (actif || v.balant > 0.02) t.y = v.ronde; else t.y += (Math.round(t.y / (2 * Math.PI)) * 2 * Math.PI - t.y) * Math.min(1, dt * 5);
+    t.order = 'YZX'; t.z = -b; m.fleche.scale.set(k, 1, 1); m.boule.rotation.order = 'YZX'; m.boule.rotation.set(0, t.y, -(1.1 + 0.47 * Math.min(1, l * 3)) * e - b - 0.55 * l); m.boule.scale.setScalar(1 + e);
+    const c = 1.55 * k * Math.cos(b); m.boule.position.set(-0.75 - c * Math.cos(t.y), 2.45 + 1.55 * k * Math.sin(b), c * Math.sin(t.y));
   }
   if (m.couvercle) { // le cercueil s'ouvre et bat ; entrouvert le reste du temps
     m.couvercle.rotation.x = -0.14 - f * (1.35 + 0.12 * Math.sin(heure * 13)); m.lueur.visible = f > 0.05; m.lueur.material.color.setScalar(f * (1.3 + 0.3 * Math.sin(heure * 17)));

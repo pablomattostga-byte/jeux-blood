@@ -86,6 +86,11 @@ pub struct Profil {
     pub angle: f64
     pub charge: f64
     pub turbo: f64
+    /// Ce que valent ses figures ; et ce qu'il faut charger après le deuxième palier pour avoir le troisième, 1 comme les autres.
+    pub vol: f64
+    pub rose: f64
+    /// Sa vitesse en marche arrière.
+    pub recul: f64
 }
 
 /// Ce que chaque roue doit faire : rendu à la physique.
@@ -203,7 +208,7 @@ pub fn piloter(t: terrain.Terrain, r: Reglages, mut a: Auto) -> u32 {
 }
 
 /// Sa vitesse de pointe.
-priv fn pointe(r: Reglages, a: Auto) -> f64 { r.vitesse_max * a.profil.vitesse / 3.6 }
+pub fn pointe(r: Reglages, a: Auto) -> f64 { r.vitesse_max * a.profil.vitesse / 3.6 }
 
 /// Le moteur, les freins et les roues.
 priv fn mener(r: Reglages, mut a: Auto, part: f64, sur_sol: f64) {
@@ -217,7 +222,7 @@ priv fn mener(r: Reglages, mut a: Auto, part: f64, sur_sol: f64) {
         frein = 0.0
     } else if a.cmd.frein != 0.0 {
         frein = 0.0
-        if a.allure > 1.0 { frein = freins } else { pousse = -reprise * 0.8 * (1.0 - calcul.borner(-a.allure / std.f64.max(1.0, r.recul * a.profil.vitesse / 3.6), 0.0, 1.0)) }
+        if a.allure > 1.0 { frein = freins } else { pousse = -reprise * 0.8 * (1.0 - calcul.borner(-a.allure / std.f64.max(1.0, r.recul * a.profil.vitesse * a.profil.recul / 3.6), 0.0, 1.0)) }
     } else if a.cmd.gaz != 0.0 {
         frein = if a.allure < -1.0 { freins } else { 0.0 }
         pousse = reprise * (1.0 - a.perte) * std.f64.max(0.0, 1.0 - sur_sol * sur_sol)
@@ -302,7 +307,7 @@ priv fn deraper(r: Reglages, mut a: Auto) -> u32 {
         }
         if a.sens != 0.0 { guider(r, mut a, vite) }
         if a.au_sol > 1.0 && angle > 0.14 { a.charge += dt }
-        let palier = std.f64.min(3.0, std.f64.floor(a.charge / cran))
+        let palier = if a.charge / cran >= 2.0 + a.profil.rose { 3.0 } else { std.f64.min(2.0, std.f64.floor(a.charge / cran)) }
         if palier > a.palier {
             a.palier = palier
             signal = PALIER
@@ -453,7 +458,7 @@ priv fn voltiger(r: Reglages, mut a: Auto, hauteur: f64) -> u32 {
 priv fn varier(r: Reglages, mut a: Auto, n: f64) {
     let plate = plat(a.v)
     let l = if plate == 0.0 { 1.0 } else { plate }
-    let k = r.boost_air * (0.5 + n / 4.0) * calcul.borner(1.8 - l / pointe(r, a), 0.0, 1.0)
+    let k = r.boost_air * a.profil.vol * (0.5 + n / 4.0) * calcul.borner(1.8 - l / pointe(r, a), 0.0, 1.0)
     let x = a.v.x / l
     let z = a.v.z / l
     a.v.x += x * k

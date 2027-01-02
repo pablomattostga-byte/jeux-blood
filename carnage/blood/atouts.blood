@@ -1,0 +1,245 @@
+/// Les atouts : ce que chaque voiture sait faire et que les autres n'ont pas, sans rien avoir à déclencher. Ils ne servent qu'au joueur.
+/// Les plus simples ne sont que des chiffres de sa fiche (l'eau, le sable, la route, les figures, le boost rose) ; ici, les autres.
+namespace regles
+
+/// Ma voiture est celle dont `k` est le pouvoir, acheté ou non.
+priv fn atout(j: Jeu, k: u64) -> bool { j.autos[MOI].f.atout + PROPRES.to_f64() == k.to_f64() }
+
+/// La Teigne : combien de fois plus longtemps un enchaînement l'attend.
+const PATIENCE: f64 = 1.8
+/// Le Mastodonte : en dessous de cette vie, un rival passe sous ses roues.
+const ECRASABLE: f64 = 0.4
+/// La Guillotine : lancée à cette part de sa vitesse de pointe, aucun zombie ne la ralentit plus.
+const LANCEE: f64 = 0.85
+
+/// Ses pneus ne valent pas la même chose sur la route et ailleurs.
+priv fn adapter(mut j: Jeu) {
+    if j.heure < j.autos[MOI].alourdie { j.autos[MOI].c.profil.recul *= ALOURDIE }
+    let k = j.autos[MOI].prise
+    if k <= 0.0 { return }
+    j.autos[MOI].c.profil.adherence *= k
+    if k > 1.0 { j.autos[MOI].c.profil.roulis /= k }
+}
+
+/// Un turbo de `t` secondes, sauf si elle en a déjà un plus long.
+priv fn relancer(mut j: Jeu, t: f64) { j.autos[MOI].c.turbo = std.f64.max(j.autos[MOI].c.turbo, t) }
+
+// ---------- Passer au travers ----------
+
+/// Ce qu'elle vient de toucher cède : jusqu'à la fin de l'instant, aucun choc ne lui prend d'élan.
+priv fn percer(mut j: Jeu) {
+    if j.perce != 0.0 { return }
+    j.perce = 1.0
+    j.elan_v = j.m.corps[corps_de(MOI)].v
+    j.elan_w = j.m.corps[corps_de(MOI)].w
+}
+
+/// La Guillotine à pleine vitesse, sur ses roues.
+priv fn filante(j: Jeu) -> bool { atout(j, COUPERET) && j.autos[MOI].morte == 0.0 && j.autos[MOI].c.allure > LANCEE * conduite.pointe(j.conduite, j.autos[MOI].c) }
+
+/// Ce que la Broyeuse est seule à pouvoir casser.
+priv fn broyable(j: Jeu, k: u64) -> bool { atout(j, MACHOIRES) && (j.objets[k].nom == MURET || j.objets[k].nom == CONTENEUR) }
+
+/// Un colosse coupé en deux à la taille : le bas s'affaisse, le haut part avec la voiture, chacun d'un bloc.
+priv fn fendre(mut j: Jeu, p: solides.Vec3, cap: f64, u: solides.Vec3) {
+    let q = pivot(vec(0.0, 1.0, 0.0), cap)
+    let n = j.livre.genres[GENRE_GEANT].nb_pieces
+    let axe = unitaire(vec(-u.z, 0.0, u.x))
+    for i in 0..n {
+        let b = j.livre.genres[GENRE_GEANT].pieces[i]
+        let haut = b.y > TAILLE_COLOSSE
+        let v = if haut { vec(u.x * 0.45, 5.5 + b.y * 0.6, u.z * 0.45) } else { vec(u.x * 0.12, 0.5, u.z * 0.12) }
+        let m = morceau(plus(tourner(q, vec(b.x, b.y, b.z)), p), v, q, axe, if haut { 3.0 } else { 0.8 }, (b.l + b.h + b.e) / 6.0, std.f64.min(b.l, std.f64.min(b.h, b.e)) / 2.0)
+        m.couche = incliner(0.0, tirage(mut j) * 7.0, if b.h > b.l { PI / 2.0 } else { 0.0 })
+        m.tombe = 1.0
+        ajouter(mut j, Eclat { m, roue: 0.0, mou: 1.0, dim: vec(b.l, b.h, b.e), couleur: b.couleur })
+    }
+    for _ in 0..30 { jeter(mut j, vec(p.x, p.y + TAILLE_COLOSSE, p.z), vec(u.x * 0.4 + hasard(mut j, 6.0), 2.0 + hasard(mut j, 2.0), u.z * 0.4 + hasard(mut j, 6.0)), teinte(SANG), 0.3, 1.0, 1.0, 0.0) }
+}
+
+const TAILLE_COLOSSE: f64 = 1.5
+
+// ---------- Le Mastodonte ----------
+
+/// Un rival déjà bien abîmé passe sous ses roues.
+priv fn rouler_dessus(mut j: Jeu, i: u64) {
+    let c = corps_de(MOI)
+    let u = j.ma_vitesse
+    j.autos[i].force = 0.0 // aplati, pas coupé en deux
+    aplatir(mut j, i)
+    j.dessus = j.heure + 0.6
+    j.m.corps[c].masque = -1.0 - RIVALE
+    j.m.corps[c].v = vec(u.x, std.f64.max(u.y, 3.5), u.z)
+    j.autos[MOI].c.prevue = j.m.corps[c].v
+    j.secousse = std.f64.max(j.secousse, 0.6)
+    bruit_de_choc(mut j, 1.0, 0.6, true)
+}
+
+// ---------- La Massue : sa boule suit l'élan, vers l'extérieur en dérapage, droit devant quand elle pile ----------
+
+/// La portée de la boule tendue, et ce qu'elle fauche autour d'elle.
+const PORTEE_BOULE: f64 = 5.4
+const RAYON_BOULE: f64 = 2.5
+
+priv fn balancer(mut j: Jeu, dt: f64) {
+    let sens = j.autos[MOI].c.sens
+    let tendue = j.autos[MOI].pilon == 0.0 && atout(j, BOULET) && !actif(j, BOULET) && sens != 0.0 && j.autos[MOI].morte == 0.0
+    j.autos[MOI].balant += (calcul.vrai(tendue) - j.autos[MOI].balant) * calcul.vers(if tendue { 5.0 } else { 3.0 }, dt)
+    if actif(j, BOULET) { return }
+    if !tendue {
+        j.autos[MOI].ronde -= j.autos[MOI].ronde * calcul.vers(4.0, dt)
+        return
+    }
+    j.autos[MOI].ronde += (-sens * 1.7 - j.autos[MOI].ronde) * calcul.vers(6.0, dt)
+    if j.autos[MOI].balant < 0.5 { return }
+    let p = lieu(j, MOI)
+    let u = elan(j, MOI)
+    let f = j.autos[MOI].c.avant
+    let d = j.autos[MOI].c.droite
+    let a = j.autos[MOI].ronde
+    let r = PORTEE_BOULE * j.autos[MOI].balant
+    let q = vec(p.x - f.x * (0.75 + r * std.f64.cos(a)) + d.x * r * std.f64.sin(a), p.y + 0.5, p.z - f.z * (0.75 + r * std.f64.cos(a)) + d.z * r * std.f64.sin(a))
+    let x = -d.x * sens // elle frappe vers l'extérieur
+    let z = -d.z * sens
+    for n in 1..j.nb_voitures {
+        let b = j.voitures[n].to_u64()
+        let k = lieu(j, b)
+        if j.autos[b].morte != 0.0 || j.heure < j.autos[b].fauchee || std.f64.hypot(k.x - q.x, k.z - q.z) > RAYON_BOULE || std.f64.abs(k.y - p.y) > 3.0 { continue }
+        let w = j.m.corps[corps_de(MOI)].w
+        j.autos[b].fauchee = j.heure + 0.9
+        bosseler(mut j, b, plus(k, vec(-x, 0.4, -z)), 20.0)
+        bruit_de_choc(mut j, 0.9, 0.4, true)
+        j.secousse = std.f64.max(j.secousse, 0.4)
+        for g in 0..14 {
+            let v = vec(u.x * 0.4 + x * 7.0 + hasard(mut j, 6.0), 3.0 + hasard(mut j, 3.0), u.z * 0.4 + z * 7.0 + hasard(mut j, 6.0))
+            jeter(mut j, k, v, if g % 2 != 0 { teinte(ETINCELLE_VIVE) } else { peinture(j, b) }, 0.2, 0.6, 1.0, 0.0)
+        }
+        projeter(mut j, b, vec(u.x * 0.6 + x * 11.0, 4.5, u.z * 0.6 + z * 11.0))
+        meurtrir(mut j, b, 0.04, 12.0)
+        rendre_elan(mut j, MOI, u, w)
+        gagner_simple(mut j, G_COUP, T_PULVERISEE)
+    }
+    for k in 0..j.nb_zombies {
+        let b = zombie_la(j, k)
+        if j.zombies[k].vol == 0.0 && std.f64.hypot(b.x - q.x, b.z - q.z) < RAYON_BOULE - 0.5 && std.f64.abs(b.y - p.y) < 3.0 { faucher(mut j, k, u.x * 0.5 + x * 14.0, u.z * 0.5 + z * 14.0, true) }
+    }
+    for k in 0..j.nb_objets {
+        let o = j.objets[k]
+        if o.corps == AUCUN || o.casse != 0.0 || o.meche != 0.0 || j.livre.modeles[o.nom.to_u64()].casse == 0.0 || ecart(j.m.corps[o.corps.to_u64()].p, q) > RAYON_BOULE { continue }
+        j.objets[k].meche = PAS
+        j.objets[k].mien = 1.0
+        j.objets[k].lance = 1.0
+        j.objets[k].elan = vec(u.x * 0.5 + x * 10.0, 0.0, u.z * 0.5 + z * 10.0)
+    }
+    for k in 0..GEANTS {
+        if !(j.heure > j.colosses[k].boule) || geant_a(j, k, q) >= 3.2 { continue }
+        j.colosses[k].boule = j.heure + 0.9
+        frapper_colosse(mut j, k, 10.0, true)
+    }
+}
+
+/// À partir de quelle vitesse la boule passe par-dessus, en m/s ; le temps qu'elle met, à l'aller et au retour.
+const ELAN_BOULE: f64 = 15.0
+const ALLER: f64 = 0.42
+const RETOUR: f64 = 0.8
+/// Jusqu'où elle frappe devant, et sur quel rayon.
+const DEVANT: f64 = 5.2
+const RAYON_MARTEAU: f64 = 3.3
+/// Ce qui reste de sa marche arrière ensuite, et combien de secondes.
+const ALOURDIE: f64 = 0.35
+const PEINE: f64 = 2.5
+
+/// La voiture s'arrête, la boule non.
+priv fn armer_la_boule(mut j: Jeu, vite: f64) {
+    if !atout(j, BOULET) || actif(j, BOULET) || j.autos[MOI].pilon != 0.0 || j.autos[MOI].morte != 0.0 || vite < ELAN_BOULE || j.partie.garage != 0.0 { return }
+    j.autos[MOI].pilon = 0.001
+    j.autos[MOI].lance_boule = calcul.borner(vite / 28.0, 0.6, 1.3)
+    j.autos[MOI].balant = 0.0
+    j.autos[MOI].ronde = 0.0
+    bouffee(mut j, 0.5, 260.0, 0.4)
+}
+
+priv fn marteler(mut j: Jeu, dt: f64) {
+    if !atout(j, BOULET) || actif(j, BOULET) || j.autos[MOI].morte != 0.0 {
+        j.autos[MOI].pilon = 0.0
+        return
+    }
+    j.autos[MOI].freine = if j.autos[MOI].c.cmd.frein != 0.0 { j.autos[MOI].freine + dt } else { 0.0 }
+    if j.autos[MOI].freine > 0.1 && j.autos[MOI].freine < 0.2 && j.autos[MOI].c.sens == 0.0 && j.autos[MOI].c.au_sol > 1.0 { armer_la_boule(mut j, j.autos[MOI].c.allure) }
+    let t = j.autos[MOI].pilon
+    if t == 0.0 { return }
+    j.autos[MOI].pilon = t + dt / (if t < 1.0 { ALLER } else { RETOUR })
+    if t < 1.0 && j.autos[MOI].pilon >= 1.0 { ecraser_devant(mut j) }
+    if j.autos[MOI].pilon >= 2.0 { j.autos[MOI].pilon = 0.0 }
+}
+
+/// La boule touche le sol : tout ce qui est dessous prend l'élan de la voiture.
+priv fn ecraser_devant(mut j: Jeu) {
+    let p = lieu(j, MOI)
+    let u = elan(j, MOI)
+    let w = j.m.corps[corps_de(MOI)].w
+    let f = j.autos[MOI].c.avant
+    let k = j.autos[MOI].lance_boule
+    let x = p.x + f.x * DEVANT
+    let z = p.z + f.z * DEVANT
+    let ici = vec(x, sol_ici(j, x, z, p.y), z)
+    j.autos[MOI].alourdie = j.heure + PEINE
+    j.secousse = std.f64.max(j.secousse, 0.8)
+    bruit_d_explosion(mut j, 0.4, 0.0)
+    bruit_de_choc(mut j, 1.0, 0.5, true)
+    for i in 0..32 {
+        let a = i.to_f64() / 32.0 * 2.0 * PI
+        jeter(mut j, ici, vec(std.f64.cos(a) * 8.0, 2.0 + tirage(mut j) * 4.0, std.f64.sin(a) * 8.0), teinte(if i % 2 != 0 { 0xa89e90 } else { SABLE }), 0.45, 0.7, 0.4, 1.5)
+    }
+    for n in 1..j.nb_voitures {
+        let b = j.voitures[n].to_u64()
+        let q = lieu(j, b)
+        if j.autos[b].morte != 0.0 || std.f64.hypot(q.x - x, q.z - z) > RAYON_MARTEAU || std.f64.abs(q.y - p.y) > 3.0 { continue }
+        bosseler(mut j, b, plus(q, vec(0.0, 1.0, 0.0)), 26.0)
+        projeter(mut j, b, vec(f.x * 15.0 * k, 5.0 * k, f.z * 15.0 * k))
+        meurtrir(mut j, b, 0.06 * k, 20.0 * k)
+        gagner_simple(mut j, G_COUP, T_PULVERISEE)
+        j.lenteur = std.f64.max(j.lenteur, 0.2 * j.r.ralenti)
+    }
+    for n in 0..j.nb_zombies {
+        let b = zombie_la(j, n)
+        if j.zombies[n].vol == 0.0 && std.f64.hypot(b.x - x, b.z - z) < RAYON_MARTEAU && std.f64.abs(b.y - p.y) < 3.0 { faucher(mut j, n, f.x * 17.0 * k, f.z * 17.0 * k, true) }
+    }
+    for n in 0..j.nb_objets {
+        let o = j.objets[n]
+        if o.corps == AUCUN || o.casse != 0.0 || o.meche != 0.0 { continue }
+        let beton = o.nom == MURET || o.nom == CONTENEUR
+        if !beton && j.livre.modeles[o.nom.to_u64()].casse == 0.0 || a_plat(j.m.corps[o.corps.to_u64()].p, ici) > RAYON_MARTEAU + (if o.nom == CONTENEUR { 2.5 } else if beton { 1.0 } else { 0.0 }) { continue }
+        j.objets[n].meche = PAS
+        j.objets[n].mien = 1.0
+        j.objets[n].lance = 1.0
+        j.objets[n].elan = vec(f.x * 14.0 * k, 0.0, f.z * 14.0 * k)
+    }
+    for n in 0..GEANTS { if geant_a(j, n, ici) < RAYON_MARTEAU + 0.8 { frapper_colosse(mut j, n, j.r.vie_colosse * 0.4 * k, true) } }
+    rendre_elan(mut j, MOI, u, w)
+}
+
+/// Une fois par instant, après tout ce qui a pu la toucher.
+priv fn animer_atouts(mut j: Jeu, dt: f64) {
+    j.perce = 0.0
+    if j.dessus != 0.0 && j.heure > j.dessus {
+        j.dessus = 0.0
+        if !actif(j, PIETINEMENT) { j.m.corps[corps_de(MOI)].masque = -1.0 }
+    }
+    if j.partie.garage == 0.0 {
+        marteler(mut j, dt)
+        balancer(mut j, dt)
+    }
+    let file = filante(j)
+    if file && chance(mut j, dt * 90.0) { // la lame siffle : on voit qu'elle est lancée
+        let p = lieu(j, MOI)
+        let u = elan(j, MOI)
+        let cote = fois(j.autos[MOI].c.droite, if chance(mut j, 0.5) { -1.0 } else { 1.0 })
+        jeter(mut j, plus(plus(p, fois(cote, 1.0)), fois(j.autos[MOI].c.avant, 1.6)), plus(fois(u, 0.5), vec(cote.x * 2.0, 1.0, cote.z * 2.0)), teinte(0xe8f4ff), 0.16, 0.35, 0.0, 0.0)
+    }
+    if file && j.lancee == 0.0 && j.partie.lancee != 0.0 {
+        note(mut j, 880.0, 0.25, 0.12, SCIE, 0.0)
+        note(mut j, 1760.0, 0.35, 0.1, SINUS, 0.08)
+    }
+    j.lancee = calcul.vrai(file)
+}

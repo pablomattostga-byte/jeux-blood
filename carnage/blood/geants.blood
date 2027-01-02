@@ -110,6 +110,9 @@ priv fn apprendre_coup(mut j: Jeu, k: u64, contact: u64, autre: u64) {
     j.colosses[k].de = i.to_f64()
     j.colosses[k].force = force * std.f64.sqrt(poids)
     j.colosses[k].u = j.m.corps[autre].v
+    if i != MOI || !filante(j) { return }
+    j.colosses[k].force = 9999.0 // coupé en deux
+    percer(mut j)
 }
 
 /// Un coup de pare-chocs ou une explosion.
@@ -123,9 +126,13 @@ priv fn frapper_colosse(mut j: Jeu, k: u64, degats: f64, mien: bool) {
         jeter(mut j, vec(p.x, p.y + 1.8, p.z), v, teinte(if i % 2 != 0 { SANG } else { 0x7db942 }), 0.25, 1.0, 1.0, 0.0)
     }
     if j.colosses[k].vie > 0.0 { return }
-    let n = j.livre.genres[GENRE_GEANT].nb_pieces
-    let pieces = j.livre.genres[GENRE_GEANT].pieces
-    eparpiller(mut j, pieces[0..n], Dispersion { p, q: pivot(vec(0.0, 1.0, 0.0), cap), u: vec(std.f64.cos(cap) * -6.0, 0.0, std.f64.sin(cap) * 6.0), force: 1.0, taille: 1.0, dresse: 1.0, mous: 99 })
+    if degats > 9000.0 {
+        fendre(mut j, p, cap, j.colosses[k].u)
+    } else {
+        let n = j.livre.genres[GENRE_GEANT].nb_pieces
+        let pieces = j.livre.genres[GENRE_GEANT].pieces
+        eparpiller(mut j, pieces[0..n], Dispersion { p, q: pivot(vec(0.0, 1.0, 0.0), cap), u: vec(std.f64.cos(cap) * -6.0, 0.0, std.f64.sin(cap) * 6.0), force: 1.0, taille: 1.0, dresse: 1.0, mous: 99 })
+    }
     bruit_mou(mut j, 1.3)
     bruit_de_choc(mut j, 0.6, 0.6, false)
     renvoyer(mut j, k, 20.0)
@@ -215,8 +222,9 @@ priv fn encaisser_coup(mut j: Jeu, k: u64) {
     j.colosses[k].recu = 0.0
     frapper_colosse(mut j, k, force, i == MOI || par_moi(j, i))
     if j.colosses[k].absent != 0.0 {
-        j.m.corps[corps_de(i)].v.x = u.x * 0.6
-        j.m.corps[corps_de(i)].v.z = u.z * 0.6
+        let garde = if force > 9000.0 { 1.0 } else { 0.6 }
+        j.m.corps[corps_de(i)].v.x = u.x * garde
+        j.m.corps[corps_de(i)].v.z = u.z * garde
         j.autos[i].c.prevue = elan(j, i)
     } else if i == MOI {
         choc(mut j, force * 0.6, 0.0, false)

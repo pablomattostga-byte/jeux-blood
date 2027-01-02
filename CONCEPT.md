@@ -69,6 +69,8 @@ Moche, mais pas mou : caméra, secousses et son des chocs existent en version si
 
 **Deux boosts à l'arrêt, à sa demande :** sur les chapeaux de roues, Dérapage tenu à l'arrêt fait patiner et pivoter la voiture, et charge jusqu'au palier 2 au plus, deux fois plus lent à atteindre (`sur_place` dans `conduite.blood`, réglage `pivot`). Au départ, le gaz pris juste après le « 3 » et tenu donne le palier 2, plus tard le palier 1, trop tôt rien (`elan_du_depart` dans `partie.blood`).
 
+**Un avantage permanent par voiture, à sa demande :** `atouts.blood`, annoncé par le `mot` de chaque voiture ; il ne s'achète pas et ne dépend pas du pouvoir. Guillotine : pointe plus haute mais bornée, collée à la route, et au-dessus de 85 % de sa pointe les zombies ne l'arrêtent plus, un colosse est coupé en deux. Mastodonte : à l'aise hors piste, écrase les rivaux affaiblis. Massue : sa boule suit l'élan, sur le côté en dérapage, par-dessus la cabine et droit devant si elle pile au-dessus de 54 km/h ; la marche arrière est alors ralentie 2,5 s. Pas de bouton de frappe (avis partagé par le joueur) : les gestes de conduite suffisent. Équilibre vérifié par des courses automatiques avant et après.
+
 **Rage de la Teigne, à sa demande :** tant qu'elle dure, 80 % des dégâts reçus sont absorbés (réglage `armureRage`).
 
 **Obstacles lisibles, à sa demande :** murets à bandes rouges et blanches, conteneurs sans teinte claire, pour trancher sur le sel et le sable.

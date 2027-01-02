@@ -34,6 +34,10 @@ priv fn mettre_en_scene(mut j: Jeu, scene: u32, graine: u32) {
         15 => se_faire_devancer(mut j)
         16 => attendre_le_depart(mut j)
         17 => s_enrager(mut j)
+        18 => filer_droit(mut j)
+        19 => se_nourrir(mut j)
+        20 => patienter(mut j)
+        21 => piler(mut j)
         _ => assert false
     }
 }
@@ -94,6 +98,7 @@ priv fn preparer(mut j: Jeu, graine: u32) {
     j.partie.chrono = 90.0
     j.partie.lancee = 1.0
     for k in 0..TROUPE { j.autos[k].vie = 1.0 }
+    j.autos[MOI].f.atout = AUCUN // une voiture ordinaire
 }
 
 // ---------- Le garage ----------
@@ -601,4 +606,120 @@ priv fn s_enrager(mut j: Jeu) {
 
 test "enragée, la Teigne n'encaisse plus qu'un cinquième des coups" {
     provide { Scenes } { assert rejouer(17, 3) }
+}
+
+// ---------- Les atouts ----------
+
+/// Me donne la voiture dont `k` est le pouvoir.
+priv fn conduire_la(mut j: Jeu, k: u64) {
+    j.autos[MOI].f.atout = (k - PROPRES).to_f64()
+    j.autos[MOI].f.profil.vitesse = 1.0
+    j.autos[MOI].f.profil.vol = 1.0
+    j.autos[MOI].c.profil.vitesse = 1.0
+}
+
+test "lancée, la Guillotine ne perd rien contre un zombie ; moins vite, ou une autre voiture, ne passe pas au travers" {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(18, 5) }
+}
+
+priv fn filer_droit(mut j: Jeu) {
+    j.conduite.vitesse_max = 216.0 // 60 m/s
+    j.nb_zombies = 1
+    j.livre.genres[foule.TRAQUEUR.to_u64()].nb_pieces = 1
+    let choc = solides.Choc { dir: vec(1.0, 0.0, 0.0), fond: 0.1 }
+    for essai in 0..3 {
+        conduire_la(mut j, if essai == 2 { RAGE } else { COUPERET })
+        let vite: f64 = if essai == 1 { 40.0 } else { 55.0 }
+        j.autos[MOI].c.allure = vite
+        j.m.corps[corps_de(MOI)].v = vec(vite, 0.0, 0.0)
+        assert filante(j) == (essai == 0)
+        if essai > 0 { continue }
+        j.zombies[0].vol = 0.0
+        j.zombies[0].b.genre = foule.TRAQUEUR
+        assert rencontrer(mut j, 0, MOI, choc, PAS)
+        assert j.zombies[0].vol > 0.0 && elan(j, MOI).x == vite
+    }
+}
+
+test "la Faucheuse, la Broyeuse et le Corbillard se réparent à leur façon, sans dépasser le plein ; les autres non" (seed: u64, mut random: std.Tape) {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(19, au_hasard(mut random)) }
+}
+
+priv fn se_nourrir(mut j: Jeu) {
+    j.nb_zombies = 1
+    j.nb_objets = 1
+    j.objets[0].nom = MURET
+    for k in RAGE..(BOULET + 1) {
+        conduire_la(mut j, k)
+        assert broyable(j, 0) == (k == MACHOIRES)
+        for n in 0..3 {
+            let avant = if n == 0 { 1.0 } else { 0.2 + tirage(mut j) * 0.5 }
+            j.autos[MOI].vie = avant
+            j.zombies[0].vol = 0.0
+            j.zombies[0].entier = 0.0
+            faucher(mut j, 0, 20.0, 0.0, true)
+            let gagne = j.autos[MOI].vie - avant
+            assert j.autos[MOI].vie <= 1.0 && (gagne > 0.0) == (k == MOISSON && n > 0)
+            j.autos[MOI].vie = avant
+            compter_epave(mut j, 2, false)
+            assert j.autos[MOI].vie <= 1.0 && (j.autos[MOI].vie > avant) == (k == CORTEGE && n > 0)
+        }
+    }
+}
+
+test "les enchaînements de la Teigne attendent plus longtemps que ceux des autres" {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(20, 5) }
+}
+
+priv fn patienter(mut j: Jeu) {
+    for k in RAGE..(BOULET + 1) {
+        conduire_la(mut j, k)
+        j.partie.combo = 4.0
+        j.partie.duree = 50.0
+        j.partie.dernier = 46.0 // quatre secondes, quand le délai est de trois
+        gagner_simple(mut j, G_COUP, SANS_TITRE)
+        assert j.partie.combo == (if k == RAGE { 5.0 } else { 1.0 })
+    }
+}
+
+test "la boule de la Massue ne part devant que si elle freine d'assez haut, une fois par coup, et alourdit ensuite la marche arrière" {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(21, 5) }
+}
+
+/// Combien de fois la boule frappe devant en `duree` secondes, frein tenu ou non.
+priv fn compter_les_coups(mut j: Jeu, vite: f64, frein: f64, duree: f64) -> u64 {
+    let n: u64 = 0
+    j.autos[MOI].pilon = 0.0
+    j.autos[MOI].freine = 0.0
+    j.autos[MOI].c.allure = vite
+    j.autos[MOI].c.au_sol = 4.0
+    j.autos[MOI].c.cmd.frein = frein
+    for _ in 0..(duree * 60.0).to_u64() {
+        let avant = j.autos[MOI].pilon
+        j.heure += 1.0 / 60.0
+        marteler(mut j, 1.0 / 60.0)
+        assert j.autos[MOI].pilon >= 0.0 && j.autos[MOI].pilon < 2.0
+        if avant < 1.0 && j.autos[MOI].pilon >= 1.0 { n += 1 }
+    }
+    n
+}
+
+priv fn piler(mut j: Jeu) {
+    conduire_la(mut j, BOULET)
+    assert compter_les_coups(mut j, 10.0, 1.0, 3.0) == 0
+    assert compter_les_coups(mut j, 25.0, 0.0, 3.0) == 0
+    assert j.heure > j.autos[MOI].alourdie
+    assert compter_les_coups(mut j, 25.0, 1.0, 0.7) == 1
+    assert j.heure < j.autos[MOI].alourdie
+    assert compter_les_coups(mut j, 25.0, 1.0, 6.0) == 1 // tenir le frein n'en donne pas un deuxième
+    conduire_la(mut j, RAGE)
+    assert compter_les_coups(mut j, 25.0, 1.0, 3.0) == 0
 }

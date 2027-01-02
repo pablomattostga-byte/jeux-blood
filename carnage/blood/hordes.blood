@@ -167,6 +167,7 @@ priv fn faucher(mut j: Jeu, k: u64, ux: f64, uz: f64, credit: bool) {
     let f = if entier { 0.25 } else { calcul.borner(0.35 + (kmh - j.r.vitesse_eclat) / 70.0, 0.35, 1.3) } // violence : 1 vers 95 km/h
     if !a_terre { j.attente[g] = j.heure + j.livre.genres[g].attente }
     if mien && !a_terre && j.zombies[k].b.genre != foule.PORTEUR { gagner(mut j, G_ZOMBIE, j.r.gain_zombie * j.livre.genres[g].fois, j.livre.genres[g].points, T_GENRE, g.to_f64(), 0.0) }
+    if mien && !a_terre && atout(j, MOISSON) { soigner(mut j, 0.01) }
     if mien && actif(j, EXPLOSIF) { amorcer(mut j, vec(ici.x, ici.y + 1.0, ici.z), 0.08 + tirage(mut j) * 0.15, 0.0, false, true) }
     bruit_mou(mut j, f / (1.0 + loin / 15.0))
     j.zombies[k].vol = 0.001
@@ -408,6 +409,12 @@ priv fn signaler(mut j: Jeu, k: u64, signal: u32, d: f64, dt: f64) {
 
 /// Une voiture le touche ; rend vrai s'il n'est plus debout.
 priv fn rencontrer(mut j: Jeu, k: u64, i: u64, c: solides.Choc, dt: f64) -> bool {
+    if i == MOI && filante(j) { // elle passe au travers, quel qu'il soit
+        let w = elan(j, i)
+        faucher(mut j, k, w.x, w.z, true)
+        j.secousse = std.f64.max(j.secousse, 0.25)
+        return true
+    }
     let libre = if j.zombies[k].b.genre == foule.ENRAGE && i == MOI { prendre(j) } else { AUCUN }
     let u = elan(j, i)
     let auto = foule.Auto { p: lieu(j, i), v: u, masse: j.m.corps[corps_de(i)].masse, mienne: i == MOI }

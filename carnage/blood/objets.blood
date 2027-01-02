@@ -172,8 +172,12 @@ pub fn oter_objet(mut j: Jeu, k: u64) {
 /// Le premier contact : assez fort, il éclatera à l'instant suivant.
 priv fn apprendre_casse(mut j: Jeu, k: u64, autre: u64) {
     let casse = j.livre.modeles[j.objets[k].nom.to_u64()].casse
-    if casse == 0.0 { return }
     let u = j.m.corps[autre].v
+    if casse == 0.0 {
+        if autre != corps_de(MOI) || !broyable(j, k) || norme(u) < 7.0 || j.objets[k].meche != 0.0 { return }
+        percer(mut j)
+        casse = 0.1
+    }
     let w = j.m.corps[j.objets[k].corps.to_u64()].v
     if norme(moins(u, w)) < casse || j.objets[k].meche != 0.0 { return }
     let i = if autre >= 1 && autre <= TROUPE && j.autos[autre - 1].absente == 0.0 { autre - 1 } else { TROUPE }
@@ -206,6 +210,7 @@ priv fn briser(mut j: Jeu, k: u64) {
         eparpiller(mut j, l[0..j.livre.modeles[sorte].nb_eclats], d)
     }
     if mien { gagner(mut j, G_CASSE, j.livre.modeles[sorte].secondes * j.r.gain_casse, j.livre.modeles[sorte].points, SANS_TITRE, 0.0, 0.0) }
+    if mien && atout(j, MACHOIRES) && (broyable(j, k) || j.objets[k].nom == CAISSE) { soigner(mut j, 0.03) }
     let explose = j.livre.modeles[sorte].explose
     if explose != 0.0 {
         j.barile = 1.0

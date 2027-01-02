@@ -131,5 +131,5 @@ priv fn sauter(mut j: Jeu) {
     for k in (i + 1)..j.nb_petards { j.petards[k - 1] = j.petards[k] }
     j.nb_petards -= 1
     souffler(mut j, p, mien, taille)
-    if blesse && !actif(j, EXPLOSIF) && ecart(p, lieu(j, MOI)) < 6.5 { abimer(mut j, j.r.degats_kamikaze / 100.0) }
+    if blesse && !actif(j, EXPLOSIF) && !atout(j, FEU) && !filante(j) && ecart(p, lieu(j, MOI)) < 6.5 { abimer(mut j, j.r.degats_kamikaze / 100.0) }
 }

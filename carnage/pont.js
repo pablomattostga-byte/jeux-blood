@@ -55,7 +55,7 @@ function poserFiche(f, v) { // un véhicule du garage, ou un rival
   const p = { ...NEUTRE, ...v }, { masse = 0, solidite = v.solidite ?? 0, allure = v.allure ?? 0 } = v.chef ?? {};
   for (const k of Object.keys(RANGS['conduite.Profil'][1])) f.profil[k] = p[k];
   f.caisse.set(p.caisse); f.cabine.set(p.cabine);
-  Object.assign(f, { nom: NOMS.vehicules.indexOf(p.nom), coup: p.coup, terrain: p.terrain, eau: p.eau, degats: p.degats, special: Object.keys(SPECIAUX).indexOf(p.special), couleur: couleur(p.couleur), metal: -1, prix: p.prix, trophee: p.trophee ?? -1, masseChef: masse, solidite, allure,
+  Object.assign(f, { nom: NOMS.vehicules.indexOf(p.nom), coup: p.coup, terrain: p.terrain, sable: p.sable ?? p.terrain, route: p.route, hors: p.hors, eau: p.eau, degats: p.degats, special: Object.keys(SPECIAUX).indexOf(p.special), atout: Object.keys(SPECIAUX).indexOf(p.special), couleur: couleur(p.couleur), metal: -1, prix: p.prix, trophee: p.trophee ?? -1, masseChef: masse, solidite, allure,
     caractere: NOMS.caracteres.indexOf(p.caractere), des: p.des });
 }
 const MEMBRES = ZOMBIES.errant.blocs, GEANT = ZOMBIES.colosse;

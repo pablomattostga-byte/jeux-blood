@@ -38,7 +38,8 @@ priv fn tater(mut j: Jeu) {
         }
     }
     let freine = if ou == ROUTE || ou == EAU { 0.0 } else if ou == SABLEUX { j.r.sable } else if ou == EN_PISTE { j.r.piste } else { j.r.terre }
-    let perte = if ou == ROUTE { 0.0 } else if ou == EAU { cout_eau(j.r.eau, j.autos[MOI].f.eau) } else { calcul.borner(freine / 100.0 * j.autos[MOI].f.terrain, 0.0, 0.75) }
+    let perte = if ou == ROUTE { 0.0 } else if ou == EAU { cout_eau(j.r.eau, j.autos[MOI].f.eau) } else { calcul.borner(freine / 100.0 * (if ou == SABLEUX { j.autos[MOI].f.sable } else { j.autos[MOI].f.terrain }), -0.6, 0.75) }
+    j.autos[MOI].prise = if ou == ROUTE { j.autos[MOI].f.route } else { j.autos[MOI].f.hors }
     let mordue = j.autos[MOI].mordue
     if mordue != 0.0 { perte = std.f64.min(0.85, perte + mordue * j.r.poids_mort / 100.0) }
     j.autos[MOI].c.perte = perte
@@ -154,6 +155,7 @@ pub fn avancer(mut j: Jeu) -> bool {
         if k != CONDUITE { solides.rouler(mut j.m, k.to_u64(), PAS) } else { conduire_tous(mut j) }
     }
     solides.avancer(mut j.m, solides.Milieu { pesanteur: poids, frottement: 0.0, rebond: 0.0, dt: PAS })
+    if j.perce != 0.0 { rendre_elan(mut j, MOI, j.elan_v, j.elan_w) }
     for n in 0..j.nb_voitures { constater(mut j, j.voitures[n].to_u64()) }
     if j.elle >= 0.0 { heurter(mut j) }
     j.elle = AUCUN
@@ -198,6 +200,7 @@ pub fn finir_instant(mut j: Jeu, reel: f64, dt: f64) {
     animer_objets(mut j, dt)
     animer_zombies(mut j, dt)
     animer_colosses(mut j, dt)
+    animer_atouts(mut j, dt)
     animer_morceaux(mut j, dt)
     animer_course(mut j)
     animer_mission(mut j, dt)

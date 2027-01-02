@@ -472,6 +472,7 @@ priv fn arriere(j: Jeu, cote: f64) -> solides.Vec3 {
 priv fn piloter(mut j: Jeu, i: u64) {
     lire_corps(mut j, i)
     j.autos[i].c.profil = j.autos[i].f.profil
+    if i == MOI { adapter(mut j) }
     let t = j.carte
     let fait = conduite.piloter(j.terrains[t], j.conduite, mut j.autos[i].c)
     rendre_corps(mut j, i)
@@ -572,11 +573,12 @@ priv fn recevoir(mut j: Jeu, vol: f64, haut: bool) {
     let n = std.f64.min(3.0, total)
     j.partie.varie = std.f64.max(j.partie.varie, sortes)
     j.autos[MOI].c.faites = [0.0; 4]
-    j.autos[MOI].c.turbo = j.livre.paliers[n.to_u64() * 4 + 1] * j.r.boost_figure
+    let vaut = j.autos[MOI].f.profil.vol
+    j.autos[MOI].c.turbo = j.livre.paliers[n.to_u64() * 4 + 1] * j.r.boost_figure * vaut
     if vol > 0.0 { j.partie.comptes[G_FIGURE] += 1.0 }
     // sauter sur place ne recharge pas le chrono : il faut un tremplin ou une bosse
     let secondes = (if haut { total * j.r.gain_figure } else { 0.0 }) + vol * j.r.gain_vol
-    gagner(mut j, if vol > 0.0 { G_VOL } else { G_FIGURE }, secondes, 40.0 * total * sortes + prix_du_vol(vol), if total > 1.0 { T_FIGURES } else { T_FIGURE }, if total > 1.0 { total } else { seule }, vol)
+    gagner(mut j, if vol > 0.0 { G_VOL } else { G_FIGURE }, secondes, (40.0 * total * sortes + prix_du_vol(vol)) * vaut, if total > 1.0 { T_FIGURES } else { T_FIGURE }, if total > 1.0 { total } else { seule }, vol)
     bouffee(mut j, 0.5 + n * 0.15, 700.0, 0.3 + n * 0.15)
 }
 
@@ -612,6 +614,7 @@ priv fn subir(mut j: Jeu, i: u64, quoi: u32, c: conduite.Instant) {
     }
     if quoi & conduite.CHOC != 0 {
         choc(mut j, c.force * 1.6, loin, false)
+        if i == MOI && c.force > 9.0 { armer_la_boule(mut j, c.force * 1.5) } // arrêtée net : la boule continue
         if i != MOI { blesser(mut j, i, if par_moi(j, i) { c.force } else { c.force * 0.25 }) }
     }
     if quoi & conduite.ECRASE != 0 && j.autos[i].morte == 0.0 { ecraser(mut j, i, j.autos[i].mur) }
