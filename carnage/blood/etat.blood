@@ -193,6 +193,8 @@ pub struct Reglages {
     pub meute: f64
     pub masse_cible: f64
     pub solidite: f64
+    /// Ce que la Rage absorbe des dégâts reçus, en pour cent.
+    pub armure_rage: f64
     pub ecrasement: f64
     pub usure: f64
     pub acharnement: f64
@@ -204,6 +206,8 @@ pub struct Reglages {
     pub piste: f64
     pub terre: f64
     pub sable: f64
+    /// La vitesse perdue dans l'eau, en pour cent.
+    pub eau: f64
     pub braquage: f64
     pub braquage_vite: f64
     pub vivacite: f64
@@ -246,6 +250,8 @@ pub struct Fiche {
     pub profil: conduite.Profil
     pub coup: f64
     pub terrain: f64
+    /// Ce que l'eau lui coûte ; en dessous de zéro, elle la pousse.
+    pub eau: f64
     pub degats: f64
     /// Longueur, hauteur, largeur ; puis celles de la cabine, et son avancée.
     pub caisse: [f64; 3]
@@ -379,6 +385,8 @@ pub struct Circuit {
     /// Ce que laisse sa plante une fois cassée ; aucun : les éclats de l'arbre.
     pub nb_debris: u64
     pub debris: [Piece; 6]
+    pub nb_bassins: u64
+    pub bassins: [terrain.Bassin; 3]
 }
 
 @repr(C)
@@ -471,6 +479,8 @@ pub struct Auto {
     /// Qui elle joue : 0, elle-même ; sinon un chef, ou mon rival. Ce qui change l'oblige à se rhabiller.
     pub role: f64
     pub absente: f64
+    /// La profondeur de l'eau où elle roule ; 0 : au sec.
+    pub eau: f64
     /// La force de mon rival attitré, si c'est lui.
     pub rival: f64
     pub caisses: [solides.Caisse; 2]
@@ -697,6 +707,9 @@ pub struct Partie {
     pub dernier: f64
     pub lancee: f64
     pub compte: f64
+    /// Le gaz pendant le compte à rebours : tenu en ce moment, et où en était le compte quand il l'a été ; 0 : lâché.
+    pub gaz: f64
+    pub appui: f64
     pub dit: f64
     pub finie: f64
     pub edition: f64

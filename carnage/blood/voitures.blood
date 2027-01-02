@@ -506,7 +506,7 @@ priv fn montrer_conduite(mut j: Jeu, fait: u32) {
     if fait & conduite.TURBO != 0 {
         let k = j.autos[MOI].c.gagne
         let g = k.to_u64() * 4
-        gagner(mut j, G_DERAPAGE, j.livre.paliers[g + 2] * j.r.gain_derapage, j.livre.paliers[g + 3], T_TURBO, k, 0.0)
+        if k > 0.0 { gagner(mut j, G_DERAPAGE, j.livre.paliers[g + 2] * j.r.gain_derapage, j.livre.paliers[g + 3], T_TURBO, k, 0.0) }
         bouffee(mut j, 0.5 + k * 0.15, 700.0, 0.3 + k * 0.15)
     }
     if fait & conduite.FLAMME != 0 && chance(mut j, PAS * 90.0) {

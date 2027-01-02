@@ -57,6 +57,10 @@ function bouffee(volume, grave, duree) { // un souffle de bruit filtré, qui ret
   g.gain.setValueAtTime(volume * R.sonChocs, t); g.gain.exponentialRampToValueAtTime(0.001, t + duree);
   src.buffer = son.souffle; src.connect(passe); src.start(t, Math.random() * 0.6); src.stop(t + duree);
 }
+function plouf(x, z, force) { // elle entre dans l'eau
+  const p = moi.corps.position, v = (0.5 + 0.7 * force) / (1 + Math.hypot(x - p.x, z - p.z) / 15); if (v < 0.05) return;
+  bouffee(v, 500, 0.5 + 0.4 * force); bouffee(v * 0.6, 1600, 0.25);
+}
 let dernierMou = 0;
 function bruitMou(f) { // un corps contre la calandre : un coup sourd, ça gicle, et parfois un dernier cri
   if (!son || !R.sonChocs || son.ctx.currentTime - dernierMou < 0.05) return;
@@ -109,14 +113,14 @@ function tourner() {
 const regler = ({ s, volume, passe }, t, v, vite, clair) => { volume.gain.setTargetAtTime(v, t, 0.05); s.playbackRate.setTargetAtTime(vite, t, 0.05); if (clair) passe.frequency.setTargetAtTime(clair, t, 0.05); };
 const regimeDe = (v, gaz) => { const r = Math.abs(v.allure) / (R.vitesseMax * v.profil.vitesse / 3.6) * 5; return v.auSol ? 0.15 + 0.85 * (r < 1 ? r : 0.45 + 0.55 * (r % 1)) : 0.6 + 0.4 * gaz; }; // cinq rapports ; en l'air, il s'emballe
 function rouler(t) {
-  const { allure, auSol, glisse, cmd } = moi, p = moi.corps.position, calme = partie.garage || partie.finie, muet = partie.pause || moi.morte ? 0 : R.sonMoteur;
-  const regime = regimeDe(moi, cmd.gaz), grave = moi.profil.masse ** -0.3, plein = borne((regime - 0.15) * 1.6, 0, 1); // les lourdes grondent
+  const { allure, auSol, glisse, cmd } = moi, patiner = moi.surPlace || partie.gaz, gaz = patiner ? 1 : cmd.gaz, p = moi.corps.position, calme = partie.garage || partie.finie, muet = partie.pause || moi.morte ? 0 : R.sonMoteur;
+  const regime = patiner ? 0.8 + 0.12 * Math.sin(t * 9) : regimeDe(moi, gaz), grave = moi.profil.masse ** -0.3, plein = borne((regime - 0.15) * 1.6, 0, 1); // les lourdes grondent
   regler(rondes.ralenti, t, muet * (calme ? 0.45 : 1.1) * (1 - 0.7 * plein), (0.8 + regime * 1.3) * grave);
-  regler(rondes.moteur, t, muet * plein * (0.75 + 0.6 * cmd.gaz), (0.55 + regime * 1.05) * grave, 900 + regime * 1600 + cmd.gaz * 3500);
-  const dur = nature(p.x, p.z) === 'route' || carte.ville && dalle(p.x, p.z) || !!tablier(p.x, p.z, p.y), vif = Math.min(1, Math.abs(allure) / 30);
-  const patine = auSol && !calme ? Math.max(borne((glisse - 2.5) / 9, 0, 1), cmd.frein && allure > 10 ? 0.45 : 0) : 0;
+  regler(rondes.moteur, t, muet * plein * (0.75 + 0.6 * gaz), (0.55 + regime * 1.05) * grave, 900 + regime * 1600 + gaz * 3500);
+  const sol = nature(p.x, p.z), dur = sol === 'route' || carte.ville && dalle(p.x, p.z) || !!tablier(p.x, p.z, p.y), vif = Math.min(1, Math.abs(allure) / 30);
+  const patine = auSol && !calme ? Math.max(borne((glisse - 2.5) / 9, 0, 1), cmd.frein && allure > 10 ? 0.45 : 0, moi.surPlace ? 0.7 : 0) : 0;
   regler(rondes.crissement, t, dur ? muet * patine * 1.3 : 0, 0.85 + 0.3 * vif);
-  regler(rondes.terre, t, auSol && !calme && !dur ? muet * (0.25 * vif + 1.1 * patine) : 0, 0.8 + 0.4 * vif);
+  regler(rondes.terre, t, auSol && !calme && !dur ? muet * (0.25 * vif + 1.1 * patine) : 0, (sol === 'eau' ? 1.7 : 0.8) + 0.4 * vif); // dans l'eau, ça file plus clair
   let lui = null, d = 45; // un rival tout près s'entend aussi
   if (!calme) for (const v of rivaux) if (!v.morte && !v.absente) { const q = v.corps.position, e = Math.hypot(q.x - p.x, q.z - p.z); if (e < d) { d = e; lui = v; } }
   regler(rondes.lui, t, lui ? muet * 1.1 / (1 + d / 8) * (1 - d / 45) : 0, lui ? (0.55 + regimeDe(lui, 1) * 1.05) * lui.profil.masse ** -0.3 : 1);
@@ -159,5 +163,5 @@ function sonContinu() {
 for (const e of ['pointerdown', 'pointerup', 'touchend', 'keydown']) addEventListener(e, reveillerSon, true);
 document.addEventListener('visibilitychange', () => document.hidden ? son?.ctx.suspend() : son?.ctx.resume());
 
-brancher({ note, bouffee, bruitDeChoc, bruitMou, bruitSec, exploser, crier });
+brancher({ note, bouffee, bruitDeChoc, bruitMou, bruitSec, exploser, crier, plouf });
 export { note, bruitDeChoc, exploser, sonContinu };

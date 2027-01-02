@@ -11,7 +11,7 @@ import {
 } from './regles.js';
 import { gene } from './pont.js';
 import { scene, rendu, etage, caches, eclairer, rendre as composer } from './image.js';
-import { grener, plan, terrain } from './matieres.js';
+import { grener, plan, terrain, eau, onduler } from './matieres.js';
 import { eclats, jeter, teinte, animerParticules } from './particules.js';
 
 const decors = new Map(); let decor = []; // par circuit : son sol et ses passerelles, gardés pour que revenir soit immédiat
@@ -19,7 +19,7 @@ function paysage() {
   for (const x of decor) scene.remove(x);
   const vu = decors.get(carte); decor = vu?.decor ?? [];
   if (vu) { for (const x of decor) scene.add(x); caches[0] = decor[0]; semis = vu.semis; vuX = 1e9; }
-  else { terrasser(); daller(); semer(); decors.set(carte, { decor, semis }); }
+  else { terrasser(); inonder(); daller(); semer(); decors.set(carte, { decor, semis }); }
   signaler();
   modeles.rocher.teintes = [0, 1, 2].map(k => new THREE.Color(carte.sol[k]).multiplyScalar(0.95 + k * 0.12));
   modeles.arbre.changer(PLANTES[carte.plante]);
@@ -49,6 +49,20 @@ function terrasser() { // le sol
   geo.setIndex(faces); geo.computeVertexNormals();
   const mesh = new THREE.Mesh(geo, terrain(map, carte, etage.solRiche));
   mesh.receiveShadow = true; scene.add(mesh); decor.push(mesh); caches[0] = mesh;
+}
+
+function inonder() { // l'eau des bassins : un disque plat, que la rive découpe ; chaque sommet connaît sa profondeur
+  for (const b of carte.bassins) {
+    const A = 48, C = 12, points = [b.x, b.niveau, b.z], fonds = [b.niveau - hauteur(b.x, b.z)], faces = [], large = b.r * (1 + b.onde) + 3;
+    for (let c = 1; c <= C; c++) for (let i = 0; i < A; i++) {
+      const a = i / A * 2 * Math.PI, l = large * Math.sqrt(c / C), x = b.x + Math.cos(a) * l, z = b.z + Math.sin(a) * l, k = 1 + (c - 1) * A, o = k - A, n = (i + 1) % A;
+      points.push(x, b.niveau, z); fonds.push(b.niveau - hauteur(x, z));
+      if (c === 1) faces.push(0, 1 + n, 1 + i); else faces.push(o + i, o + n, k + i, o + n, k + n, k + i);
+    }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(points, 3)); geo.setAttribute('fond', new THREE.Float32BufferAttribute(fonds, 1));
+    geo.setIndex(faces); geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, eau(b)); m.receiveShadow = true; scene.add(m); decor.push(m);
+  }
 }
 
 // ---------- Des formes calculées (formes.js) aux objets de Three.js ----------
@@ -255,8 +269,10 @@ function noircir(v) { // plus elle est abîmée, plus elle est noire de suie ; l
 }
 function calciner(v) { v.suie = 1; for (const t of v.toles) { t.material.color.set('#1b1817'); t.material.froisse.value = 1; } for (const r of v.roues) r.pivot.visible = false; }
 function refaire(v) { v.suie = 0; recoller(v); for (const t of v.toles) t.material.color.copy(t.userData.couleur); for (const r of v.roues) r.pivot.visible = true; debosseler(v); }
-function rouler() { // chaque voiture là où la physique l'a mise
+let patine = 0; // de combien les roues arrière ont tourné pour rien, sur les chapeaux de roues
+function rouler(dt) { // chaque voiture là où la physique l'a mise
   for (const v of troupe) v.auto.visible = !v.absente;
+  if (moi.surPlace || partie.gaz) patine = (patine + dt * 45) % (2 * Math.PI);
   for (const v of voitures) {
     v.auto.position.copy(v.lieu); v.auto.quaternion.copy(v.tourne); v.auto.scale.y = v.plate ? 0.45 : 1;
     if (v.toupille) v.auto.rotateY(v.toupille);
@@ -264,7 +280,7 @@ function rouler() { // chaque voiture là où la physique l'a mise
     if (v.moitie && v.arriere) { v.moitie.position.copy(v.arriere.p); v.moitie.quaternion.copy(v.arriere.q); }
     v.vehicule.wheelInfos.forEach((r, i) => {
       v.roues[i].pivot.position.y = Math.min(-0.2, r.chassisConnectionPointLocal.y - r.suspensionLength); // jamais à travers le capot
-      v.roues[i].pivot.rotation.y = r.steering; v.roues[i].axe.rotation.z = r.rotation;
+      v.roues[i].pivot.rotation.y = r.steering; v.roues[i].axe.rotation.z = r.rotation - (i > 1 && v === moi ? patine : 0);
     });
   }
   for (const v of rivaux) { // une voiture entre la caméra et moi devient transparente
@@ -397,7 +413,7 @@ for (const [nom, t] of Object.entries(TYPES)) {
   modeles[nom] = deuxFinesses(fin => f(fin, t), 200, net, rayon, 420, nom === 'arbre' ? sec({ translucide: 0.9 }) : undefined);
 }
 const FACADES = ['#ffffff', '#d9a58c', '#c9c0a8', '#a9b7c4', '#e6d3b0', '#b9a3a0'].map(c => new THREE.Color(c)); for (const nom of ['immeuble', 'tour', 'boutique']) modeles[nom].teintes = FACADES;
-modeles.pavillon.teintes = ['#f4efe2', '#b4cad6', '#ecca8c', '#b7c995', '#e0a68c', '#c3b2c9'].map(c => new THREE.Color(c)); modeles.conteneur.teintes = ['#a8492f', '#3f6a8c', '#5d7a4a', '#c08a35', '#8d8a86', '#7a4f74'].map(c => new THREE.Color(c));
+modeles.pavillon.teintes = ['#f4efe2', '#b4cad6', '#ecca8c', '#b7c995', '#e0a68c', '#c3b2c9'].map(c => new THREE.Color(c)); modeles.conteneur.teintes = ['#a8492f', '#3f6a8c', '#5d7a4a', '#c0761f', '#26394d', '#7a4f74'].map(c => new THREE.Color(c));
 modeles.garee.teintes = ['#b04a3a', '#4f7f9c', '#d8d2c4', '#5f7a55', '#c9a24f', '#55535c'].map(c => new THREE.Color(c));
 for (const m of [modeles.pavillon, modeles.conteneur, modeles.gradin, modeles.rocher, modeles.immeuble, modeles.tour, modeles.boutique, modeles.hangar, modeles.tremplin, modeles.envol]) m.simple.castShadow = true;
 const TEMPS = new THREE.Color('#fff'), SOIN = new THREE.Color(0.22, 1, 1.1); modeles.sablier.teintes = [TEMPS]; // l'or du sablier passe au vert en Survie, où il répare
@@ -411,7 +427,7 @@ function semer() {
   const a = k => { const s = Math.sin(k * 91.7 + carte.graine) * 43758.5453; return s - Math.floor(s); };
   for (let i = 0; i < COTE; i++) for (let j = 0; j < COTE; j++) {
     const k = i * COTE + j, x = (i + a(k)) * PAS - DEMI, z = (j + a(k + 0.3)) * PAS - DEMI, t = a(k + 0.6), ou = a(k + 0.9) < 0.75 ? nature(x, z) : 'route';
-    semis.push(ou === 'route' || ou === 'piste' ? null : { x, z, y: hauteur(x, z), sorte: t > 0.985 ? 2 : ou === 'sable' ? (t < 0.3 ? 0 : 1) : t < 0.55 ? 0 : 1, cap: t * 40, k: 0.55 + 0.9 * a(k + 0.1) });
+    semis.push(ou === 'route' || ou === 'piste' || ou === 'eau' ? null : { x, z, y: hauteur(x, z), sorte: t > 0.985 ? 2 : ou === 'sable' ? (t < 0.3 ? 0 : 1) : t < 0.55 ? 0 : 1, cap: t * 40, k: 0.55 + 0.9 * a(k + 0.1) });
   }
 }
 function trainer() {
@@ -516,7 +532,7 @@ function dessiner(dt, reel) { // dt : temps du jeu, ralenti par les gros chocs ;
   lieux.copy(camera.position); camera.updateMatrixWorld(); champVu.setFromProjectionMatrix(vue.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); // ce que la caméra voyait à l'image d'avant : les marges suffisent
   modeles.sablier.teintes[0] = partie.survie ? SOIN : TEMPS;
   for (const nom in modeles) modeles[nom].trier(); trainer();
-  heure += dt; marteler(dt); gresiller(dt); for (const v of voitures) actionner(v, dt); rouler();
+  heure += dt; marteler(dt); gresiller(dt); for (const v of voitures) actionner(v, dt); rouler(dt); onduler(heure, moi);
   dessinerZombies(dt); dessinerColosses(); dessinerMorceaux(); viserPorte(); cadrer(reel); eclairer(regard, reel, rhabiller); animerParticules(dt, camera);
 }
 const rendre = () => composer(camera);

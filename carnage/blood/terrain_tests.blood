@@ -4,12 +4,15 @@ const RIEN_PISTE: Piste = Piste { debut: 0, nombre: 0, x0: 0.0, x1: 0.0, z0: 0.0
 const RIEN_RAMPE: Rampe = Rampe { x: 0.0, z: 0.0, cosinus: 0.0, sinus: 0.0, long: 0.0, y: 0.0, pente: 0.0 }
 const RIEN_DALLE: Dalle = Dalle { x: 0.0, y: 0.0, z: 0.0, long: 0.0, pente: 0.0, rang: 0.0, cosinus: 0.0, sinus: 0.0 }
 
+const RIEN_BASSIN: Bassin = Bassin { x: 0.0, z: 0.0, r: 0.0, fond: 0.0, rive: 0.0, onde: 0.0, y: 0.0 }
+
 pub fn vide() -> Terrain {
     Terrain {
         nb_route: 0, route: [0.0; 4000], nb_pistes: 0, pistes: [RIEN_PISTE; 24], nb_points: 0, points: [0.0; 8192],
         niveaux: [0.0; 25921], nb_dalles: 0, dalles: [RIEN_DALLE; 256], nb_rampes: 0, rampes: [RIEN_RAMPE; 64],
         nb_noeuds: 0, cases: [0; 10000], noeuds: [0; 8192], suivants: [0; 8192],
         nb_passerelles: 0, passerelles: [Ligne { nombre: 0.0, de: 0.0, a: 0.0 }; 16], reperes: [0.0; 4096], dalles_de: [0; 256],
+        nb_bassins: 0, bassins: [RIEN_BASSIN; 3],
     }
 }
 
@@ -97,4 +100,34 @@ test "un tremplin soulève le sol, et seulement chez lui" {
     assert sol(t, 15.0, 26.0, 0.0) == 0.0
     sans_rampes(mut t)
     assert sol(t, 15.0, 20.0, 0.0) == 0.0
+}
+
+test "un bassin garde son eau : profond au milieu, à sec dès la rive, et rien ne bouge plus loin" (seed: u64, mut random: std.Tape) {
+    let t = vide()
+    let sur_x = random.pick(100).to_f64() / 1000.0 - 0.05
+    let sur_z = random.pick(100).to_f64() / 1000.0 - 0.05
+    for i in 60..101 { for j in 60..101 { t.niveaux[i * COTE + j] = (i.to_f64() - 80.0) * CASE * sur_x + (j.to_f64() - 80.0) * CASE * sur_z + random.pick(100).to_f64() / 100.0 } } // une pente et des bosses
+    let b = Bassin { x: random.pick(40).to_f64() - 20.0, z: random.pick(40).to_f64() - 20.0, r: 20.0 + random.pick(10).to_f64(), fond: 0.9, rive: 12.0, onde: random.pick(13).to_f64() / 100.0, y: 0.0 }
+    let avant = vide()
+    for i in 60..101 { for j in 60..101 { avant.niveaux[i * COTE + j] = t.niveaux[i * COTE + j] } }
+    creuser(mut t, mut b)
+    assert presque(eau(t, b.x, b.z), 0.9, 0.01)
+    for _ in 0..40 {
+        let a = random.pick(6283).to_f64() / 1000.0
+        let c = std.f64.cos(a)
+        let s = std.f64.sin(a)
+        let d = b.r * 1.13 + 3.0 + random.pick(300).to_f64() / 10.0
+        assert eau(t, b.x + c * d, b.z + s * d) == 0.0
+        let pres = bord(b, c, s) + 4.0
+        assert hauteur(t, b.x + c * pres, b.z + s * pres) > b.y - 0.15 // l'eau ne déborde pas
+        let dedans = random.pick(300).to_f64() / 10.0
+        assert eau(t, b.x + c * dedans, b.z + s * dedans) <= 0.91
+    }
+    for i in 60..101 {
+        for j in 60..101 {
+            let x = i.to_f64() * CASE - DEMI - b.x
+            let z = DEMI - j.to_f64() * CASE - b.z
+            assert std.f64.hypot(x, z) < b.r * 1.13 + 12.0 || t.niveaux[i * COTE + j] == avant.niveaux[i * COTE + j]
+        }
+    }
 }

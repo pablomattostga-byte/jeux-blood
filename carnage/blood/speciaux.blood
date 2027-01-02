@@ -295,8 +295,10 @@ priv fn foudre(mut j: Jeu, i: u64, q: solides.Vec3) {
 }
 
 /// L'arc électrique : ce qu'elle frôle cale et part en toupie.
+/// Dans l'eau, l'arc court partout : tout ce qui y trempe aussi est frappé, aussi loin que ce soit.
 priv fn foudroyer(mut j: Jeu, i: u64, dt: f64) {
     let p = lieu(j, i)
+    let trempe = j.autos[i].eau > 0.0
     if chance(mut j, dt * 14.0) {
         let a = tirage(mut j) * 7.0
         foudre(mut j, i, vec(p.x + std.f64.cos(a) * 4.0, p.y - 0.3, p.z + std.f64.sin(a) * 4.0))
@@ -304,7 +306,7 @@ priv fn foudroyer(mut j: Jeu, i: u64, dt: f64) {
     for n in 1..j.nb_voitures {
         let a = j.voitures[n].to_u64()
         let q = lieu(j, a)
-        if j.autos[a].morte != 0.0 || j.autos[a].calee > 0.0 || ecart(q, p) > 7.5 { continue }
+        if j.autos[a].morte != 0.0 || j.autos[a].calee > 0.0 || ecart(q, p) > 7.5 && !(trempe && j.autos[a].eau > 0.0) { continue }
         foudre(mut j, i, q)
         j.autos[a].calee = 3.0
         j.autos[a].c.travers = 1.0
@@ -320,7 +322,7 @@ priv fn foudroyer(mut j: Jeu, i: u64, dt: f64) {
         let dx = z.x - p.x
         let dz = z.z - p.z
         let l = longueur(dx, dz)
-        if j.zombies[k].vol != 0.0 || l >= 5.5 || std.f64.abs(z.y - p.y) >= 4.0 { continue }
+        if j.zombies[k].vol != 0.0 || l >= 5.5 && !(trempe && terrain.eau(j.terrains[j.carte], z.x, z.z) > GUE) || std.f64.abs(z.y - p.y) >= 4.0 { continue }
         foudre(mut j, i, vec(z.x, z.y + 1.0, z.z))
         faucher(mut j, k, dx / l * 16.0, dz / l * 16.0, true)
     }

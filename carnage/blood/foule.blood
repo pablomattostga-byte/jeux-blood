@@ -219,7 +219,7 @@ pub fn vivre(s: solides.Scene, t: terrain.Terrain, r: Regles, mut b: Bete, j: Jo
     let e = vouloir(mut b, s, r, j, d, i)
     if e.signal == SAUTE { return SAUTE }
     b.cap += calcul.replier(e.vise - b.cap) * calcul.vers(e.vif, r.dt)
-    let pas = r.vitesse * e.allure * r.dt
+    let pas = r.vitesse * e.allure * r.dt * if terrain.eau(t, b.x, b.z) > 0.3 { 0.5 } else { 1.0 } // il patauge
     b.x = calcul.borner(b.x + std.f64.cos(b.cap) * pas, -BORD, BORD)
     b.z = calcul.borner(b.z - std.f64.sin(b.cap) * pas, -BORD, BORD)
     if d < 90.0 && tour {

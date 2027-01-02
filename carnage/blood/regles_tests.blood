@@ -32,6 +32,8 @@ priv fn mettre_en_scene(mut j: Jeu, scene: u32, graine: u32) {
         13 => faire_sauter(mut j)
         14 => prendre_des_sabliers(mut j)
         15 => se_faire_devancer(mut j)
+        16 => attendre_le_depart(mut j)
+        17 => s_enrager(mut j)
         _ => assert false
     }
 }
@@ -528,4 +530,75 @@ priv fn prendre_des_sabliers(mut j: Jeu) {
         if n == 1 { assert j.autos[MOI].vie > 0.39 && j.autos[MOI].vie < 0.41 }
     }
     assert j.autos[MOI].vie == 1.0
+}
+
+// ---------- Le départ et l'eau ----------
+
+/// Le compte à rebours depuis cinq, le gaz pris à `appui` secondes de la fin et tenu : le palier offert, et si la course est lancée.
+priv fn partir_avec(mut j: Jeu, appui: f64) -> f64 {
+    j.partie.lancee = 0.0
+    j.partie.compte = 5.0
+    j.partie.appui = 0.0
+    j.conduite.charge = 1.0
+    j.autos[MOI].f.profil.charge = 1.0
+    j.autos[MOI].c.charge = 0.0
+    j.autos[MOI].c.palier = 0.0
+    j.autos[MOI].c.cmd.gaz = 0.0
+    let pris = false
+    for _ in 0..400 {
+        if j.partie.lancee != 0.0 { break }
+        if !pris && j.partie.compte <= appui { // un seul appui, puis tenu : la page ne le redit pas
+            pris = true
+            j.autos[MOI].c.cmd.gaz = 1.0
+        }
+        retenir(mut j)
+        assert j.autos[MOI].c.cmd.gaz == 0.0 // rien ne bouge avant le départ
+        rebours(mut j, 0.02)
+        redonner(mut j)
+    }
+    assert j.partie.lancee == 1.0
+    assert j.autos[MOI].c.charge == j.autos[MOI].c.palier
+    j.autos[MOI].c.palier
+}
+
+priv fn attendre_le_depart(mut j: Jeu) {
+    assert partir_avec(mut j, 9.0) == 0.0 // trop tôt
+    assert partir_avec(mut j, 3.5) == 0.0
+    assert partir_avec(mut j, 2.9) == 2.0 // juste après le « 3 »
+    assert partir_avec(mut j, 1.5) == 1.0
+    assert partir_avec(mut j, -1.0) == 0.0 // jamais
+}
+
+test "le gaz pris juste après le 3 donne le meilleur départ, trop tôt il ne donne rien" {
+    provide { Scenes } { assert rejouer(16, 1) }
+}
+
+test "l'eau double l'Anguille, freine les autres selon leur fiche, et n'arrête jamais personne" (seed: u64, mut random: std.Tape) {
+    assert cout_eau(50.0, -2.0) == -1.0 && cout_eau(50.0, 1.0) == 0.5 && cout_eau(50.0, 0.0) == 0.0
+    let k = cout_eau(random.pick(71).to_f64(), random.pick(60).to_f64() / 10.0 - 3.0)
+    assert k >= -1.2 && k <= 0.75
+}
+
+/// Ce qu'un même coup lui prend, enragée ou non.
+priv fn coup_recu(mut j: Jeu, rage: f64) -> f64 {
+    j.pouvoirs[RAGE] = rage
+    j.autos[MOI].vie = 1.0
+    abimer(mut j, 0.1)
+    1.0 - j.autos[MOI].vie
+}
+
+priv fn s_enrager(mut j: Jeu) {
+    j.r.armure_rage = 80.0
+    j.autos[MOI].f.degats = 1.0
+    j.degats = 1.0
+    j.heure = 50.0
+    let calme = coup_recu(mut j, 0.0)
+    assert calme > 0.0
+    assert std.f64.abs(coup_recu(mut j, 5.0) - calme * 0.2) < 0.000001
+    j.r.armure_rage = 100.0
+    assert coup_recu(mut j, 5.0) == 0.0
+}
+
+test "enragée, la Teigne n'encaisse plus qu'un cinquième des coups" {
+    provide { Scenes } { assert rejouer(17, 3) }
 }

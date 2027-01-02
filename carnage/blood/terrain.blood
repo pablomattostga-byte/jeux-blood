@@ -16,6 +16,7 @@ const MAX_DALLES: u64 = 256
 const MAX_RAMPES: u64 = 64
 const MAX_NOEUDS: u64 = 8192
 const MAX_PASSERELLES: u64 = 16
+const MAX_BASSINS: u64 = 3
 const DIVISIONS: u64 = 200
 pub const RIEN: u32 = 4294967295
 
@@ -70,6 +71,20 @@ struct Ligne {
     a: f64
 }
 
+/// Un bassin : son milieu, son rayon, sa profondeur, la largeur de sa rive, et de combien son bord ondule (0 : tout rond).
+@repr(C)
+@derive(Copy)
+pub struct Bassin {
+    pub x: f64
+    pub z: f64
+    pub r: f64
+    pub fond: f64
+    pub rive: f64
+    pub onde: f64
+    /// La hauteur de l'eau, trouvée en le creusant.
+    pub y: f64
+}
+
 /// Tout à zéro, c'est un terrain vide : la page n'a qu'à réserver la place.
 @repr(C)
 pub struct Terrain {
@@ -93,6 +108,8 @@ pub struct Terrain {
     /// Les points des passerelles, 128 places pour chacune ; et de quelle passerelle est chaque dalle.
     reperes: [f64; 4096]
     pub dalles_de: [u32; 256]
+    pub nb_bassins: u64
+    pub bassins: [Bassin; 3]
 }
 
 /// Le point le plus proche dans une liste, et sa distance au carré.
@@ -162,6 +179,7 @@ pub fn tracer(mut t: Terrain, p: [f64]) {
     t.nb_dalles = 0
     t.nb_rampes = 0
     t.nb_passerelles = 0
+    t.nb_bassins = 0
 }
 
 pub fn point_route(t: Terrain, i: i64) -> courbe.Point {
@@ -327,6 +345,62 @@ pub fn hauteur(t: Terrain, x: f64, z: f64) -> f64 {
         let o = t.niveaux[k + COTE + 1]
         o + (q - o) * (1.0 - f) + (p - o) * (1.0 - g)
     }
+}
+
+// ---------- Les bassins ----------
+
+/// Où s'arrête l'eau, dans cette direction.
+priv fn bord(b: Bassin, dx: f64, dz: f64) -> f64 {
+    let a = std.f64.atan2(dz, dx)
+    b.r * (1.0 + b.onde * (0.6 * std.f64.sin(a * 2.0 + b.x) + 0.4 * std.f64.sin(a * 5.0 + b.z)))
+}
+
+/// Le rang, dans la grille, du point juste avant cette distance au bord.
+priv fn rang(d: f64) -> u64 { calcul.borner(std.f64.floor(d / CASE), 0.0, (COTE - 1).to_f64()).to_u64() }
+
+/// Creuse un bassin dans le relief : une pente douce, un fond plat, et une rive un peu plus haute que l'eau tout autour.
+pub fn creuser(mut t: Terrain, mut b: Bassin) {
+    let bas = std.f64.INFINITY
+    let somme: f64 = 0.0
+    for k in 0..16 {
+        let a = k.to_f64() * 0.39269908169872414
+        let h = hauteur(t, b.x + std.f64.cos(a) * (b.r + b.rive), b.z + std.f64.sin(a) * (b.r + b.rive))
+        bas = std.f64.min(bas, h)
+        somme += h / 16.0
+    }
+    b.y = (bas + somme) / 2.0
+    let loin = b.r * (1.0 + b.onde) + b.rive
+    for i in rang(b.x + DEMI - loin)..rang(b.x + DEMI + loin) + 1 {
+        for j in rang(DEMI - b.z - loin)..rang(DEMI - b.z + loin) + 1 {
+            let dx = i.to_f64() * CASE - DEMI - b.x
+            let dz = DEMI - j.to_f64() * CASE - b.z
+            let d = std.f64.hypot(dx, dz)
+            let r = bord(b, dx, dz)
+            if d >= r + b.rive { continue }
+            let k = i * COTE + j
+            t.niveaux[k] = if d < r {
+                b.y - b.fond * doux(std.f64.min(1.0, (r - d) / (b.r * 0.4)))
+            } else {
+                let e = doux((d - r) / b.rive)
+                std.f64.max(b.y + 0.5 * std.f64.min(1.0, (d - r) / CASE) * (1.0 - e), b.y * (1.0 - e) + t.niveaux[k] * e)
+            }
+        }
+    }
+    assert t.nb_bassins < MAX_BASSINS
+    t.bassins[t.nb_bassins] = b
+    t.nb_bassins += 1
+}
+
+/// La profondeur de l'eau à cet endroit ; 0 : au sec.
+pub fn eau(t: Terrain, x: f64, z: f64) -> f64 {
+    for k in 0..t.nb_bassins {
+        let b = t.bassins[k]
+        let dx = x - b.x
+        let dz = z - b.z
+        if dx * dx + dz * dz > b.r * b.r * 1.5 || std.f64.hypot(dx, dz) > bord(b, dx, dz) + 2.0 { continue }
+        return std.f64.max(0.0, b.y - hauteur(t, x, z))
+    }
+    0.0
 }
 
 /// Les taches de sable mou, loin des routes.

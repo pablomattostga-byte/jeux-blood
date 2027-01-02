@@ -197,10 +197,10 @@ export const OBJETS = {
   },
   feuillu: fin => { const f = (x, y, z, r, c, k) => boule(x, y, z, r, r * 0.86, r, c, { n: fin ? 11 : 6, m: fin ? 7 : 4, creux: (b, a) => 0.84 + 0.3 * alea(Math.round(b * 2.5) * 5 + Math.round(a * 3) * 11 + k) }); // un arbre de jardin
     return [tube([[0, -0.3, 0, 0.3], [0.05, 1, 0, 0.2], [0, 3, 0.05, 0.15]], '#6b4a33', { n: fin ? 8 : 4 }), f(0, 4, 0, 1.75, '#6c8541', 1), f(0.9, 3.4, 0.6, 1.15, '#5b7338', 4), f(-0.8, 3.5, -0.6, 1.2, '#7a914a', 7), fin && f(0.1, 5, -0.2, 1.1, '#82994e', 9)]; },
-  muret: fin => { // un séparateur de voies en béton, cinq mètres, rayé orange et blanc, déjà cogné
+  muret: fin => { // un séparateur de voies, cinq mètres, à larges bandes rouges et blanches sur un pied noir : il se voit sur le sel comme sur le bitume
     const P = [[0.45, -0.6], [0.45, 0.25], [0.2, 0.55], [0.14, 1.3], [-0.14, 1.3], [-0.2, 0.55], [-0.45, 0.25], [-0.45, -0.6]], L = suite(6, i => -2.5 + i);
-    return [nappe(L.map(x => P.map(([z, y]) => [x, y, z])), '#aaa59c', { teint: (i, j) => j > 1 && j < 6 ? (i % 2 ? '#c8c2b6' : '#a19c93') : '#8d8880' }), deux(s => nappe([P.slice(0, 4).map(([z, y]) => [s * 2.5, y, z]), P.slice(4).reverse().map(([z, y]) => [s * 2.5, y, z])], '#8d8880', { envers: s < 0 })),
-      suite(5, i => deux(s => i % 2 ? [] : pave([1, 0.34, 0.03, i - 2, 0.98, s * 0.185, '#e0592a'], 0))), fin && [pave([0.35, 0.16, 0.3, -1.3, 1.34, 0, '#3a3532']), boule(1.7, 1.4, 0, 0.12, 0.12, 0.12, '#ffb02e', { n: 8, m: 5 })]];
+    return [nappe(L.map(x => P.map(([z, y]) => [x, y, z])), '#aaa59c', { teint: (i, j) => j < 1 || j > 6 ? '#26211f' : i % 2 ? '#f2ead8' : '#e2481c' }), deux(s => nappe([P.slice(0, 4).map(([z, y]) => [s * 2.5, y, z]), P.slice(4).reverse().map(([z, y]) => [s * 2.5, y, z])], '#8d8880', { envers: s < 0 })),
+      fin && [pave([0.35, 0.16, 0.3, -1.3, 1.34, 0, '#3a3532']), boule(1.7, 1.4, 0, 0.12, 0.12, 0.12, '#ffb02e', { n: 8, m: 5 })]];
   },
   rocher: fin => [rocher(0, 0.55, 0, 2.35, 3, '#ffffff', fin ? 15 : 8, fin ? 10 : 5), rocher(1.5, 0.1, 1.2, 1.05, 8, '#dcd6d0', fin ? 10 : 6, fin ? 7 : 4), rocher(-1.3, 0, -1.3, 0.9, 5, '#e8e2da', fin ? 9 : 5, fin ? 6 : 4)],
   conteneur: fin => { // neuf mètres de tôle ondulée ; sa couleur change d'un exemplaire à l'autre

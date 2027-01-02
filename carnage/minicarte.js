@@ -14,6 +14,7 @@ function tracer(points, large, couleur, boucle) {
 function preparer() {
   dessinee = carte; milieu = (Math.max(...route.map(p => Math.hypot(p.x, p.z)), carte.arene ?? 0) + 60);
   fond.width = fond.height = Math.ceil(milieu * 2 * PAR_METRE); f.setTransform(PAR_METRE, 0, 0, PAR_METRE, milieu * PAR_METRE, milieu * PAR_METRE); f.lineJoin = f.lineCap = 'round';
+  for (const b of carte.bassins) { f.beginPath(); f.arc(b.x, b.z, b.r, 0, 7); f.fillStyle = '#3fb4e6b0'; f.fill(); }
   if (carte.arene) { f.beginPath(); f.arc(0, 0, carte.arene, 0, 7); f.lineWidth = 7; f.strokeStyle = '#fff'; f.stroke(); return; }
   for (const p of pistes) if (p.chemin || carte.ville) tracer(p.points, 7, '#ffffff80');
   tracer(route, 20, '#1c1a19', true); tracer(route, 13, '#fff', true);

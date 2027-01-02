@@ -21,6 +21,8 @@ const ROUTE: f64 = 0.0
 const TERRE: f64 = 1.0
 const EN_PISTE: f64 = 2.0
 const SABLEUX: f64 = 3.0
+const EAU: f64 = 4.0
+const GUE: f64 = 0.25
 
 // ---------- Changer de circuit ----------
 
@@ -33,6 +35,10 @@ pub fn charger(mut j: Jeu, k: u64) {
         tracer(mut j)
         baliser(mut j)
         terrain.relever(mut j.terrains[k], j.livre.circuits[k].graine.to_u32(), j.livre.circuits[k].relief)
+        for n in 0..j.livre.circuits[k].nb_bassins {
+            let b = j.livre.circuits[k].bassins[n]
+            terrain.creuser(mut j.terrains[k], mut b)
+        }
         dresser(mut j)
         planter_portes(mut j)
         semer(mut j)
@@ -119,11 +125,12 @@ priv fn abord(j: Jeu, x: f64, z: f64) -> Abord {
     Abord { d: std.f64.hypot(p.x - x, p.z - z), piste: k.to_f64(), rang: i.to_f64() }
 }
 
-/// Sur quoi roule-t-on ? 0, la route ; 1, la terre ; 2, une piste ; 3, le sable. `d` : à quelle distance de la route.
+/// Sur quoi roule-t-on ? 0, la route ; 1, la terre ; 2, une piste ; 3, le sable ; 4, l'eau. `d` : à quelle distance de la route.
 pub fn nature(j: Jeu, x: f64, z: f64, d: f64) -> f64 {
     let k = j.carte
     let ville = j.livre.circuits[k].ville != 0.0
     let arene = j.livre.circuits[k].arene
+    if terrain.eau(j.terrains[k], x, z) > GUE { return EAU }
     if d < LARGE || ville && (std.f64.min(d, abord(j, x, z).d) < LARGE + TROTTOIR || dalle(j, x, z)) { return ROUTE }
     if ville { return TERRE }
     if arene > 0.0 && std.f64.hypot(x, z) < arene { return EN_PISTE }
@@ -306,9 +313,13 @@ priv fn ajouter_ligne(mut j: Jeu, l: Ligne) -> bool {
     true
 }
 
-/// Loin des passerelles, et de l'élan qu'il faut pour y monter.
+/// Loin des bassins, des passerelles, et de l'élan qu'il faut pour y monter.
 priv fn degage(j: Jeu, x: f64, z: f64, d: f64) -> bool {
     let t = j.carte
+    for k in 0..j.terrains[t].nb_bassins {
+        let b = j.terrains[t].bassins[k]
+        if std.f64.hypot(b.x - x, b.z - z) < b.r * (1.0 + b.onde) + d / 2.0 { return false }
+    }
     for k in 0..j.batis[t].nb_ponts {
         for i in 0..=j.batis[t].ponts[k].nombre {
             if !(std.f64.hypot(j.batis[t].ponts[k].points[i * 2] - x, j.batis[t].ponts[k].points[i * 2 + 1] - z) > d) { return false }

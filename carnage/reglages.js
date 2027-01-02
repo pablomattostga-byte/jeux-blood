@@ -28,6 +28,7 @@ export const REGLAGES = {
     dureeTurbo: [1, 0, 3, 0.1, 'Durée du turbo (×)'],
     controle: [0.75, 0, 0.9, 0.05, 'Serrer ou élargir au volant'],
     courbe: [16, 5, 40, 1, 'Virage en dérapage (volant au milieu)'],
+    pivot: [2.4, 0.5, 5, 0.1, 'Pivot sur les chapeaux de roues (à l’arrêt)'],
     amorce: [4, 0, 20, 0.5, 'Vivacité du départ en dérapage'],
     charge: [0.9, 0.2, 2, 0.1, 'Temps pour charger un palier (s)'],
     sortie: [1, 0, 1, 0.05, 'Vitesse gardée en sortie de dérapage'],
@@ -40,6 +41,7 @@ export const REGLAGES = {
     entendre: [40, 0, 120, 5, 'Distance où on les entend (m)'],
   },
   'Pouvoir de la voiture': {
+    armureRage: [80, 0, 100, 5, 'Rage : dégâts absorbés (%)'],
     scoreSpecial: [10000, 1000, 60000, 1000, 'Score à faire pour le charger'],
     recharge: [90, 0, 300, 5, 'Temps pour qu’il se charge tout seul (s, 0 = jamais)'],
     prixSpecial: [6000, 0, 30000, 500, 'Prix à l’atelier (crédits)'],
@@ -150,6 +152,7 @@ export const REGLAGES = {
     piste: [10, 0, 70, 1, 'Vitesse perdue sur une piste (%)'],
     terre: [30, 0, 70, 1, 'Vitesse perdue sur la terre (%)'],
     sable: [55, 0, 70, 1, 'Vitesse perdue dans le sable (%)'],
+    eau: [50, 0, 70, 1, 'Vitesse perdue dans l’eau (%)'],
   },
   Direction: {
     braquage: [32, 10, 50, 1, 'Braquage à l’arrêt (degrés)'],

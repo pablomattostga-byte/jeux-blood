@@ -8,7 +8,7 @@ priv fn abimer(mut j: Jeu, k: f64) {
     let avant = j.autos[MOI].vie
     let meute = j.partie.mission == MEUTE
     let survie = j.partie.survie != 0.0
-    j.autos[MOI].vie -= k * j.autos[MOI].f.degats * j.degats * (if meute { 0.6 } else { 1.0 }) * (if survie { 1.0 + j.partie.duree / 300.0 * j.r.durcissement } else { 1.0 }) // en Survie, ça se corse
+    j.autos[MOI].vie -= k * (if actif(j, RAGE) { 1.0 - j.r.armure_rage / 100.0 } else { 1.0 }) * j.autos[MOI].f.degats * j.degats * (if meute { 0.6 } else { 1.0 }) * (if survie { 1.0 + j.partie.duree / 300.0 * j.r.durcissement } else { 1.0 }) // en Survie, ça se corse
     casser(mut j, MOI, avant, .None)
     if j.autos[MOI].vie > 0.0 { return }
     let c = corps_de(MOI)

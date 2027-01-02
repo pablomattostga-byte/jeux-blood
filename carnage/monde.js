@@ -27,37 +27,37 @@ export const ATELIER = {
 
 // Les véhicules à choisir. Chaque chiffre multiplie le réglage général ; ce qui n'est pas écrit vaut 1.
 // masse, vitesse, acceleration, direction, adherence, coup (dégâts et projection),
-// terrain (vitesse perdue hors de la route) ; en dérapage : controle (serrer ou élargir au volant), courbe, angle,
+// terrain (vitesse perdue hors de la route), eau (celle perdue dans un bassin ; en dessous de 0, l'eau la pousse) ; en dérapage : controle (serrer ou élargir au volant), courbe, angle,
 // charge (plus petit = turbo plus vite prêt), turbo.
 export const VEHICULES = [
   { nom: 'Teigne', special: 'rage', mot: 'Bonne partout, facile à prendre en main.', couleur: '#e0451f', ...FORMES.teigne },
   { nom: 'Puce', special: 'bond', prix: 1000, mot: 'Vive et agile, elle se faufile. Mais elle rebondit sur les grosses.', couleur: '#17b5a5', ...FORMES.buggy,
-    masse: 0.6, vitesse: 0.92, acceleration: 1.25, adherence: 1.4, coup: 0.7, terrain: 0.8, controle: 1.15, courbe: 1.15 },
+    masse: 0.6, vitesse: 0.92, acceleration: 1.25, adherence: 1.4, coup: 0.7, terrain: 0.8, eau: 1.1, controle: 1.15, courbe: 1.15 },
   { nom: 'Toupie', special: 'tourbillon', prix: 1500, mot: 'Trois roues et le tournis. Elle vire sur place, et se couche pour un rien.', couleur: '#2fa88a', ...FORMES.toupie,
-    masse: 0.5, vitesse: 0.95, acceleration: 1.3, direction: 1.2, adherence: 1.2, coup: 0.65, terrain: 0.9, controle: 1.3, courbe: 1.3, angle: 1.2, charge: 0.85, degats: 1.1, roulis: 1.3 },
+    masse: 0.5, vitesse: 0.95, acceleration: 1.3, direction: 1.2, adherence: 1.2, coup: 0.65, terrain: 0.9, eau: 1.2, controle: 1.3, courbe: 1.3, angle: 1.2, charge: 0.85, degats: 1.1, roulis: 1.3 },
   { nom: 'Scorpion', special: 'dard', prix: 2000, mot: 'Né dans les dunes : le sable le freine à peine. Mais il casse vite.', couleur: '#e8d414', ...FORMES.scorpion,
-    masse: 0.75, acceleration: 1.15, adherence: 1.1, coup: 0.75, terrain: 0.25, controle: 1.1, courbe: 1.05, angle: 1.15, degats: 1.15 },
-  { nom: 'Anguille', special: 'arc', prix: 2500, mot: 'Faite pour glisser : le turbo monte vite. Mais elle cogne peu.', couleur: '#e2437f', ...FORMES.anguille,
-    masse: 0.85, vitesse: 1.1, coup: 0.8, terrain: 1.3, controle: 1.2, courbe: 1.1, angle: 1.3, charge: 0.75 },
+    masse: 0.75, acceleration: 1.15, adherence: 1.1, coup: 0.75, terrain: 0.25, eau: 1.3, controle: 1.1, courbe: 1.05, angle: 1.15, degats: 1.15 },
+  { nom: 'Anguille', special: 'arc', prix: 2500, mot: 'Dans l’eau, elle va deux fois plus vite. Le turbo monte vite, mais elle cogne peu.', couleur: '#e2437f', ...FORMES.anguille,
+    masse: 0.85, vitesse: 1.1, coup: 0.8, terrain: 1.3, eau: -2, controle: 1.2, courbe: 1.1, angle: 1.3, charge: 0.75 },
   { nom: 'Bourrasque', special: 'souffle', prix: 3000, mot: 'Elle glisse partout pareil, sable ou route. Prévois loin : elle ne freine pas.', couleur: '#1f7a8c', ...FORMES.bourrasque,
-    masse: 0.9, vitesse: 1.06, adherence: 0.6, coup: 0.9, terrain: 0.05, controle: 1.1, angle: 1.3, charge: 0.8, frein: 0.5 },
+    masse: 0.9, vitesse: 1.06, adherence: 0.6, coup: 0.9, terrain: 0.05, eau: 0, controle: 1.1, angle: 1.3, charge: 0.8, frein: 0.5 },
   { nom: 'Enclume', special: 'onde', prix: 4000, mot: 'Lente à lancer, pénible à dévier. Rien ne l’arrête, pas même le sable.', couleur: '#d99a1c', ...FORMES.enclume,
-    masse: 2.4, vitesse: 0.9, acceleration: 0.8, direction: 0.8, adherence: 0.85, coup: 1.6, terrain: 0.4, controle: 0.7, courbe: 0.85, angle: 0.8, charge: 1.2, degats: 0.75 },
+    masse: 2.4, vitesse: 0.9, acceleration: 0.8, direction: 0.8, adherence: 0.85, coup: 1.6, terrain: 0.4, eau: 0.6, controle: 0.7, courbe: 0.85, angle: 0.8, charge: 1.2, degats: 0.75 },
   { nom: 'Guillotine', special: 'couperet', prix: 5000, mot: 'La plus rapide sur la route. Perdue dans le sable, et fragile comme du verre.', couleur: '#ece4d2', ...FORMES.guillotine,
-    masse: 0.7, vitesse: 1.22, acceleration: 1.25, direction: 1.1, adherence: 1.35, coup: 0.8, terrain: 1.3, controle: 0.9, courbe: 1.1, angle: 0.8, charge: 1.15, degats: 1.5 },
+    masse: 0.7, vitesse: 1.22, acceleration: 1.25, direction: 1.1, adherence: 1.35, coup: 0.8, terrain: 1.3, eau: 1.5, controle: 0.9, courbe: 1.1, angle: 0.8, charge: 1.15, degats: 1.5 },
   { nom: 'Mastodonte', special: 'pietinement', prix: 6500, mot: 'Haut perché, il se moque du terrain. Mais dans les virages, il penche.', couleur: '#6c3fd0', ...FORMES.mastodonte,
-    masse: 2.2, vitesse: 0.95, acceleration: 0.95, direction: 0.9, adherence: 0.95, coup: 1.5, terrain: 0.15, controle: 0.75, courbe: 0.9, charge: 1.15, degats: 0.8, roulis: 1.5 },
+    masse: 2.2, vitesse: 0.95, acceleration: 0.95, direction: 0.9, adherence: 0.95, coup: 1.5, terrain: 0.15, eau: 0.3, controle: 0.75, courbe: 0.9, charge: 1.15, degats: 0.8, roulis: 1.5 },
   { nom: 'Faucheuse', special: 'moisson', prix: 8000, mot: 'Lente et large, elle récolte tout ce qui marche, et souvent ce qui roule.', couleur: '#e07a1c', ...FORMES.faucheuse,
-    masse: 2.8, vitesse: 0.86, acceleration: 0.8, direction: 0.8, adherence: 0.9, coup: 1.8, terrain: 0.4, controle: 0.65, courbe: 0.8, angle: 0.8, charge: 1.25, degats: 0.8 },
+    masse: 2.8, vitesse: 0.86, acceleration: 0.8, direction: 0.8, adherence: 0.9, coup: 1.8, terrain: 0.4, eau: 0.6, controle: 0.65, courbe: 0.8, angle: 0.8, charge: 1.25, degats: 0.8 },
   // Les voitures des chefs : pas à vendre, on les gagne en détruisant le chef du circuit (chef : ce qu'il vaut comme adversaire)
   { nom: 'Broyeuse', special: 'machoires', trophee: 0, mot: 'Treize tonnes de mauvaise humeur. Elle pousse tout ce qui dépasse.', couleur: '#7d8a2e', ...FORMES.benne,
-    masse: 3.2, vitesse: 0.88, acceleration: 0.75, direction: 0.75, adherence: 0.85, coup: 2, terrain: 0.3, controle: 0.6, courbe: 0.8, angle: 0.8, charge: 1.3, degats: 0.7, chef: { masse: 3.4, solidite: 6, allure: 1 } },
+    masse: 3.2, vitesse: 0.88, acceleration: 0.75, direction: 0.75, adherence: 0.85, coup: 2, terrain: 0.3, eau: 0.5, controle: 0.6, courbe: 0.8, angle: 0.8, charge: 1.3, degats: 0.7, chef: { masse: 3.4, solidite: 6, allure: 1 } },
   { nom: 'Brasier', special: 'feu', trophee: 1, mot: 'Longue et rapide en ligne droite. Prévois large dans les virages.', couleur: '#c4271a', ...FORMES.pompier,
-    masse: 2.6, vitesse: 1.12, acceleration: 0.95, direction: 0.75, adherence: 0.9, coup: 1.6, terrain: 0.6, controle: 0.7, courbe: 0.85, angle: 0.9, charge: 1.1, degats: 0.75, chef: { masse: 2.8, solidite: 7, allure: 1.12 } },
+    masse: 2.6, vitesse: 1.12, acceleration: 0.95, direction: 0.75, adherence: 0.9, coup: 1.6, terrain: 0.6, eau: 0.3, controle: 0.7, courbe: 0.85, angle: 0.9, charge: 1.1, degats: 0.75, chef: { masse: 2.8, solidite: 7, allure: 1.12 } },
   { nom: 'Corbillard', special: 'cortege', trophee: 2, mot: 'Lourd, vif et solide : le dernier véhicule que tes rivaux verront.', couleur: '#3a3342', ...FORMES.corbillard,
-    masse: 2, vitesse: 1.12, acceleration: 1.2, adherence: 1.1, coup: 1.7, terrain: 0.6, controle: 1, courbe: 1, degats: 0.7, chef: { masse: 2.4, solidite: 6, allure: 1.2 } },
+    masse: 2, vitesse: 1.12, acceleration: 1.2, adherence: 1.1, coup: 1.7, terrain: 0.6, eau: 0.8, controle: 1, courbe: 1, degats: 0.7, chef: { masse: 2.4, solidite: 6, allure: 1.2 } },
   { nom: 'Massue', special: 'boulet', trophee: 3, mot: 'Une grue de démolition qui n’a jamais su s’arrêter au bon immeuble.', couleur: '#2b5fa8', ...FORMES.grue,
-    masse: 2.9, vitesse: 1, acceleration: 0.9, direction: 0.9, adherence: 1, coup: 1.9, terrain: 0.4, controle: 0.85, courbe: 0.95, angle: 1, charge: 1.05, degats: 0.65, chef: { masse: 3.2, solidite: 7.5, allure: 1.18 } },
+    masse: 2.9, vitesse: 1, acceleration: 0.9, direction: 0.9, adherence: 1, coup: 1.9, terrain: 0.4, eau: 0.5, controle: 0.85, courbe: 0.95, angle: 1, charge: 1.05, degats: 0.65, chef: { masse: 3.2, solidite: 7.5, allure: 1.18 } },
 ];
 
 // Les caractères : portee = distance où elle s'occupe de toi (m), hargne et calme = durée d'une attaque puis du répit (s),
@@ -141,7 +141,7 @@ export const TYPES = {
 // Ce que donnent les caissons, à tour de rôle dans l'ordre de la carte. duree en secondes, sans durée l'effet est immédiat.
 // Le pouvoir propre à chaque voiture (special) : acheté à l'atelier, chargé par le score. court : ce qui tient sur le bouton.
 export const SPECIAUX = {
-  rage: { nom: 'Rage', court: 'Rage', duree: 8, couleur: '#ff3b1f', mot: 'tes coups font deux fois plus mal. Chaque épave ou zombie la prolonge d’une seconde.' },
+  rage: { nom: 'Rage', court: 'Rage', duree: 8, couleur: '#ff3b1f', mot: 'tes coups font deux fois plus mal, et tu ne sens presque plus les leurs. Chaque épave ou zombie la prolonge d’une seconde.' },
   bond: { nom: 'Puce sauteuse', court: 'Bond', couleur: '#17b5a5', mot: 'un bond géant qui retombe sur la voiture la plus proche devant toi, et l’écrase.' },
   onde: { nom: 'Onde de choc', court: 'Onde', couleur: '#ffb02e', mot: 'elle saute et retombe de tout son poids. Zombies fauchés, voitures retournées à 25 m.' },
   arc: { nom: 'Court-circuit', court: 'Arc', duree: 6, couleur: '#5fe3ff', mot: 'un arc électrique frappe tout ce que tu frôles. Les voitures calent et partent en toupie.' },
@@ -206,8 +206,12 @@ export const ZOMBIES = {
 // Les dépôts : trois gros barils empilés, sur des sommets et dans des creux loin de la route.
 const depot = (x, z, haut = 0) => [['baril', x, z - 0.95, 0, haut], ['baril', x, z + 0.95, 0, haut], ['baril', x, z, 0, haut + 2.23]];
 
+// Ce qui attend dans un bassin (ses bassins : le milieu, le rayon, la profondeur, la largeur de la rive, de combien le bord ondule, les teintes du fond et du bord)
+const baignade = (x, z, k = 1) => [['caisson', x, z, 0, 0.9], ['sablier', x + 11 * k, z + 9, 0, 0.7], ['horde', x - 10 * k, z + 6, 0], ['caisse', x + 4, z - 13 * k, 0.3], ['caisse', x + 6.5, z - 12 * k, 0.9]];
+
 // Posés à la main : [type, x, z, cap, hauteur au-dessus du sol]
 const OBJETS_DUNES = [
+  ...baignade(180, -40), ...depot(168, -46),
   // sur la route, à droite : on peut les éviter par la gauche
   ['tremplin', 108, -195.7, 0.71], ['tremplin', 99.1, 256.9, 2.36], ['tremplin', -291.1, 106.7, 1.32],
   // la ruelle : des immeubles, un bus en travers, un cul-de-sac
@@ -244,6 +248,7 @@ const PASSERELLES_SALINE = [
   { de: 712, a: 808, cote: 1, trou: 0, bonus: [['caisse', 0.4, -3], ['baril', 0.42, 3], ['horde', 0.62, 0], ['caisson', 0.8, 3.5]] },
 ];
 const OBJETS_SALINE = [
+  ...baignade(-60, -200), ...depot(-72, -206),
   ['tremplin', 27.4, -177.6, -0.82], ['tremplin', -298.6, 208.1, 1.83], ['tremplin', 122.8, 172, 2.19],
   ...village(-170, -110), ...toitCache(230, -60),
   ...poser('sablier', [-315, -350], [345, 270], [350, -55], [-175, 350]),
@@ -258,6 +263,7 @@ const PASSERELLES_CANYON = [
   { de: 948, a: 1044, cote: -1, trou: 0.5, bonus: [['sablier', 0.525, 0, 1.2], ['baril', 0.72, 0], ['horde', 0.8, 0]] },
 ];
 const OBJETS_CANYON = [
+  ...baignade(-100, -120, -1), ...depot(-112, -128),
   ['tremplin', 237.9, 116.8, -0.64],
   ...village(-90, 40), ...toitCache(150, -10),
   ...poser('sablier', [350, -70], [-185, 350], [-350, 95], [95, -350]),
@@ -308,6 +314,7 @@ const PASSERELLES_CITE = [
   { de: 790, a: 880, cote: 1, trou: 0.5, bonus: [['caisse', 0.35, 2], ['sablier', 0.525, 0, 1.2], ['baril', 0.72, 0], ['horde', 0.8, 0]] },
 ];
 const OBJETS_CITE = [
+  ...baignade(0, 0),
   ['tremplin', -297, -20, 1.57], ['tremplin', 303, -90, -1.57], ['tremplin', 20, 297, 3.14],
   ...toitCache(240, 0),
   ...poser('sablier', [-120, -128], [0, 128], [-240, -160], [120, 8]),
@@ -344,25 +351,25 @@ const DEFIS = [
 export const PEINTURES = [{ nom: 'Or des sables', couleur: '#d99a24', metal: 0.85 }, { nom: 'Givre', couleur: '#bfe3f2', metal: 0.5 }, { nom: 'Braise', couleur: '#a8160c', metal: 0.7 }, { nom: 'Chrome', couleur: '#d5d9dc', metal: 1 }, { nom: 'Nuit royale', couleur: '#43158a', metal: 0.9 },
   ...Object.entries({ Os: '#e9e2d0', Charbon: '#1d1e22', Rouge: '#d11f1a', Orange: '#f26a12', Jaune: '#f4c51c', Vert: '#3c9440', Bleu: '#1f62c9', Rose: '#ea4f9c' }).map(([nom, couleur]) => ({ nom, couleur, metal: 0 }))]; // les cinq premières se gagnent, celles-ci sont libres ; blood/garage.blood // une par circuit ; la dernière, pour qui gagne la finale
 export const CIRCUITS = [
-  { nom: 'Les Dunes', plante: 'cactus', graine: 7, relief: 1, allure: 1, ambiance: 'desert', revetement: 'asphalte', obstacles: ['rocher', 'muret'], sol: ['#a88763', '#9c7b58', '#e3b765', '#d9ab59'], piste: ['#7d5f42', '#8f7050'], but: { tour: 3, zombie: 80 }, mission: MISSIONS[0],
+  { nom: 'Les Dunes', plante: 'cactus', graine: 7, relief: 1, allure: 1, bassins: [{ x: 180, z: -40, r: 24, fond: 0.95, rive: 12, onde: 0.1, teintes: ['#0f6f7c', '#4fc3b4'] }], ambiance: 'desert', revetement: 'asphalte', obstacles: ['rocher', 'muret'], sol: ['#a88763', '#9c7b58', '#e3b765', '#d9ab59'], piste: ['#7d5f42', '#8f7050'], but: { tour: 3, zombie: 80 }, mission: MISSIONS[0],
     invites: 2, // rivaux de plus sur la grille, pris parmi ceux d'un palier plus haut
     route: [
   [-250, -40], [-235, -215], [-70, -275], [50, -170], [205, -265], [310, -120],
   [215, 15], [300, 175], [150, 290], [5, 185], [-130, 285], [-295, 180],
 ], musique: 'dunes', chemins: CHEMINS_DUNES, passerelles: PASSERELLES_DUNES, objets: OBJETS_DUNES },
-  { nom: 'La Saline', plante: 'arbreMort', graine: 23, relief: 0.8, allure: 1.08, ambiance: 'plein', revetement: 'beton', eau: 0.55, obstacles: ['conteneur', 'muret'], sol: ['#b9b0a4', '#ada498', '#efeae0', '#e2dccf'], piste: ['#857b70', '#978d80'], but: { tour: 3, zombie: 110 }, mission: MISSIONS[1],
+  { nom: 'La Saline', plante: 'arbreMort', graine: 23, relief: 0.8, allure: 1.08, bassins: [{ x: -60, z: -200, r: 24, fond: 0.9, rive: 12, onde: 0.12, teintes: ['#a8476a', '#e59aa8'] }], ambiance: 'plein', revetement: 'beton', eau: 0.55, obstacles: ['conteneur', 'muret'], sol: ['#b9b0a4', '#ada498', '#efeae0', '#e2dccf'], piste: ['#857b70', '#978d80'], but: { tour: 3, zombie: 110 }, mission: MISSIONS[1],
     route: [[-300, -100], [-270, -280], [-100, -310], [10, -200], [130, -100], [260, -180], [325, -20], [295, 180], [165, 215], [60, 100], [-60, 60], [-130, 170], [-70, 290], [-250, 305], [-320, 110]], musique: 'saline', chemins: CHEMINS_SALINE, passerelles: PASSERELLES_SALINE, objets: OBJETS_SALINE },
-  { nom: 'Le Canyon', plante: 'arbreMort', graine: 41, relief: 1.35, allure: 1.15, ambiance: 'crepuscule', revetement: 'asphalte', obstacles: ['rocher', 'rocher', 'muret'], sol: ['#8e4f38', '#824732', '#c97c49', '#bd7141'], piste: ['#5f3325', '#70402e'], but: { tour: 3, zombie: 140 }, mission: MISSIONS[2],
+  { nom: 'Le Canyon', plante: 'arbreMort', graine: 41, relief: 1.35, allure: 1.15, bassins: [{ x: -100, z: -120, r: 27, fond: 1, rive: 12, onde: 0.1, teintes: ['#1f5a4c', '#5f9a72'] }], ambiance: 'crepuscule', revetement: 'asphalte', obstacles: ['rocher', 'rocher', 'muret'], sol: ['#8e4f38', '#824732', '#c97c49', '#bd7141'], piste: ['#5f3325', '#70402e'], but: { tour: 3, zombie: 140 }, mission: MISSIONS[2],
     route: [[-310, 0], [-215, -120], [-310, -250], [-160, -315], [-60, -180], [60, -300], [215, -300], [180, -150], [315, -60], [195, 60], [315, 190], [200, 310], [60, 200], [-60, 305], [-210, 285], [-150, 130], [-240, 110]], musique: 'canyon', chemins: CHEMINS_CANYON, passerelles: PASSERELLES_CANYON, objets: OBJETS_CANYON },
-  { nom: 'La Cité', plante: 'lampadaire', graine: 58, relief: 0.15, allure: 1.15, ambiance: 'couvert', revetement: 'asphalte', ville: PLAN_CITE, mailles: MAILLES, obstacles: ['muret', 'conteneur'], sol: ['#6f7a4c', '#5d6a43', '#85827c', '#77746f'], piste: ['#4f4b4a', '#5c5855'], but: { tour: 3, zombie: 160 }, mission: MISSIONS[3],
+  { nom: 'La Cité', plante: 'lampadaire', graine: 58, relief: 0.15, allure: 1.15, bassins: [{ x: 0, z: 0, r: 26, fond: 0.9, rive: 9, onde: 0.04, teintes: ['#24505a', '#5d8f8c'] }], ambiance: 'couvert', revetement: 'asphalte', ville: PLAN_CITE, mailles: MAILLES, obstacles: ['muret', 'conteneur'], sol: ['#6f7a4c', '#5d6a43', '#85827c', '#77746f'], piste: ['#4f4b4a', '#5c5855'], but: { tour: 3, zombie: 160 }, mission: MISSIONS[3],
     debris: [[0.24, 1.6, 0.24, 0, 0.8, 0, '#4c5157'], [0.2, 1.8, 0.2, 0, 2.5, 0, '#5a6067'], [1.6, 0.16, 0.16, 0.6, 5, 0, '#4c5157'], [0.7, 0.2, 0.4, 1.3, 4.9, 0, '#fff1c4']],
     route: rues([[-300, 60], [-300, -300], [-60, -300], [-60, -60], [60, -60], [60, -300], [300, -300], [300, 60], [180, 60], [180, 300], [-60, 300], [-60, 180], [-300, 180]]), musique: 'cite', chemins: [], passerelles: PASSERELLES_CITE, objets: OBJETS_CITE },
-  { nom: 'L’Arène', arene: 118, plante: 'arbreMort', graine: 77, relief: 0, allure: 1.1, ambiance: 'arene', revetement: 'asphalte', obstacles: [], sol: ['#7a6248', '#6d563f', '#a5845a', '#987950'], piste: ['#5f4a38', '#6b543f'], but: { tour: 3, zombie: 80 }, mission: MISSIONS[4], // arene : son rayon ; pas de course ici, seulement la finale
+  { nom: 'L’Arène', arene: 118, plante: 'arbreMort', graine: 77, relief: 0, allure: 1.1, bassins: [{ x: 0, z: 0, r: 20, fond: 0.8, rive: 8, onde: 0, teintes: ['#5a1f1c', '#a0503c'] }], ambiance: 'arene', revetement: 'asphalte', obstacles: [], sol: ['#7a6248', '#6d563f', '#a5845a', '#987950'], piste: ['#5f4a38', '#6b543f'], but: { tour: 3, zombie: 80 }, mission: MISSIONS[4], // arene : son rayon ; pas de course ici, seulement la finale
     route: Array.from({ length: 12 }, (_, i) => [Math.round(80 * Math.cos(i * Math.PI / 6)), Math.round(-80 * Math.sin(i * Math.PI / 6))]), musique: 'arene', chemins: [], passerelles: [], objets: OBJETS_ARENE },
 ].map((c, i) => ({ ...c, defis: DEFIS[i] }));
 
 // ---------- Ce que les règles et la page partagent ----------
-export const NEUTRE = { masse: 1, vitesse: 1, acceleration: 1, direction: 1, adherence: 1, coup: 1, controle: 1, courbe: 1, angle: 1, charge: 1, turbo: 1, terrain: 1, degats: 1, frein: 1, roulis: 1, plus: [] };
+export const NEUTRE = { masse: 1, vitesse: 1, acceleration: 1, direction: 1, adherence: 1, coup: 1, controle: 1, courbe: 1, angle: 1, charge: 1, turbo: 1, terrain: 1, eau: 1, degats: 1, frein: 1, roulis: 1, plus: [] };
 export const PALIERS = [null, { couleur: '#4ab8ff', duree: 0.6, prime: [0.5, 20] }, { couleur: '#ff9a1f', duree: 1.1, prime: [1, 50] }, { couleur: '#ff4fd8', duree: 1.7, prime: [2, 120] }]; // les trois turbos du dérapage ; prime : secondes et points
 export const BUTS = { tour: ['Tours', 2], zombie: ['Zombies', 1.5] }; // trois façons de gagner un circuit : les tours, les zombies, ou plus aucun rival ; combien de fois plus en Survie
 for (const t of Object.values(TYPES)) {

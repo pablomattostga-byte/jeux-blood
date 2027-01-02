@@ -79,17 +79,17 @@ function carriere() { // tout ce que le joueur a fait depuis que la carrière se
   return `Ta carrière : ${n(c.parties, 'partie')}, ${n(c.victoires, 'victoire')}, ${n(c.epaves, 'épave')} dont ${n(c.coupees, 'coupée')} en deux, ${n(c.zombies, 'zombie')}, ${n(c.tours, 'tour')}, ${n(c.primes, 'prime')}, ${n(progres.defis.length, 'défi')}, ${h ? h + ' h ' : ''}${m} min au volant.`;
 }
 // La première course guidée : un conseil au bon moment, et le bouton qui bat ; il s'en va dès que le geste est fait
-const BOUTONS = { derapage: 'derapage', saut: 'saut', figure: 'saut', special: 'special' };
+const BOUTONS = { depart: 'gaz', pivot: 'derapage', derapage: 'derapage', saut: 'saut', figure: 'saut', special: 'special' };
 let conseil = null, conseilFin = 0, vus = {};
 function guider() {
   if (!conseil && progres.appris.length >= Object.keys(CONSEILS).length) return;
-  const p = partie, s = { duree: p.duree, allure: moi.allure, auSol: moi.auSol, derapage: p.derapage, figure: p.figure, saute: moi.saute && moi.cmd.saut, vol: moi.tempsAir, haut: moi.haut.y > 0.3 ? moi.corps.position.y - hauteur(moi.corps.position.x, moi.corps.position.z) : 0, pret: !!moi.profil.special && chargee(), pouvoir: pouvoirs[moi.profil.special] > 0 };
-  const enJeu = p.lancee && !p.finie && !p.edition && !moi.morte, su = k => { progres.appris.push(k); garderProgres(); };
+  const p = partie, s = { compte: p.lancee ? 0 : p.compte, appui: p.appui, surPlace: moi.surPlace, duree: p.duree, allure: moi.allure, auSol: moi.auSol, derapage: p.derapage, figure: p.figure, saute: moi.saute && moi.cmd.saut, vol: p.lancee ? moi.tempsAir : 0, haut: moi.haut.y > 0.3 ? moi.corps.position.y - hauteur(moi.corps.position.x, moi.corps.position.z) : 0, pret: !!moi.profil.special && chargee(), pouvoir: pouvoirs[moi.profil.special] > 0 };
+  const enJeu = (p.lancee || p.compte > 0 && !p.garage) && !p.finie && !p.edition && !moi.morte, su = k => { progres.appris.push(k); garderProgres(); };
   for (const k in CONSEILS) if (enJeu && !progres.appris.includes(k) && CONSEILS[k].fait(s)) { su(k); if (k === conseil) conseilFin = 0; }
   if (conseil && (!enJeu || performance.now() > conseilFin)) { $(BOUTONS[conseil]).classList.remove('guide'); conseil = null; $('conseil').hidden = true; }
   if (conseil || !enJeu || performance.now() < conseilFin + 2500) return;
   conseil = conseiller(s, progres.appris); if (!conseil) return;
-  conseilFin = performance.now() + DUREE_CONSEIL * 1000; $('conseil').textContent = CONSEILS[conseil].mot; $('conseil').hidden = false; $(BOUTONS[conseil]).classList.add('guide');
+  conseilFin = performance.now() + DUREE_CONSEIL * 1000; $('conseil').textContent = CONSEILS[conseil].mot; $('conseil').classList.toggle('bas', conseil === 'depart'); $('conseil').hidden = false; $(BOUTONS[conseil]).classList.add('guide');
   if ((vus[conseil] = (vus[conseil] ?? 0) + 1) >= 3) su(conseil); // trois fois suffisent
 }
 $('conseils').onclick = e => { progres.appris = []; vus = {}; garderProgres(); e.currentTarget.textContent = 'Conseils : à ta prochaine course'; e.currentTarget.blur(); };
@@ -130,7 +130,7 @@ function afficher() { // à chaque image
 const enPause = () => !$('panneau').hidden;
 
 // ---------- Garage : la voiture tourne à l'écran, on choisit, on part ----------
-const NOTES = { Vitesse: p => p.vitesse, Reprise: p => p.acceleration, Chocs: p => p.coup, Dérapage: p => p.controle * p.courbe / p.charge, 'Hors route': p => -p.terrain };
+const NOTES = { Vitesse: p => p.vitesse, Reprise: p => p.acceleration, Chocs: p => p.coup, Dérapage: p => p.controle * p.courbe / p.charge, 'Hors route': p => -p.terrain, Eau: p => -p.eau };
 let auxDefis = false; // la liste des défis est ouverte
 let etabli = false, apercu = null; // l'atelier est ouvert ; la pièce que l'on regarde avant de l'acheter
 function prendre(k, vue = null) {

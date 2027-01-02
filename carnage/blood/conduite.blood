@@ -48,6 +48,8 @@ pub struct Reglages {
     pub sortie: f64
     pub controle: f64
     pub courbe: f64
+    /// À quelle vitesse elle pivote sur les chapeaux de roues, en radians par seconde.
+    pub pivot: f64
     pub amorce: f64
     pub glissade: f64
     pub fragilite: f64
@@ -140,6 +142,8 @@ pub struct Auto {
     pub palier: f64
     pub turbo: f64
     pub sortie: f64
+    /// À l'arrêt, sur les chapeaux de roues : elle patine et pivote sans avancer.
+    pub sur_place: f64
     pub sens: f64
     pub cap: f64
     pub lance: f64
@@ -218,8 +222,12 @@ priv fn mener(r: Reglages, mut a: Auto, part: f64, sur_sol: f64) {
         frein = if a.allure < -1.0 { freins } else { 0.0 }
         pousse = reprise * (1.0 - a.perte) * std.f64.max(0.0, 1.0 - sur_sol * sur_sol)
     }
+    if a.sur_place != 0.0 { // les roues avant la tiennent, l'arrière patine
+        pousse = 0.0
+        frein = freins
+    }
     let main = a.cmd.main != 0.0
-    let glissante = if a.travers > 0.0 { 0.12 } else { 1.0 }
+    let glissante = if a.travers > 0.0 { 0.12 } else if a.sur_place != 0.0 { 0.4 } else { 1.0 } // sur place, les pneus doivent lâcher pour qu'elle pivote
     let prise = r.adherence * a.profil.adherence
     a.roues.braquage = if a.sens != 0.0 { // en dérapage, les roues contre-braquent
         a.sens * std.f64.min(0.6, std.f64.atan2(a.glisse, std.f64.max(1.0, a.allure)) * 0.8)
@@ -248,12 +256,16 @@ priv fn retenir(r: Reglages, mut a: Auto, part: f64, sur_sol: f64) {
         a.v.x += a.v.x * k
         a.v.z += a.v.z * k
     }
-    if a.perte != 0.0 && a.au_sol > 1.0 && sur_sol > 1.0 {
+    if a.perte > 0.0 && a.au_sol > 1.0 && sur_sol > 1.0 {
         let k = 1.0 - std.f64.min(0.7, 3.0 * (sur_sol - 1.0)) * r.dt
         a.v.x *= k
         a.v.z *= k
     }
 }
+
+/// À l'arrêt, la charge s'arrête au deuxième palier, et le deuxième vient deux fois moins vite.
+const SUR_PLACE: f64 = 2.0
+const LENTE: f64 = 0.5
 
 /// Combien de temps pousse le turbo de chaque palier, en secondes.
 priv fn duree(palier: f64) -> f64 { if palier == 1.0 { 0.6 } else if palier == 2.0 { 1.1 } else { 1.7 } }
@@ -263,7 +275,26 @@ priv fn deraper(r: Reglages, mut a: Auto) -> u32 {
     let dt = r.dt
     let vite = plat(a.v)
     let signal: u32 = 0
-    if a.cmd.main != 0.0 && vite > 7.0 {
+    let cran = r.charge * a.profil.charge
+    if a.cmd.main == 0.0 || a.cmd.frein != 0.0 || vite > 7.0 {
+        if a.cmd.main != 0.0 { a.sur_place = 0.0 }
+    } else if vite < 4.0 && a.au_sol > 1.0 && a.turbo <= 0.0 && a.morte == 0.0 {
+        a.sur_place = 1.0
+        a.sens = 0.0
+        a.sortie = 0.0
+    }
+    if a.cmd.main != 0.0 && a.sur_place != 0.0 {
+        if a.au_sol > 1.0 {
+            a.w.y += (-a.volant * r.pivot - a.w.y) * calcul.vers(40.0, dt)
+            a.charge = std.f64.max(a.charge, std.f64.min(SUR_PLACE * cran, a.charge + dt * (if a.charge < cran { 1.0 } else { LENTE })))
+        }
+        let palier = std.f64.min(SUR_PLACE, std.f64.floor(a.charge / cran + 0.000001))
+        if palier > a.palier {
+            a.palier = palier
+            signal = PALIER
+        }
+        signal = signal | ETINCELLE
+    } else if a.cmd.main != 0.0 && vite > 7.0 {
         let angle = std.f64.atan2(a.glisse, a.allure)
         if a.sens == 0.0 && a.au_sol > 1.0 && a.volant * a.cmd.volant > 0.0 && std.f64.abs(a.volant) > 0.2 { // le côté est choisi, jusqu'à la relâche
             a.sens = calcul.signe(a.volant)
@@ -271,7 +302,7 @@ priv fn deraper(r: Reglages, mut a: Auto) -> u32 {
         }
         if a.sens != 0.0 { guider(r, mut a, vite) }
         if a.au_sol > 1.0 && angle > 0.14 { a.charge += dt }
-        let palier = std.f64.min(3.0, std.f64.floor(a.charge / (r.charge * a.profil.charge)))
+        let palier = std.f64.min(3.0, std.f64.floor(a.charge / cran))
         if palier > a.palier {
             a.palier = palier
             signal = PALIER
@@ -284,12 +315,13 @@ priv fn deraper(r: Reglages, mut a: Auto) -> u32 {
         }
         if a.palier > 0.0 {
             a.turbo = duree(a.palier) * r.duree_turbo
-            a.gagne = a.palier
+            a.gagne = if a.sur_place != 0.0 { 0.0 } else { a.palier } // parti de l'arrêt, il ne rapporte rien
             signal = TURBO
         }
         a.charge = 0.0
         a.palier = 0.0
         a.sens = 0.0
+        a.sur_place = 0.0
     }
     if a.au_sol == 0.0 { return signal }
     if a.sortie > 0.0 { sortir(r, mut a) }

@@ -103,8 +103,9 @@ button:focus-visible,input:focus-visible{outline:3px solid #ff5a2b}
 .guide{border-color:#ffd23f!important;animation:bat .5s ease-in-out infinite alternate}
 #film{display:none;position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 9vh #000,inset 0 -9vh #000}#film span{position:absolute;left:0;right:0;bottom:calc(9vh + 8px);text-align:center;font-size:15px;font-weight:700;text-shadow:0 1px 4px #000}.cinema #film{display:block}.cinema :is(#minicarte,#sens,#conseil,#haut,#info,#etat,#buts,#reparer,#pouvoirs,#droite,#direction,#gain,#compte,#brume){display:none}
 .au-garage :is(#minicarte,#sens,#conseil,#haut,#info,#etat,#buts,#reparer,#pouvoirs,#droite,#direction,#gain,#compte){display:none}
+@media (max-width:520px){#conseil{top:240px;left:16px;right:16px}} /* téléphone debout : sous la minicarte */
 @media (max-height:480px){#garage #defis{gap:3px}#garage #defis p{font-size:12px} /* téléphone couché, parfois à peine 260 px de haut */
-#minicarte{left:146px;right:auto;top:4px;width:78px;height:78px}#conseil{left:232px}#saut{right:100px;bottom:112px}#special{right:108px;bottom:166px}
+#minicarte{left:146px;right:auto;top:4px;width:78px;height:78px}#conseil{left:232px}#conseil.bas{top:auto;bottom:10px;left:152px;right:182px}#saut{right:100px;bottom:112px}#special{right:108px;bottom:166px}
 #panneau{max-height:calc(100% - 56px)}
 #garage{top:0;width:44%;max-width:360px;margin-right:0;align-content:space-evenly;gap:4px;padding:6px 14px 8px;border-radius:0;box-shadow:0 0 0 0 #0000;overflow-y:auto}
 #garage h1{font-size:24px}#garage #mot{display:none}#garage p{font-size:12px;line-height:1.2}#credits{font-size:12px}#choix button{min-height:40px;font-size:12px;line-height:1.1}#pieces{gap:2px}#pieces button{min-height:28px;padding-block:0;font-size:13px}#pieces #couleurs{gap:0 4px}#pieces #couleurs button{min-height:28px}#couleurs button::before{width:20px!important;height:20px!important;line-height:20px!important}#reparer{right:190px;top:4px}#defile button{min-height:40px}

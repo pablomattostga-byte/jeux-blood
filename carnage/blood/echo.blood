@@ -27,6 +27,7 @@ pub const CHOISIR: f64 = 24.0
 pub const CERCLER: f64 = 7.0
 pub const CRIER: f64 = 25.0
 pub const SAUTER: f64 = 26.0
+pub const PLOUF: f64 = 27.0
 
 // Qui crie.
 pub const C_TRAQUEUR: f64 = 0.0

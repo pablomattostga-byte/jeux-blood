@@ -63,7 +63,7 @@ class Voiture {
   }
 }
 relayer(Voiture, v => v.a, ['absente', 'rival', 'vie', 'morte', 'vaincu', 'coureur', 'parcours', 'plate', 'perdu', 'etape', 'voie', 'loin', 'attaque', 'affront', 'actif', 'gros', 'mordue', 'chute', 'pique', 'ronde', 'tranche', 'abri', 'heurte']);
-relayer(Voiture, v => v.a.c, ['allure', 'glisse', 'perte', 'auSol', 'tempsAir', 'saute', 'travers', 'charge', 'palier', 'turbo', 'figure', 'volant', 'touche']);
+relayer(Voiture, v => v.a.c, ['allure', 'glisse', 'perte', 'auSol', 'tempsAir', 'saute', 'travers', 'charge', 'palier', 'turbo', 'surPlace', 'figure', 'volant', 'touche']);
 const troupe = Array.from({ length: RIVAUX.length + 2 }, (_, i) => new Voiture(i)), [moi, chef] = troupe, voitures = [moi], rivaux = []; // troupe : toutes, même celles qui ne courent pas à ce palier
 
 class Zombie {
@@ -133,6 +133,7 @@ function parcourir(k) { // tout le monde change : route, relief, passerelles
       passerelles: daller(t, b), niveaux: Array.from({ length: COTE }, (_, i) => t.niveaux.subarray(i * COTE, (i + 1) * COTE)),
     };
   }
+  carte.bassins.forEach((b, i) => b.niveau = J.terrains[k].bassins[i].y); // la hauteur de l'eau, trouvée en creusant
   for (const nom in LISTES) LISTES[nom].splice(0, Infinity, ...prets[k][nom]);
   relireRetouches(k);
 }
@@ -151,7 +152,7 @@ function daller(t, b) { // où dessiner chaque dalle, ses deux bords et ses pili
 const surRoute = i => route[((i % route.length) + route.length) % route.length];
 const capRoute = i => demander('cap_route', i);
 const pointRoute = (x, z) => { const k = rangRoute(x, z); return [k, Math.hypot(route[k].x - x, route[k].z - z)]; }; // le plus proche : [rang, distance]
-const nature = (x, z) => ['route', 'terre', 'piste', 'sable'][demander('nature', x, z)];
+const nature = (x, z) => ['route', 'terre', 'piste', 'sable', 'eau'][demander('nature', x, z)];
 const dalle = (x, z) => !!demander('dalle', x, z); // béton plutôt que pelouse
 const tablier = (x, z, y, dessous = false) => { const ici = demander('tablier', x, z, y, dessous); return ici > -1e8 ? { ici } : null; }; // la passerelle où l'on est, ou celle du dessus
 const pesanteur = () => demander('pesanteur');
@@ -172,7 +173,7 @@ class Partie {
   get nouveau() { const { nouveau: k, nouveauNiveau: n, nouvelleMission: m } = J.partie; return k < 0 ? null : [k, n, !!m]; }
   get suite() { const { suite: r, suitePrime: n } = J.partie; return r < 0 ? '' : `${SURNOMS[nomme(r)]} t’a échappé et reviendra plus fort. Prime : ${credits(n)}.`; }
 }
-relayer(Partie, () => J.partie, ['sautes', 'survie', 'vies', 'gagnee', 'verse', 'chrono', 'duree', 'score', 'jauge', 'combo', 'meilleur', 'lancee', 'compte', 'finie', 'edition', 'garage', 'pause', 'essai', 'prochaine', 'arceaux', 'volMax', 'detruite', 'restants', 'soigne', 'rivalBattu', 'place', 'contresens']);
+relayer(Partie, () => J.partie, ['sautes', 'survie', 'vies', 'gagnee', 'verse', 'chrono', 'duree', 'score', 'jauge', 'combo', 'meilleur', 'lancee', 'compte', 'gaz', 'appui', 'finie', 'edition', 'garage', 'pause', 'essai', 'prochaine', 'arceaux', 'volMax', 'detruite', 'restants', 'soigne', 'rivalBattu', 'place', 'contresens']);
 COMPTES.forEach((nom, k) => Object.defineProperty(Partie.prototype, nom, { get() { return J.partie.comptes[k]; }, set(x) { J.partie.comptes[k] = x; } }));
 const partie = new Partie();
 
@@ -198,7 +199,7 @@ const ANNONCES = {
   6: ([x, y, z, a, b, c, couleur, ...suite]) => dire('jeter', { x, y, z }, [a, b, c], hex(couleur), ...suite), 7: ([x, y, z, couleur]) => dire('onde', { x, y, z }, hex(couleur)), 8: ([cap]) => dire('regarder', cap),
   9: ([i]) => { troupe[i].habiller(); dire('vetir', troupe[i]); }, 10: ([i, x, y, z, force]) => dire('bosseler', troupe[i], { x, y, z }, force), 11: ([i]) => dire('calciner', troupe[i]), 12: ([i]) => dire('refaire', troupe[i]), 13: ([i, face]) => dire('arracher', troupe[i], face), 14: ([i]) => dire('couper', troupe[i]),
   15: ([i, force]) => dire('filmer', troupe[i], force), 16: () => dire('paysage'), 17: ([k]) => dire('montrer', objets[k]), 18: l => dire('garnir', Object.fromEntries(NOMS.objets.map((nom, k) => [nom, l[k]]))),
-  19: ([taille, important, phrase, ...l]) => dire('annoncer', PHRASES[phrase](...l), taille, !!important), 20: ([n]) => dire('decompter', n || 'Partez !'), 21: () => dire('relire'), 22: () => { relireProgres(); garderProgres(); }, 24: ([k]) => memoire.ecrire('carnage-voiture', nomme(k)), 25: ([qui, loin]) => dire('crier', qui, loin), 26: ([taille, loin]) => dire('exploser', taille, loin),
+  19: ([taille, important, phrase, ...l]) => dire('annoncer', PHRASES[phrase](...l), taille, !!important), 20: ([n]) => dire('decompter', n || 'Partez !'), 21: () => dire('relire'), 22: () => { relireProgres(); garderProgres(); }, 24: ([k]) => memoire.ecrire('carnage-voiture', nomme(k)), 25: ([qui, loin]) => dire('crier', qui, loin), 26: ([taille, loin]) => dire('exploser', taille, loin), 27: ([x, y, z, force]) => dire('plouf', x, z, force),
 };
 function agir(nom, ...a) { // appelle une règle, puis fait ce qu'elle annonce
   regler(R); const rendu = appeler(nom, ...a); relireProgres(); suivre(); return rendu;

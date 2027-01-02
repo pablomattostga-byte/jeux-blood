@@ -37,6 +37,7 @@ function soulever(dt, camera) {
   const q = R.particules * (etage.rang ? 1 : 0.5), neige = communs.manteau.value, eau = communs.mouille.value;
   for (const v of voitures) {
     const u = v.corps.velocity, vite = Math.hypot(u.x, u.z), p = v.auto.position;
+    if (v === moi && (v.surPlace || partie.gaz)) for (const c of [-1, 1]) if (Math.random() < 45 * dt * q) jeter(roueArriere(c), [-v.avant.x * 3 + hasard(1.5), 0.6 + Math.random(), -v.avant.z * 3 + hasard(1.5)], '#dcd8d2', 0.55, 1.1, -0.04, 2.6, FUMEE); // elle patine
     if (vite < 5 || v.vie <= 0 || p.y - hauteur(p.x, p.z) > 1.6 || camera.position.distanceToSquared(p) > 4900) continue;
     const glisse = Math.abs(u.x * v.droite.x + u.z * v.droite.z), ou = nature(p.x, p.z), fort = Math.min(1, vite / 30);
     const derriere = (k = 1) => { const l = v.profil.caisse[0] * 0.38, c = Math.random() < 0.5 ? -0.8 : 0.8; return { x: p.x - v.avant.x * l * k + v.droite.x * c, y: p.y - 0.35, z: p.z - v.avant.z * l * k + v.droite.z * c }; };
@@ -46,7 +47,7 @@ function soulever(dt, camera) {
     if (ou === 'route') {
       if (glisse > 4 && neige < 0.3 && sort((v.palier ? 2 : 6) * glisse)) filer(eau > 0.4 ? '#c6d3dc' : '#d5d0cb', 0.45, 0.9, 0.3, -0.03, 2.4, FUMEE);
       if (eau > 0.3 && sort(30 * fort)) filer('#c6d3dc', 0.28, 0.45, 0.55, 0.5, 2.5, FUMEE);
-    } else if (neige < 0.3) {
+    } else if (neige < 0.3 && ou !== 'eau') {
       const c = ou === 'sable' ? carte.sol[2] : ou === 'piste' ? carte.piste[1] : carte.sol[0];
       if (sort((eau > 0.5 ? 8 : 34) * fort)) filer(c, ou === 'sable' ? 0.55 : 0.42, 1.1, 0.35, 0.03, 2.2, FUMEE);
       if (sort(14 * fort)) filer(eau > 0.5 ? '#4a3626' : carte.sol[1], eau > 0.5 ? 0.13 : 0.08, 0.7, 0.5, 1, 0, SOLIDE); // gravier, ou boue

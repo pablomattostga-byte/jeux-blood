@@ -65,7 +65,15 @@ Moche, mais pas mou : caméra, secousses et son des chocs existent en version si
 
 **L'Arène, à sa demande :** cinquième circuit, ouvert par la mission de la Cité. Un seul mode, la finale : les quatre chefs, deux à la fois, chacun avec son pouvoir. Gagnée : feu d'artifice, bilan de carrière, peinture « Nuit royale ».
 
-**Conseils de la première course :** `CONSEILS` dans `carriere.js` : dérapage, saut, figure, pouvoir ; chacun disparaît quand le geste est fait. **Vibrations** sur les gros chocs (Android seulement).
+**Bassins, à sa demande :** un par circuit (`bassins` dans `CIRCUITS`), creusé dans le relief (`creuser` dans `terrain.blood`), avec caissons, sablier, caisses, barils ou horde. L'eau freine chaque voiture selon sa fiche (`eau` dans `monde.js` ; réglage `eau`), sauf l'Anguille, deux fois plus rapide, dont les éclairs frappent tout ce qui trempe ; la Bourrasque n'y perd rien. Barre « Eau » au garage.
+
+**Deux boosts à l'arrêt, à sa demande :** sur les chapeaux de roues, Dérapage tenu à l'arrêt fait patiner et pivoter la voiture, et charge jusqu'au palier 2 au plus, deux fois plus lent à atteindre (`sur_place` dans `conduite.blood`, réglage `pivot`). Au départ, le gaz pris juste après le « 3 » et tenu donne le palier 2, plus tard le palier 1, trop tôt rien (`elan_du_depart` dans `partie.blood`).
+
+**Rage de la Teigne, à sa demande :** tant qu'elle dure, 80 % des dégâts reçus sont absorbés (réglage `armureRage`).
+
+**Obstacles lisibles, à sa demande :** murets à bandes rouges et blanches, conteneurs sans teinte claire, pour trancher sur le sel et le sable.
+
+**Conseils de la première course :** `CONSEILS` dans `carriere.js` : départ, dérapage, saut, figure, pivot à l’arrêt, pouvoir ; chacun disparaît quand le geste est fait. **Vibrations** sur les gros chocs (Android seulement).
 
 **La Cité, à sa demande :** quatrième circuit, urbain, en quadrillage de rues à l'américaine. `PLAN_CITE` dit ce qu'il y a dans chaque pâté de maisons (tours, pavillons et jardins, boutiques et parking, chantier, parc), `MAILLES` où passent les rues, `loger` (`blood/circuits.blood`) les bâtit. La course suit la ligne jaune ; toutes les autres rues se roulent aussi, et les poursuivants y tournent aux carrefours (`pister`). Un circuit ajouté s'ouvre à qui avait déjà gagné le précédent (`lireProgres`).
 

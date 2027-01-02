@@ -124,11 +124,12 @@ export function plan(taille, dessiner) { // dessiner(d, LOIN) trace des bandes d
 export function terrain(map, carte, riche) { // riche : avec reflets (route mouillée, glace)
   const r = REVETEMENTS[carte.revetement], c = x => ({ value: new THREE.Color(x) }), materiau = riche ? new THREE.MeshStandardMaterial({ map, metalness: 0 }) : new THREE.MeshLambertMaterial({ map });
   sable.value.set(carte.sol[1]); if (carte.ville) materiau.defines = { ...materiau.defines, VILLE: '' };
-  const propres = { bruit, sol1: c(carte.sol[0]), sol2: c(carte.sol[1]), sable1: c(carte.sol[2]), sable2: c(carte.sol[3]), piste1: c(carte.piste[0]), piste2: c(carte.piste[1]), route1: c(r.teintes[0]), route2: c(r.teintes[1]), route: { value: new THREE.Vector4(r.rugosite, r.fissures, r.grain, r.poussiere) }, translucide: { value: 1 } };
+  const propres = { bruit, sol1: c(carte.sol[0]), sol2: c(carte.sol[1]), sable1: c(carte.sol[2]), sable2: c(carte.sol[3]), piste1: c(carte.piste[0]), piste2: c(carte.piste[1]), route1: c(r.teintes[0]), route2: c(r.teintes[1]), bassin: { value: new THREE.Vector4() }, route: { value: new THREE.Vector4(r.rugosite, r.fissures, r.grain, r.poussiere) }, translucide: { value: 1 } };
+  { const b = carte.bassins[0]; propres.bassin.value.set(b.x, b.z, b.r * 1.25, b.niveau); }
   materiau.onBeforeCompile = s => {
     Object.assign(s.uniforms, communs, propres);
     s.vertexShader = 'varying vec3 vMonde; varying float vPlat;\n' + remplacer(s.vertexShader, [['begin_vertex', '#include <begin_vertex>\nvMonde = position; vPlat = normal.y;']]);
-    s.fragmentShader = TETE() + 'varying vec3 vMonde; varying float vPlat; uniform vec3 sol1, sol2, sable1, sable2, piste1, piste2, route1, route2; uniform vec4 route; uniform float translucide;\n#ifdef MIROIR\nuniform sampler2D miroir; uniform mat4 miroirVers; uniform float miroirHaut;\n#endif\n' + remplacer(s.fragmentShader, [
+    s.fragmentShader = TETE() + 'varying vec3 vMonde; varying float vPlat; uniform vec3 sol1, sol2, sable1, sable2, piste1, piste2, route1, route2; uniform vec4 route, bassin; uniform float translucide;\n#ifdef MIROIR\nuniform sampler2D miroir; uniform mat4 miroirVers; uniform float miroirHaut;\n#endif\n' + remplacer(s.fragmentShader, [
       ['map_fragment', /* glsl */`
         vec4 lu = texture2D( map, vMapUv ); vec2 m = vMonde.xz;
         vec4 n1 = texture2D( bruit, m * 0.011 ), n2 = texture2D( bruit, m.yx * 0.083 + 0.3 );
@@ -170,6 +171,7 @@ export function terrain(map, carte, riche) { // riche : avec reflets (route moui
         // ce que le temps dépose : neige en couche, eau dans les creux
         float depot = manteau * mix( smoothstep( 0.15, 0.4, n2.b + large * 0.6 + 0.35 ), smoothstep( 0.35, 0.75, poussiere * 1.5 + moyen + 0.18 - passage * 0.3 ), surRoute );
         diffuseColor.rgb = mix( diffuseColor.rgb, manteauCouleur * ( 1. + menu * 0.12 ), depot );
+        diffuseColor.rgb *= 1. - 0.45 * ( 1. - smoothstep( 0.05, 0.4, vMonde.y - bassin.w + moyen * 0.2 ) ) * step( distance( m, bassin.xy ), bassin.z ); // la rive mouillée
         float flaque = mouille * mix( 0.9 * smoothstep( 0.985, 0.998, vPlat ), 1., surRoute ) * ( 1. - depot ) * smoothstep( 0.52, 0.62, n2.b * 0.55 + n1.b * 0.5 + passage * 0.08 );
         diffuseColor.rgb *= 1. - mouille * ( 1. - depot ) * mix( 0.25, 0.5, flaque );`],
       ['roughnessmap_fragment', 'float roughnessFactor = mix( mix( mix( 0.96, route.x - passage * 0.12 + menu * 0.15, surRoute * ( 1. - poussiere ) ), 0.42, mouille * surRoute * 0.8 ), 0.04, flaque ); roughnessFactor = mix( roughnessFactor, 0.7, depot );'],
@@ -192,5 +194,32 @@ export function terrain(map, carte, riche) { // riche : avec reflets (route moui
     ]);
   };
   materiau.customProgramCacheKey = cle('terrain');
+  return materiau;
+}
+
+// ---------- L'eau des bassins : claire au bord, sombre au fond, ridée par le vent ; elle renvoie le ciel, et mousse sur la rive et autour de ma voiture ----------
+const houle = { value: 0 }, sillage = { value: new THREE.Vector4() };
+export function onduler(heure, { lieu, allure }) { houle.value = heure; sillage.value.set(lieu.x, lieu.y, lieu.z, Math.min(1, Math.abs(allure) / 15)); }
+export function eau({ teintes: [profond, clair] }) {
+  const materiau = new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false }), propres = { bruit, houle, sillage, profond: { value: new THREE.Color(profond) }, clair: { value: new THREE.Color(clair) } };
+  materiau.onBeforeCompile = s => {
+    Object.assign(s.uniforms, communs, propres);
+    s.vertexShader = 'attribute float fond; varying vec3 vMonde; varying float vFond;\n' + remplacer(s.vertexShader, [['begin_vertex', '#include <begin_vertex>\nvMonde = position; vFond = fond;']]);
+    s.fragmentShader = TETE() + 'varying vec3 vMonde; varying float vFond; uniform float houle; uniform vec4 sillage; uniform vec3 profond, clair;\n' + remplacer(s.fragmentShader, [
+      ['color_fragment', /* glsl */`
+        vec2 m = vMonde.xz; vec4 r1 = texture2D( bruit, m * 0.055 + houle * vec2( 0.012, 0.007 ) ), r2 = texture2D( bruit, m.yx * 0.13 - houle * vec2( 0.016, 0.021 ) );
+        vec2 ride = r1.rg + r2.rg - 1.; float fond = clamp( vFond, 0., 1. ), d = distance( vMonde, sillage.xyz ), menu = r1.b * 0.5 + r2.b * 0.5;
+        float mousse = 1. - smoothstep( 0., 0.16, vFond + ( menu - 0.5 ) * 0.25 ); // la rive
+        mousse = max( mousse, sillage.w * 0.75 * smoothstep( 0.48, 0.66, texture2D( bruit, m * 0.35 - houle * 0.05 ).b + 0.22 * sin( d * 3.4 - houle * 11. ) ) * ( 1. - smoothstep( 1.8, 5., d ) ) );
+        diffuseColor.rgb = mix( mix( clair, profond, smoothstep( 0.1, 0.85, fond + ( menu - 0.5 ) * 0.3 ) ), vec3( 0.95 ), mousse * 0.8 );`],
+      ['normal_fragment_maps', '#include <normal_fragment_maps>\nnormal = normalize( normal + ( viewMatrix * vec4( ride.x, 0., ride.y, 0. ) ).xyz * 0.45 );'],
+      ['opaque_fragment', /* glsl */`
+        vec3 oeil = normalize( vViewPosition ), vers = ( viewMatrix * vec4( versSoleil, 0. ) ).xyz; float biais = 1. - max( dot( normal, oeil ), 0. ), ciel = 0.06 + 0.42 * biais * biais * biais;
+        outgoingLight = mix( outgoingLight, horizon, ciel * ( 1. - mousse ) ) + lueurDirecte * pow( max( dot( reflect( - vers, normal ), oeil ), 0. ), 90. ) * 0.5;
+        ${LAMPES}diffuseColor.a = smoothstep( - 0.02, 0.06, vFond ) * max( mix( 0.55, 0.9, smoothstep( 0., 0.7, fond ) ), mousse );
+        #include <opaque_fragment>`],
+    ]);
+  };
+  materiau.customProgramCacheKey = cle('eau');
   return materiau;
 }

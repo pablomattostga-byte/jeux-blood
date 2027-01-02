@@ -12,7 +12,7 @@ priv fn reglages() -> Reglages {
         vitesse_max: 160.0, acceleration: 11.0, vivacite: 9.0, braquage: 32.0, braquage_vite: 7.0, freinage: 24.0, recul: 70.0, adherence: 2.2, arriere: 1.04,
         derapage: 0.5, roulis: 0.08, raideur: 35.0, amorti: 0.45, angle_derapage: 21.0, elan: 10.0, stabilite_air: 4.0, controle_air: 2.5, saut: 7.5,
         duree_figure: 0.6, boost_air: 5.0, redresse: 4.5, rattrape: 2.6, charge: 0.9, duree_turbo: 1.0, turbo: 10.0, sortie: 1.0, controle: 0.75,
-        courbe: 16.0, amorce: 4.0, glissade: 1.6, fragilite: 0.6, temps_toit: 8.0, pesanteur: 14.0, dt: PAS,
+        courbe: 16.0, pivot: 2.4, amorce: 4.0, glissade: 1.6, fragilite: 0.6, temps_toit: 8.0, pesanteur: 14.0, dt: PAS,
     }
 }
 
@@ -25,7 +25,7 @@ priv fn auto(vite: f64, hauteur: f64) -> Auto {
         profil: Profil { masse: 1.0, vitesse: 1.0, acceleration: 1.0, direction: 1.0, frein: 1.0, adherence: 1.0, roulis: 1.0, controle: 1.0, courbe: 1.0, angle: 1.0, charge: 1.0, turbo: 1.0 },
         volant: 0.0, allure: vite, glisse: 0.0, perte: 0.0, au_sol: if hauteur == 0.0 { 4.0 } else { 0.0 }, temps_air: if hauteur == 0.0 { 0.0 } else { 0.5 },
         temps_sol: 1.0, temps_dos: 0.0, sur_toit: 0.0, touche: -1.0, tenu: 0.0, demande: 0.0, saute: 0.0, travers: 0.0, charge: 0.0, palier: 0.0, turbo: 0.0,
-        sortie: 0.0, sens: 0.0, cap: 0.0, lance: 0.0, figure: AUCUNE, reste: 0.0, faites: [0.0; 4],
+        sortie: 0.0, sur_place: 0.0, sens: 0.0, cap: 0.0, lance: 0.0, figure: AUCUNE, reste: 0.0, faites: [0.0; 4],
         roues: Roues { braquage: 0.0, moteur: 0.0, frein_avant: 0.0, frein_arriere: 0.0, prise_avant: 0.0, prise_arriere: 0.0, roulis: 0.0, raideur: 0.0, amorti: 0.0 },
         gagne: 0.0, varie: 0.0,
     }
@@ -325,4 +325,46 @@ test "ma voiture reste peu de temps sur le toit, un adversaire bien plus" {
         while pas < 2000 && tout(r, mut a, mut instant(0.0)) & REDRESSER == 0 { pas += 1 }
         assert pas > (if mienne == 1 { 175 } else { 950 }) && pas < (if mienne == 1 { 185 } else { 970 })
     }
+}
+
+/// À l'arrêt, le bouton de dérapage tenu `n` pas avec ce volant.
+priv fn patiner(volant: f64, n: u64) -> Auto {
+    let a = auto(0.0, 0.0)
+    a.cmd.main = 1.0
+    a.cmd.volant = volant
+    let _ = durer(terrain.vide(), reglages(), mut a, n)
+    a
+}
+
+test "sur les chapeaux de roues, elle pivote du côté du volant sans avancer" {
+    let droite = patiner(1.0, 60)
+    let gauche = patiner(-1.0, 60)
+    assert droite.sur_place == 1.0 && droite.roues.moteur == 0.0 && droite.roues.frein_avant > 0.0
+    assert droite.avant.z > 0.3 && gauche.avant.z < -0.3
+    assert std.f64.abs(patiner(0.0, 60).avant.z) < 0.001
+}
+
+test "à l'arrêt, le boost s'arrête au deuxième palier, plus long à venir, et ne rapporte rien" {
+    let r = reglages()
+    let cran = (r.charge / PAS).to_u64()
+    assert patiner(0.0, cran + 3).palier == 1.0
+    assert patiner(0.0, cran * 2 + 3).palier == 1.0
+    assert patiner(0.0, cran * 3 + 6).palier == 2.0
+    let a = patiner(0.0, 6000)
+    assert a.palier == 2.0
+    a.cmd.main = 0.0
+    assert piloter(terrain.vide(), r, mut a) & TURBO != 0
+    assert a.turbo > 1.0 && a.gagne == 0.0 && a.sur_place == 0.0 && a.palier == 0.0 && a.charge == 0.0
+    let _ = durer(terrain.vide(), r, mut a, 60)
+    assert a.v.x > 1.0
+}
+
+test "un sol qui pousse double la reprise et la pointe, et ne freine jamais" {
+    let a = auto(20.0, 0.0)
+    a.perte = -1.0
+    let b = auto(10.0, 0.0)
+    let _ = piloter(terrain.vide(), reglages(), mut a)
+    let _ = piloter(terrain.vide(), reglages(), mut b)
+    assert std.f64.abs(a.roues.moteur - 2.0 * b.roues.moteur) < 0.001 && a.roues.moteur > 0.0
+    assert a.v.x == 20.0
 }

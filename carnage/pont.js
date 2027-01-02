@@ -55,7 +55,7 @@ function poserFiche(f, v) { // un véhicule du garage, ou un rival
   const p = { ...NEUTRE, ...v }, { masse = 0, solidite = v.solidite ?? 0, allure = v.allure ?? 0 } = v.chef ?? {};
   for (const k of Object.keys(RANGS['conduite.Profil'][1])) f.profil[k] = p[k];
   f.caisse.set(p.caisse); f.cabine.set(p.cabine);
-  Object.assign(f, { nom: NOMS.vehicules.indexOf(p.nom), coup: p.coup, terrain: p.terrain, degats: p.degats, special: Object.keys(SPECIAUX).indexOf(p.special), couleur: couleur(p.couleur), metal: -1, prix: p.prix, trophee: p.trophee ?? -1, masseChef: masse, solidite, allure,
+  Object.assign(f, { nom: NOMS.vehicules.indexOf(p.nom), coup: p.coup, terrain: p.terrain, eau: p.eau, degats: p.degats, special: Object.keys(SPECIAUX).indexOf(p.special), couleur: couleur(p.couleur), metal: -1, prix: p.prix, trophee: p.trophee ?? -1, masseChef: masse, solidite, allure,
     caractere: NOMS.caracteres.indexOf(p.caractere), des: p.des });
 }
 const MEMBRES = ZOMBIES.errant.blocs, GEANT = ZOMBIES.colosse;
@@ -70,10 +70,10 @@ function poserModele(v, t) {
 }
 function poserCircuit(v, c) {
   Object.assign(v, { graine: c.graine, relief: c.relief, allure: c.allure, ville: !!c.ville, arene: c.arene, tours: c.but.tour, zombies: c.but.zombie, invites: c.invites, mission: MISSIONS.indexOf(c.mission.type), temps: c.mission.temps, combien: c.mission.combien,
-    proie: NOMS.vehicules.indexOf(c.mission.proie), ensemble: c.mission.ensemble, nbDefis: c.defis.length, nbObstacles: c.obstacles.length, nbRoute: c.route.length * 2, nbChemins: c.chemins.length, nbPonts: c.passerelles.length, nbObjets: c.objets.length, nbDebris: c.debris?.length ?? 0 });
+    proie: NOMS.vehicules.indexOf(c.mission.proie), ensemble: c.mission.ensemble, nbDefis: c.defis.length, nbObstacles: c.obstacles.length, nbRoute: c.route.length * 2, nbChemins: c.chemins.length, nbPonts: c.passerelles.length, nbObjets: c.objets.length, nbDebris: c.debris?.length ?? 0, nbBassins: c.bassins.length });
   v.obstacles.set(c.obstacles.map(o => NOMS.objets.indexOf(o))); v.route.set(c.route.flat());
   if (c.ville) { v.mailles.set(c.mailles); v.plan.set([...c.ville.join('')].map(q => PATES.indexOf(q))); }
-  remplir(v.chemins, c.chemins, poserChemin); remplir(v.objets, c.objets, poserLigne); remplir(v.debris, c.debris ?? [], poserPiece);
+  remplir(v.chemins, c.chemins, poserChemin); remplir(v.objets, c.objets, poserLigne); remplir(v.debris, c.debris ?? [], poserPiece); remplir(v.bassins, c.bassins, (b, l) => Object.assign(b, { x: l.x, z: l.z, r: l.r, fond: l.fond, rive: l.rive, onde: l.onde }));
   remplir(v.ponts, c.passerelles, (p, l) => { Object.assign(p, { de: l.de, a: l.a, cote: l.cote, trou: l.trou, elan: l.elan ?? 0.7, nbBonus: l.bonus.length }); remplir(p.bonus, l.bonus, poserButin); });
 }
 {
