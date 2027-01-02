@@ -49,6 +49,7 @@ priv fn mettre_en_scene(mut j: Jeu, scene: u32, graine: u32) {
         30 => faire_la_ronde(mut j)
         31 => tenir_le_bouclier(mut j)
         32 => larguer_une_caisse(mut j)
+        33 => remettre_ca(mut j)
         _ => assert false
     }
 }
@@ -851,7 +852,51 @@ priv fn s_essouffler(mut j: Jeu) {
         }
         assert std.f64.abs(t - souffle_coupe(j.progres.niveau)) < 0.05
         if n > 0 { assert souffle_coupe(j.progres.niveau) < souffle_coupe(j.progres.niveau - 1.0) }
-        assert acolytes(j.progres.niveau) == (if n < 2 { 0.0 } else { n.to_f64() - 1.0 })
+        assert acolytes(MOISSONNEUSE, j.progres.niveau) == (if n < 2 { 0.0 } else { n.to_f64() - 1.0 })
+    }
+}
+
+test "plus le niveau monte, moins les méga-boss soufflent, et à partir de Difficile ils remettent ça une fois, jamais deux" (seed: u64, mut random: std.Tape) {
+    for n in 0..3 {
+        let a = n.to_f64()
+        assert repit(a + 1.0) < repit(a) && decouvert(a + 1.0) < decouvert(a) && decouvert(a + 1.0) > 0.6 && adresse(a + 1.0) > adresse(a)
+        for g in 1..=4 { assert acolytes(g.to_f64(), a + 1.0) >= acolytes(g.to_f64(), a) && acolytes(g.to_f64(), 1.0) == 0.0 }
+    }
+    assert repit(0.0) == 1.0 && decouvert(0.0) == 1.0 && adresse(0.0) == 1.0 // en Facile, rien ne change
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(33, au_hasard(mut random)) }
+}
+
+priv fn remettre_ca(mut j: Jeu) {
+    j.partie.mission = BOSS
+    j.r.allure_boss = 1.0
+    for g in 2..=4 {
+        for n in 0..4 {
+            let genre = g.to_f64()
+            j.carte = repaire(j, genre).to_u64()
+            j.progres.niveau = n.to_f64()
+            j.boss.genre = genre
+            j.boss.vie = 1.0
+            j.boss.coup = -9.0
+            j.boss.bras = 1.0
+            j.boss.encore = reprises(j.progres.niveau)
+            j.boss.repos = 9.0
+            let coup = if genre == TRACTOPELLE { B_ABAT } else { B_CHARGE }
+            let coups: u64 = 0
+            passer_a(mut j, coup)
+            j.boss.outil = 1.0
+            let avant: f64 = B_CHASSE
+            for _ in 0..1500 { // jusqu'à ce qu'il souffle enfin
+                if j.boss.etat == coup && avant != coup { coups += 1 }
+                avant = j.boss.etat
+                j.boss.t += 0.01
+                if genre == EXCAVATRICE { creuser_la_carriere(mut j, 0.01) } else if genre == TRACTOPELLE { terrasser_le_chantier(mut j, 0.01) } else { rouler_le_tombereau(mut j, 0.01) }
+                if j.boss.etat == B_CHASSE && j.boss.repos > 0.0 || j.boss.etat == B_COINCE { break }
+            }
+            assert coups == (if n < 2 { 1 } else { 2 })
+            j.echo.nb = 0
+        }
     }
 }
 

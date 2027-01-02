@@ -664,6 +664,8 @@ pub struct Boss {
     pub bras: f64
     /// Son point faible est à découvert.
     pub ouvert: f64
+    /// Combien de fois il remettra ça sans souffler.
+    pub encore: f64
     /// Là où il m'a vu pour la dernière fois.
     pub vu_x: f64
     pub vu_z: f64
