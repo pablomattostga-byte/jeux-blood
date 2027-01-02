@@ -54,7 +54,7 @@ priv fn appeler_boss(mut j: Jeu) {
     let zero = vec(0.0, 0.0, 0.0)
     j.boss = Boss {
         genre, etat: B_CHASSE, t: 0.0, repos: 4.0, vie: 1.0, x: 0.0, y: 0.0, z: 0.0, cap: 0.0, allure: 0.0, vire: 0.0, chaleur: 0.0, outil: 0.0, rouleau: 0.0, elan: 0.0, tour: 0.0, bras: 0.0, ouvert: 0.0, encore: 0.0, vu_x: 0.0, vu_z: 0.0,
-        coup: -9.0, cogne: -9.0, recu: 0.0, force: 0.0, juste: 0.0, lieu: zero, coupe: j.boss.coupe + 1.0, rocs: j.boss.rocs.clone(),
+        coup: -9.0, cogne: -9.0, recu: 0.0, force: 0.0, juste: 0.0, lieu: zero, coupe: j.boss.coupe + 1.0, traine: 0.0, croc_x: 0.0, croc_z: 0.0, rocs: j.boss.rocs.clone(),
     }
     for k in 0..8 { j.boss.rocs[k].t = 0.0 }
     refaire_corps(mut j, CORPS_BOSS)
@@ -294,6 +294,7 @@ priv fn animer_boss(mut j: Jeu, dt: f64) {
     j.boss.rouleau = (j.boss.rouleau + j.boss.elan * dt) % (2.0 * PI)
     poser_boss(mut j)
     ecraser_tout(mut j)
+    relacher(mut j, dt)
     animer_rocs(mut j, dt)
 }
 
@@ -371,6 +372,25 @@ priv fn ecraser_tout(mut j: Jeu) {
         j.objets[k].lance = 1.0
         j.objets[k].elan = vec(c * (j.boss.allure + 4.0), 0.0, -s * (j.boss.allure + 4.0))
     }
+}
+
+/// Coincé contre sa tôle, derrière le rouleau par exemple, il m'emporterait jusqu'à la fin : après quelques mètres, il me lâche sur le côté.
+priv fn relacher(mut j: Jeu, dt: f64) {
+    let l = vu_du_boss(j, lieu(j, MOI))
+    if j.autos[MOI].morte != 0.0 || std.f64.abs(l.x) > 14.0 || std.f64.abs(l.z) > 11.0 || l.y > 4.0 || std.f64.hypot(l.x - j.boss.croc_x, l.z - j.boss.croc_z) > 1.5 {
+        j.boss.croc_x = l.x
+        j.boss.croc_z = l.z
+        j.boss.traine = 0.0
+        return
+    }
+    j.boss.traine += std.f64.abs(j.boss.allure) * dt
+    if j.boss.traine < 14.0 { return }
+    j.boss.traine = 0.0
+    let c = std.f64.cos(j.boss.cap)
+    let s = std.f64.sin(j.boss.cap)
+    let cote = if l.z < 0.0 { -1.0 } else { 1.0 }
+    projeter(mut j, MOI, vec(s * cote * 14.0 - c * 5.0, 6.0, c * cote * 14.0 + s * 5.0))
+    bruit_de_choc(mut j, 0.7, 0.8, true)
 }
 
 /// Je suis pris dans ce qui broie : ça coûte cher, et ça me recrache.

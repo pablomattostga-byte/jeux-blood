@@ -682,6 +682,10 @@ pub struct Boss {
     pub lieu: solides.Vec3
     /// Change chaque fois qu'un carré de blé tombe.
     pub coupe: f64
+    /// Ma voiture accrochée à sa tôle : à quel endroit de lui, et sur combien de mètres il l'a traînée.
+    pub traine: f64
+    pub croc_x: f64
+    pub croc_z: f64
     pub rocs: [Roc; 8]
 }
 
