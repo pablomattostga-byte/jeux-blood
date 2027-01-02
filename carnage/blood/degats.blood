@@ -16,7 +16,7 @@ priv fn encadrer_course(mut j: Jeu, dt: f64) {
     j.course.durete_agressivite = j.agressivite
     j.course.durete_allure = j.allure
     j.course.groupe = j.r.meute
-    j.course.allure_course = j.r.allure_course
+    j.course.allure_course = j.r.allure_course * j.livre.allures[j.progres.niveau.to_u64()]
     j.course.suiveurs = j.r.suiveurs
     j.course.restants = j.partie.restants
     j.course.duree = j.partie.duree
@@ -84,7 +84,8 @@ priv fn decoincer(mut j: Jeu, i: u64, dt: f64) {
         j.autos[i].fige_z = p.z
     }
     let ecart = std.f64.hypot(p.x - lieu(j, MOI).x, p.z - lieu(j, MOI).z)
-    if j.autos[i].fige < (if ecart < 200.0 { 11.0 } else { 5.0 }) { return }
+    let pressee = j.autos[i].coureur != 0.0 && j.livre.renfort[j.progres.niveau.to_u64()] > 0.0 // aux niveaux durs, qui fait la course ne reste pas sur le toit
+    if j.autos[i].fige < (if pressee { 2.5 } else if ecart < 200.0 { 11.0 } else { 5.0 }) { return }
     j.autos[i].fige = 0.0
     j.autos[i].piste = AUCUN
     remettre(mut j, i)
@@ -407,13 +408,14 @@ priv fn compter_epave(mut j: Jeu, i: u64, en_deux: bool) {
     }
 }
 
-/// Le chef du circuit est détruit de ma main : sa voiture est à moi.
+/// Le chef du circuit est détruit de ma main : sa voiture peut s'acheter.
 priv fn saisir(mut j: Jeu, i: u64) {
     let nom = j.autos[i].f.nom
-    if j.partie.garage != 0.0 || j.progres.voitures[nom.to_u64()] != 0.0 || j.autos[i].f.trophee != j.progres.circuit { return }
-    j.progres.voitures[nom.to_u64()] = 1.0
+    if j.partie.garage != 0.0 || a_moi(j, nom.to_u64()) || j.progres.abattus[nom.to_u64()] != 0.0 || j.autos[i].f.trophee != j.progres.circuit { return }
+    j.progres.abattus[nom.to_u64()] = 1.0
     garder(mut j)
-    dire(mut j, P_A_TOI, nom, 0.0, 0.0, 1.6, true)
+    ouvre(mut j, O_VOITURE, nom, 0.0)
+    dire(mut j, P_A_TOI, nom, j.livre.vehicules[nom.to_u64()].prix, 0.0, 1.6, true)
     fanfare(mut j, [392.0, 523.0, 659.0, 784.0, 1047.0], 0.35, CARRE, 0.1)
 }
 

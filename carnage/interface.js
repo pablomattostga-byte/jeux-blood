@@ -166,10 +166,10 @@ function afficherChoix() {
   $('niveau').textContent = NIVEAUX[vuN].nom;
   const s = SPECIAUX[v.special];
   $('but').textContent = ATELIER[apercu] ? effet(v, apercu) : etabli ? `${s.nom} : ${s.mot}` : enMega() && ferme ? `${c.lieu.mission.nom}, fermé : ${megaFerme(c.lieu)}.` : pasOuvert() ? `Fermé : gagne d'abord ${vuN ? `${c.nom} en ${NIVEAUX[vuN - 1].nom}` : `la mission « ${CIRCUITS[vu - 1].mission.nom} »`}.` : ferme ? `Mission fermée : gagne d'abord ce circuit contre la montre ou en survie.` : enMission() ? `${enMega() ? `${c.lieu.mission.nom}. ${c.lieu.mission.mot}` : c.mission.mot}${gain(vuN)}` : `Pour gagner : ${viser3('tour', c)} tours, ou tous les rivaux détruits, ou ${viser3('zombie', c)} zombies.${arrivent.length ? ` Nouveau : ${arrivent.join(', ')}.` : ''}${gain(vuN)}`;
-  const trophee = !aMoi(v) && v.trophee !== undefined;
+  const trophee = !aMoi(v) && v.trophee !== undefined && !progres.abattus.includes(v.nom);
   $('partir').textContent = trophee ? `Chef : ${CIRCUITS[v.trophee].nom}` : ferme ? enMission() && !pasOuvert() ? 'Mission fermée' : 'Circuit fermé' : aMoi(v) ? 'Partir' : progres.credits >= v.prix ? `Acheter, ${v.prix} crédits` : `Il faut ${v.prix} crédits`;
   $('partir').classList.toggle('non', trophee || ferme || (!aMoi(v) && progres.credits < v.prix));
-  if (trophee) $('mot').textContent = `Pas à vendre. Détruis son pilote dans ${c === CIRCUITS[v.trophee] ? 'ce circuit' : `« ${CIRCUITS[v.trophee].nom} »`}${v.trophee < CHEF_DES ? ', à partir de Normal,' : ''} et ce véhicule est à toi.`;
+  if (trophee) $('mot').textContent = `Détruis son pilote dans ${c === CIRCUITS[v.trophee] ? 'ce circuit' : `« ${CIRCUITS[v.trophee].nom} »`}${v.trophee < CHEF_DES ? ', à partir de Normal,' : ''} et tu pourras l’acheter ${v.prix} crédits.`;
   $('atelier').textContent = apercu ? 'Annuler' : etabli ? 'Retour' : 'Atelier'; $('atelier').disabled = !aMoi(v);
   if (auxDefis && !ferme) $('but').textContent = ''; // la place est aux défis
   $('notes').hidden = etabli || auxDefis; $('pieces').hidden = !etabli; $('defis').hidden = etabli || !auxDefis; $('voir-defis').hidden = etabli;

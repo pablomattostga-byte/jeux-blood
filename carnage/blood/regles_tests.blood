@@ -51,6 +51,7 @@ priv fn mettre_en_scene(mut j: Jeu, scene: u32, graine: u32) {
         32 => larguer_une_caisse(mut j)
         33 => remettre_ca(mut j)
         34 => aller_ailleurs(mut j)
+        35 => chasser_le_chef(mut j)
         _ => assert false
     }
 }
@@ -109,7 +110,9 @@ priv fn preparer(mut j: Jeu, graine: u32) {
     }
     j.r.vie_boss = 1.0
     j.r.vie_colosse = 50.0
-    j.livre.survie = [2.0, 1.5]
+    j.livre.survie = [2.0, 2.0, 2.0, 2.0, 1.5]
+    j.livre.departs = [1.0; 4]
+    j.livre.allures = [1.0; 4]
     j.progres.ouverts[0] = 0.0
     for v in 0..14 { j.progres.peintures[v] = AUCUN }
     j.progres.rival = AUCUN
@@ -149,6 +152,32 @@ priv fn au_garage(mut j: Jeu) {
             for k in 0..3 { assert niveau(j, v, k) >= avant.atelier[v * 3 + k] && niveau(j, v, k) <= 3.0 }
         }
     }
+}
+
+test "la voiture d'un chef ne s'achète qu'après l'avoir détruit, et la détruire ne la donne pas" {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(35, 7) }
+}
+
+priv fn chasser_le_chef(mut j: Jeu) {
+    j.livre.vehicules[10].trophee = 2.0
+    j.autos[CHEF].f.nom = 10.0
+    j.autos[CHEF].f.trophee = 2.0
+    j.progres.credits = 20000.0
+    j.progres.voiture = 10.0
+    j.progres.circuit = 1.0
+    saisir(mut j, CHEF) // pas chez lui
+    assert !a_vendre(j, 10) && !acheter(mut j) && j.progres.credits == 20000.0
+    j.progres.circuit = 2.0
+    saisir(mut j, CHEF)
+    assert !a_moi(j, 10) && a_vendre(j, 10) && j.partie.nb_ouverts == 1
+    saisir(mut j, CHEF) // une seule annonce
+    assert j.partie.nb_ouverts == 1
+    j.progres.credits = 6999.0
+    assert !acheter(mut j)
+    j.progres.credits = 7000.0
+    assert acheter(mut j) && a_moi(j, 10) && j.progres.credits == 0.0 && !a_vendre(j, 10)
 }
 
 test "une peinture à gagner ne se choisit pas avant, les autres toujours ; et peindre une voiture ne touche pas aux autres" (seed: u64, mut random: std.Tape) {

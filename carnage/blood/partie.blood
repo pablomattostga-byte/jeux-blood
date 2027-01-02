@@ -17,6 +17,7 @@ const O_CIRCUIT: f64 = 1.0
 const O_MISSION: f64 = 2.0
 const O_NIVEAU: f64 = 3.0
 const O_MEGA: f64 = 4.0
+const O_VOITURE: f64 = 5.0
 
 priv fn gain_du_niveau(j: Jeu) -> f64 { j.livre.gains[j.progres.niveau.to_u64()] }
 /// Une mission d'un certain genre est en cours.
@@ -57,7 +58,7 @@ priv fn prendre_sablier(mut j: Jeu) {
 /// Combien il en faut pour gagner ce circuit : plus en Survie.
 pub fn viser3(j: Jeu, circuit: u64, zombies: bool) -> f64 {
     let but = if zombies { j.livre.circuits[circuit].zombies } else { j.livre.circuits[circuit].tours }
-    std.f64.ceil(but * (if j.progres.survie != 0.0 { j.livre.survie[if zombies { 1 } else { 0 }] } else { 1.0 }))
+    std.f64.ceil(but * (if j.progres.survie != 0.0 { j.livre.survie[if zombies { 4 } else { j.progres.niveau.to_u64() }] } else { 1.0 }))
 }
 
 /// Des secondes, des points, et l'enchaînement qui les multiplie. `titre`, `a` et `b` : ce que la page en dira.
@@ -176,7 +177,7 @@ priv fn mon_parcours(j: Jeu) -> f64 { j.partie.comptes[G_TOUR] + j.partie.arceau
 
 /// Ceux qui courent pour gagner. Le chef, le kamikaze et le bouchon ont mieux à faire.
 priv fn designer_coureurs(mut j: Jeu) {
-    let reste = if en_course(j) { j.r.coureurs } else { 0.0 }
+    let reste = if en_course(j) && j.r.coureurs > 0.0 { j.r.coureurs + j.livre.renfort[j.progres.niveau.to_u64()] } else { 0.0 }
     for n in 1..j.nb_voitures {
         j.autos[j.voitures[n]].coureur = 0.0
         j.autos[j.voitures[n]].parcours = 0.0
@@ -433,7 +434,7 @@ priv fn partie_neuve(j: Jeu) -> Partie {
     Partie {
         comptes: [0.0; 15], mission, proie: AUCUN, nb_depots: 0, depots: j.partie.depots.clone(), sautes: 0.0, 
         survie: calcul.vrai(j.progres.survie != 0.0 && mission == AUCUN), vies: j.r.vies, gagnee: 0.0, verse: 0.0, titre: 0.0,
-        chrono: if mission != AUCUN { arrondi((if mission == BOSS { j.livre.circuits[j.carte].lieu.temps } else { j.livre.circuits[j.carte].temps }) * j.r.temps_mission) } else { j.r.depart }, duree: 0.0, score: 0.0, jauge: 0.0, muet: -1.0, combo: 0.0, meilleur: 0.0, dernier: -99.0, lancee: 0.0,
+        chrono: if mission != AUCUN { arrondi((if mission == BOSS { j.livre.circuits[j.carte].lieu.temps } else { j.livre.circuits[j.carte].temps }) * j.r.temps_mission) } else { arrondi(j.r.depart * j.livre.departs[j.progres.niveau.to_u64()]) }, duree: 0.0, score: 0.0, jauge: 0.0, muet: -1.0, combo: 0.0, meilleur: 0.0, dernier: -99.0, lancee: 0.0,
         compte: j.r.compte, gaz: 0.0, appui: 0.0, dit: 0.0, finie: 0.0, edition: 0.0, garage: 0.0, pause: j.partie.pause, essai: 0.0, prochaine: 1.0, arceaux: 0.0, nb_recents: 1.0, recents: [0.0; 3], vol_max: 0.0, detruite: 0.0, passage: AUCUN, coupee: 0.0,
         par_baril: 0.0, varie: 0.0, soigne: 0.0, nb_epaves: 0.0, epaves: [0.0; 3], defis: 0.0, nb_ouverts: 0, ouverts: [Ouvert { genre: 0.0, a: 0.0, b: 0.0 }; 6], nb_renforts: 0, renforts: [0.0; 12], restants: 0.0, rival_battu: 0.0,
         consigne: 0.0, suite: AUCUN, suite_prime: 0.0, nouveau: j.partie.nouveau, nouveau_niveau: j.partie.nouveau_niveau, nouvelle_mission: j.partie.nouvelle_mission,

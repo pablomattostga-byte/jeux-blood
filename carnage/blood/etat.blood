@@ -448,6 +448,10 @@ pub struct Livre {
     pub caracteres: [pilotes.Caractere; 8]
     pub primes: [f64; 8]
     pub gains: [f64; 4]
+    /// Par niveau : la part du temps de départ, l'allure de ceux qui font la course, et combien s'y ajoutent.
+    pub departs: [f64; 4]
+    pub allures: [f64; 4]
+    pub renfort: [f64; 4]
     /// Par palier, de 0 à 9 : agressivité, allure, solidité, brutalité, dégâts.
     pub durete: [f64; 50]
     pub chef_des: f64
@@ -462,8 +466,8 @@ pub struct Livre {
     pub paliers: [f64; 16]
     /// La couleur et le métal de chaque peinture : d'abord les cinq à gagner, puis les libres.
     pub peintures: [f64; 26]
-    /// Combien de fois plus de tours, et de zombies, en Survie.
-    pub survie: [f64; 2]
+    /// Combien de fois plus de tours en Survie, par niveau ; puis de zombies.
+    pub survie: [f64; 5]
     pub saut: Chemin
     pub butin: Chemin
     pub circuits: [Circuit; 5]
@@ -888,6 +892,8 @@ pub struct Progres {
     pub atelier: [f64; 42]
     pub voitures: [f64; 14]
     pub speciaux: [f64; 14]
+    /// Les chefs détruits de ma main : leur voiture peut s'acheter.
+    pub abattus: [f64; 14]
     /// Mon rival attitré (-1 : aucun), sa force, et ce qu'il a perdu.
     pub rival: f64
     pub force: f64

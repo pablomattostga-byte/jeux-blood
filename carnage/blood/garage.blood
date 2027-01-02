@@ -118,11 +118,14 @@ priv fn animer_essai(mut j: Jeu, dt: f64) {
     }
 }
 
+/// Celle d'un chef ne se vend qu'une fois ce chef détruit.
+pub fn a_vendre(j: Jeu, v: u64) -> bool { !a_moi(j, v) && (j.livre.vehicules[v].trophee == AUCUN || j.progres.abattus[v] != 0.0) }
+
 /// La voiture montrée ; rend vrai si c'est fait.
 pub fn acheter(mut j: Jeu) -> bool {
     let v = j.progres.voiture.to_u64()
     let prix = j.livre.vehicules[v].prix
-    if !(j.progres.credits >= prix) { return false }
+    if !a_vendre(j, v) || !(j.progres.credits >= prix) { return false }
     j.progres.credits -= prix
     j.progres.voitures[v] = 1.0
     garder(mut j)

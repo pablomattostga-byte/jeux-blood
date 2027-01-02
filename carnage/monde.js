@@ -50,14 +50,14 @@ export const VEHICULES = [
     masse: 2.2, vitesse: 0.95, acceleration: 0.95, direction: 0.9, adherence: 0.95, coup: 1.5, terrain: 0.1, hors: 1.25, eau: 0.3, controle: 0.75, courbe: 0.9, charge: 1.15, degats: 0.8, roulis: 1.5 },
   { nom: 'Faucheuse', special: 'moisson', prix: 8000, mot: 'Lente et large. Chaque zombie fauché la répare un peu.', couleur: '#e07a1c', ...FORMES.faucheuse,
     masse: 2.8, vitesse: 0.86, acceleration: 0.8, direction: 0.8, adherence: 0.9, coup: 1.8, terrain: 0.4, eau: 0.6, controle: 0.65, courbe: 0.8, angle: 0.8, charge: 1.25, degats: 0.8 },
-  // Les voitures des chefs : pas à vendre, on les gagne en détruisant le chef du circuit (chef : ce qu'il vaut comme adversaire)
-  { nom: 'Broyeuse', special: 'machoires', trophee: 0, mot: 'Treize tonnes. Elle traverse caisses, murets et conteneurs, et s’en répare.', couleur: '#7d8a2e', ...FORMES.benne,
+  // Les voitures des chefs : à vendre seulement après avoir détruit le chef du circuit (chef : ce qu'il vaut comme adversaire)
+  { nom: 'Broyeuse', special: 'machoires', trophee: 0, prix: 9000, mot: 'Treize tonnes. Elle traverse caisses, murets et conteneurs, et s’en répare.', couleur: '#7d8a2e', ...FORMES.benne,
     masse: 3.2, vitesse: 0.88, acceleration: 0.75, direction: 0.75, adherence: 0.85, coup: 2, terrain: 0.3, eau: 0.5, controle: 0.6, courbe: 0.8, angle: 0.8, charge: 1.3, degats: 0.7, chef: { masse: 3.4, solidite: 6, allure: 1 } },
-  { nom: 'Brasier', special: 'feu', trophee: 1, mot: 'Rapide en ligne droite. Les explosions ne lui font rien : elles la poussent.', couleur: '#c4271a', ...FORMES.pompier,
-    masse: 2.6, vitesse: 1.12, acceleration: 0.95, direction: 0.75, adherence: 0.9, coup: 1.6, terrain: 0.6, eau: 0.3, controle: 0.7, courbe: 0.85, angle: 0.9, charge: 1.1, degats: 0.75, chef: { masse: 2.8, solidite: 7, allure: 1.12 } },
-  { nom: 'Corbillard', special: 'cortege', trophee: 2, mot: 'Lourd et vif. Chaque rival détruit lui rend de la vie et le relance.', couleur: '#3a3342', ...FORMES.corbillard,
+  { nom: 'Brasier', special: 'feu', trophee: 1, prix: 10000, mot: 'Rapide en ligne droite. Les explosions ne lui font rien : elles la poussent.', couleur: '#c4271a', ...FORMES.pompier,
+    masse: 2.6, vitesse: 1.12, acceleration: 0.95, direction: 0.88, adherence: 1, coup: 1.6, terrain: 0.6, eau: 0.3, controle: 0.85, courbe: 0.95, angle: 0.9, charge: 1.1, degats: 0.75, chef: { masse: 2.8, solidite: 7, allure: 1.12 } },
+  { nom: 'Corbillard', special: 'cortege', trophee: 2, prix: 12000, mot: 'Lourd et vif. Chaque rival détruit lui rend de la vie et le relance.', couleur: '#3a3342', ...FORMES.corbillard,
     masse: 2, vitesse: 1.12, acceleration: 1.2, adherence: 1.1, coup: 1.7, terrain: 0.6, eau: 0.8, controle: 1, courbe: 1, degats: 0.7, chef: { masse: 2.4, solidite: 6, allure: 1.2 } },
-  { nom: 'Massue', special: 'boulet', trophee: 3, mot: 'Sa boule suit l’élan : sur le côté en dérapage, droit devant si tu piles.', couleur: '#2b5fa8', ...FORMES.grue,
+  { nom: 'Massue', special: 'boulet', trophee: 3, prix: 14000, mot: 'Sa boule suit l’élan : sur le côté en dérapage, droit devant si tu piles.', couleur: '#2b5fa8', ...FORMES.grue,
     masse: 2.9, vitesse: 1, acceleration: 0.9, direction: 0.9, adherence: 1, coup: 1.9, terrain: 0.4, eau: 0.5, controle: 0.85, courbe: 0.95, angle: 1, charge: 1.05, degats: 0.65, chef: { masse: 3.2, solidite: 7.5, allure: 1.18 } },
 ];
 
@@ -75,14 +75,18 @@ export const CARACTERES = {
 };
 
 // La difficulté : un palier de 0 à 9 = le circuit (0 à 3) + 2 × le niveau choisi (0 à 3). « des » (rivaux, zombies) : le palier où ils arrivent.
-// Gagner la course d'un circuit ouvre sa mission et le même circuit au niveau au-dessus ; réussir la mission ouvre le circuit suivant. gain : ce que valent les crédits.
-export const NIVEAUX = [{ nom: 'Facile', gain: 1 }, { nom: 'Normal', gain: 1.4 }, { nom: 'Difficile', gain: 2 }, { nom: 'Enfer', gain: 3 }];
+// Gagner la course d'un circuit ouvre sa mission et le même circuit au niveau au-dessus ; réussir la mission ouvre le circuit suivant. gain : ce que valent les crédits ;
+// depart : la part du temps de départ ; allure et coureurs : combien de fois plus vite vont ceux qui font la course, et combien s'y ajoutent ; survie : combien de fois plus de tours.
+export const NIVEAUX = [
+  { nom: 'Facile', gain: 1, depart: 1, allure: 1, coureurs: 0, survie: 1.3 }, { nom: 'Normal', gain: 1.4, depart: 1, allure: 1, coureurs: 0, survie: 1.6 },
+  { nom: 'Difficile', gain: 2, depart: 0.8, allure: 1.08, coureurs: 1, survie: 2 }, { nom: 'Enfer', gain: 3, depart: 0.7, allure: 1.15, coureurs: 2, survie: 2 },
+];
 export const DURETE = { // par palier : ce qui multiplie les réglages
   agressivite: [0.35, 0.55, 0.75, 0.9, 1, 1.15, 1.3, 1.45, 1.6, 1.7],
   allure: [0.85, 0.9, 0.95, 0.98, 1, 1.03, 1.06, 1.09, 1.12, 1.14],
   solidite: [1.1, 1.15, 1.2, 1.2, 1.25, 1.3, 1.4, 1.5, 1.6, 1.7], // une épave l'est pour de bon : elle se mérite
-  brutalite: [0.5, 0.7, 0.85, 1, 1, 1.1, 1.2, 1.3, 1.4, 1.5],
-  degats: [0.6, 0.75, 0.9, 1, 1, 1.1, 1.2, 1.35, 1.5, 1.6], // ceux que tu reçois
+  brutalite: [0.5, 0.7, 0.85, 1, 1, 1.1, 1.2, 1.3, 1.4, 1.4],
+  degats: [0.6, 0.75, 0.9, 1, 1, 1.1, 1.2, 1.35, 1.5, 1.5], // ceux que tu reçois
 };
 export const CHEF_DES = 1, CHEFS = 4; // CHEFS : combien de voitures de chef, une par circuit
 
@@ -406,17 +410,17 @@ const DEFIS = [
 export const PEINTURES = [{ nom: 'Or des sables', couleur: '#d99a24', metal: 0.85 }, { nom: 'Givre', couleur: '#bfe3f2', metal: 0.5 }, { nom: 'Braise', couleur: '#a8160c', metal: 0.7 }, { nom: 'Chrome', couleur: '#d5d9dc', metal: 1 }, { nom: 'Nuit royale', couleur: '#43158a', metal: 0.9 },
   ...Object.entries({ Os: '#e9e2d0', Charbon: '#1d1e22', Rouge: '#d11f1a', Orange: '#f26a12', Jaune: '#f4c51c', Vert: '#3c9440', Bleu: '#1f62c9', Rose: '#ea4f9c' }).map(([nom, couleur]) => ({ nom, couleur, metal: 0 }))]; // les cinq premières se gagnent, celles-ci sont libres ; blood/garage.blood // une par circuit ; la dernière, pour qui gagne la finale
 export const CIRCUITS = [
-  { nom: 'Les Dunes', plante: 'cactus', graine: 7, relief: 1, allure: 1, bassins: [{ x: 180, z: -40, r: 24, fond: 0.95, rive: 12, onde: 0.1, teintes: ['#0f6f7c', '#4fc3b4'] }], ambiance: 'desert', revetement: 'asphalte', obstacles: ['rocher', 'muret'], sol: ['#a88763', '#9c7b58', '#e3b765', '#d9ab59'], piste: ['#7d5f42', '#8f7050'], but: { tour: 3, zombie: 80 }, mission: MISSIONS[0],
+  { nom: 'Les Dunes', plante: 'cactus', graine: 7, relief: 1, allure: 1, bassins: [{ x: 180, z: -40, r: 24, fond: 0.95, rive: 12, onde: 0.1, teintes: ['#0f6f7c', '#4fc3b4'] }], ambiance: 'desert', revetement: 'asphalte', obstacles: ['rocher', 'muret'], sol: ['#a88763', '#9c7b58', '#e3b765', '#d9ab59'], piste: ['#7d5f42', '#8f7050'], but: { tour: 3, zombie: 55 }, mission: MISSIONS[0],
     invites: 2, // rivaux de plus sur la grille, pris parmi ceux d'un palier plus haut
     route: [
   [-250, -40], [-235, -215], [-70, -275], [50, -170], [205, -265], [310, -120],
   [215, 15], [300, 175], [150, 290], [5, 185], [-130, 285], [-295, 180],
 ], musique: 'dunes', chemins: CHEMINS_DUNES, passerelles: PASSERELLES_DUNES, dedans: DEDANS_DUNES, objets: avec(OBJETS_DUNES, LES_BLES, DEDANS_DUNES), lieu: LES_BLES },
-  { nom: 'La Saline', plante: 'arbreMort', graine: 23, relief: 0.8, allure: 1.08, bassins: [{ x: -60, z: -200, r: 24, fond: 0.9, rive: 12, onde: 0.12, teintes: ['#a8476a', '#e59aa8'] }], ambiance: 'plein', revetement: 'beton', eau: 0.55, obstacles: ['conteneur', 'muret'], sol: ['#b9b0a4', '#ada498', '#efeae0', '#e2dccf'], piste: ['#857b70', '#978d80'], but: { tour: 3, zombie: 110 }, mission: MISSIONS[1],
+  { nom: 'La Saline', plante: 'arbreMort', graine: 23, relief: 0.8, allure: 1.08, bassins: [{ x: -60, z: -200, r: 24, fond: 0.9, rive: 12, onde: 0.12, teintes: ['#a8476a', '#e59aa8'] }], ambiance: 'plein', revetement: 'beton', eau: 0.55, obstacles: ['conteneur', 'muret'], sol: ['#b9b0a4', '#ada498', '#efeae0', '#e2dccf'], piste: ['#857b70', '#978d80'], but: { tour: 3, zombie: 75 }, mission: MISSIONS[1],
     route: [[-300, -100], [-270, -280], [-100, -310], [10, -200], [130, -100], [260, -180], [325, -20], [295, 180], [165, 215], [60, 100], [-60, 60], [-130, 170], [-70, 290], [-250, 305], [-320, 110]], musique: 'saline', chemins: CHEMINS_SALINE, passerelles: PASSERELLES_SALINE, lieu: LA_DIGUE, dedans: DEDANS_SALINE, objets: avec(OBJETS_SALINE, LA_DIGUE, DEDANS_SALINE) },
-  { nom: 'Le Canyon', plante: 'arbreMort', graine: 41, relief: 1.35, allure: 1.15, bassins: [{ x: -100, z: -120, r: 27, fond: 1, rive: 12, onde: 0.1, teintes: ['#1f5a4c', '#5f9a72'] }], ambiance: 'crepuscule', revetement: 'asphalte', obstacles: ['rocher', 'muret'], roche: '#e6c49a', sol: ['#8e4f38', '#824732', '#c97c49', '#bd7141'], piste: ['#5f3325', '#70402e'], but: { tour: 3, zombie: 140 }, mission: MISSIONS[2],
+  { nom: 'Le Canyon', plante: 'arbreMort', graine: 41, relief: 1.35, allure: 1.15, bassins: [{ x: -100, z: -120, r: 27, fond: 1, rive: 12, onde: 0.1, teintes: ['#1f5a4c', '#5f9a72'] }], ambiance: 'crepuscule', revetement: 'asphalte', obstacles: ['rocher', 'muret'], roche: '#e6c49a', sol: ['#8e4f38', '#824732', '#c97c49', '#bd7141'], piste: ['#5f3325', '#70402e'], but: { tour: 3, zombie: 95 }, mission: MISSIONS[2],
     route: [[-310, 0], [-215, -120], [-310, -250], [-160, -315], [-60, -180], [60, -300], [215, -300], [180, -150], [315, -60], [195, 60], [315, 190], [200, 310], [60, 200], [-60, 305], [-210, 285], [-150, 130], [-240, 110]], musique: 'canyon', chemins: CHEMINS_CANYON, passerelles: PASSERELLES_CANYON, dedans: DEDANS_CANYON, objets: avec(OBJETS_CANYON, LA_CARRIERE, DEDANS_CANYON), lieu: LA_CARRIERE },
-  { nom: 'La Cité', plante: 'lampadaire', graine: 58, relief: 0.15, allure: 1.15, bassins: [{ x: 0, z: 0, r: 26, fond: 0.9, rive: 9, onde: 0.04, teintes: ['#24505a', '#5d8f8c'] }], ambiance: 'couvert', revetement: 'asphalte', ville: PLAN_CITE, mailles: MAILLES, obstacles: ['muret', 'conteneur'], sol: ['#6f7a4c', '#5d6a43', '#85827c', '#77746f'], piste: ['#4f4b4a', '#5c5855'], but: { tour: 3, zombie: 160 }, mission: MISSIONS[3],
+  { nom: 'La Cité', plante: 'lampadaire', graine: 58, relief: 0.15, allure: 1.15, bassins: [{ x: 0, z: 0, r: 26, fond: 0.9, rive: 9, onde: 0.04, teintes: ['#24505a', '#5d8f8c'] }], ambiance: 'couvert', revetement: 'asphalte', ville: PLAN_CITE, mailles: MAILLES, obstacles: ['muret', 'conteneur'], sol: ['#6f7a4c', '#5d6a43', '#85827c', '#77746f'], piste: ['#4f4b4a', '#5c5855'], but: { tour: 3, zombie: 105 }, mission: MISSIONS[3],
     debris: [[0.24, 1.6, 0.24, 0, 0.8, 0, '#4c5157'], [0.2, 1.8, 0.2, 0, 2.5, 0, '#5a6067'], [1.6, 0.16, 0.16, 0.6, 5, 0, '#4c5157'], [0.7, 0.2, 0.4, 1.3, 4.9, 0, '#fff1c4']],
     route: rues([[-300, 60], [-300, -300], [-60, -300], [-60, -60], [60, -60], [60, -300], [300, -300], [300, 60], [180, 60], [180, 300], [-60, 300], [-60, 180], [-300, 180]]), musique: 'cite', chemins: [], passerelles: PASSERELLES_CITE, dedans: DEDANS_CITE, objets: avec(OBJETS_CITE, LE_CHANTIER, DEDANS_CITE), lieu: LE_CHANTIER },
   { nom: 'L’Arène', arene: 118, plante: 'arbreMort', graine: 77, relief: 0, allure: 1.1, bassins: [{ x: 0, z: 0, r: 20, fond: 0.8, rive: 8, onde: 0, teintes: ['#5a1f1c', '#a0503c'] }], ambiance: 'arene', revetement: 'asphalte', obstacles: [], sol: ['#7a6248', '#6d563f', '#a5845a', '#987950'], piste: ['#5f4a38', '#6b543f'], but: { tour: 3, zombie: 80 }, mission: MISSIONS[4], // arene : son rayon ; pas de course ici, seulement la finale
@@ -426,7 +430,7 @@ export const CIRCUITS = [
 // ---------- Ce que les règles et la page partagent ----------
 export const NEUTRE = { masse: 1, vitesse: 1, acceleration: 1, direction: 1, adherence: 1, coup: 1, controle: 1, courbe: 1, angle: 1, charge: 1, turbo: 1, vol: 1, rose: 1, recul: 1, terrain: 1, route: 1, hors: 1, eau: 1, degats: 1, frein: 1, roulis: 1, plus: [] };
 export const PALIERS = [null, { couleur: '#4ab8ff', duree: 0.6, prime: [0.5, 20] }, { couleur: '#ff9a1f', duree: 1.1, prime: [1, 50] }, { couleur: '#ff4fd8', duree: 1.7, prime: [2, 120] }]; // les trois turbos du dérapage ; prime : secondes et points
-export const BUTS = { tour: ['Tours', 2], zombie: ['Zombies', 1.5] }; // trois façons de gagner un circuit : les tours, les zombies, ou plus aucun rival ; combien de fois plus en Survie
+export const BUTS = { tour: ['Tours'], zombie: ['Zombies', 1.5] }; // trois façons de gagner un circuit : les tours, les zombies, ou plus aucun rival ; combien de fois plus de zombies en Survie (les tours : NIVEAUX)
 for (const t of Object.values(TYPES)) {
   t.eclats ??= t.blocs;
   t.milieu = t.masse ? t.blocs[0][1] / 2 + (t.blocs[0][4] - t.blocs[0][1] / 2) : 0; // un corps mobile tourne autour de son centre
