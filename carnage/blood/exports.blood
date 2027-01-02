@@ -148,3 +148,53 @@ pub fn carnage_bouger(s: solides.Scene, t: terrain.Terrain, mut l: [solides.Morc
     let g = graine
     for m in mut l { solides.bouger(s, t, mut m, pesanteur, dt, mut g) }
 }
+
+// ---------- La physique : tout se passe sur place, dans un `Monde` ----------
+
+@export("carnage_monde_tailles")
+pub fn carnage_monde_tailles(mut s: [u32]) {
+    s[0] = std.mem.size_of<solides.Monde>().to_u32()
+    s[1] = std.mem.size_of<solides.Corps>().to_u32()
+    s[2] = std.mem.size_of<solides.Forme>().to_u32()
+    s[3] = std.mem.size_of<solides.Contact>().to_u32()
+    s[4] = std.mem.size_of<solides.Vehicule>().to_u32()
+}
+
+@export("carnage_former")
+pub fn carnage_former(mut m: solides.Monde, i: u32) { solides.former(mut m, i.to_u64()) }
+
+@export("carnage_peser")
+pub fn carnage_peser(mut m: solides.Monde, i: u32) { solides.peser(mut m, i.to_u64()) }
+
+@export("carnage_encadrer")
+pub fn carnage_encadrer(mut m: solides.Monde, i: u32) { solides.encadrer(mut m, i.to_u64()) }
+
+@export("carnage_oublier")
+pub fn carnage_oublier(mut m: solides.Monde) { solides.oublier(mut m) }
+
+/// Un pas de physique se fait en cinq fois, car la page a son mot à dire entre chaque : elle apprend les chocs neufs,
+/// elle pilote, elle constate. D'abord les contacts ; rend leur nombre.
+@export("carnage_chercher")
+pub fn carnage_chercher(mut m: solides.Monde) -> u32 {
+    solides.chercher(mut m)
+    m.nb_contacts.to_u32()
+}
+
+@export("carnage_repondre")
+pub fn carnage_repondre(mut m: solides.Monde, pesanteur: f64, frottement: f64, rebond: f64, dt: f64) {
+    solides.repondre(mut m, solides.Milieu { pesanteur, frottement, rebond, dt })
+}
+
+@export("carnage_rouler")
+pub fn carnage_rouler(mut m: solides.Monde, vehicule: u32, dt: f64) { solides.rouler(mut m, vehicule.to_u64(), dt) }
+
+@export("carnage_avancer")
+pub fn carnage_avancer(mut m: solides.Monde, pesanteur: f64, dt: f64) {
+    solides.avancer(mut m, solides.Milieu { pesanteur, frottement: 0.0, rebond: 0.0, dt })
+}
+
+@export("carnage_bercer")
+pub fn carnage_bercer(mut m: solides.Monde, heure: f64) { solides.bercer(mut m, heure) }
+
+@export("carnage_situer")
+pub fn carnage_situer(mut m: solides.Monde, t: f64) { solides.situer(mut m, t) }

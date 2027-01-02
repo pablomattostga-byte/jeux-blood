@@ -1,0 +1,138 @@
+namespace solides
+
+const PAS: Milieu = Milieu { pesanteur: -18.0, frottement: 0.03, rebond: 0.15, dt: 1.0 / 120.0 }
+
+priv fn entre_bornes(mut random: std.Tape, a: f64, b: f64) -> f64 { a + (b - a) * random.pick(10000).to_f64() / 10000.0 }
+
+priv fn au_sort(mut random: std.Tape, a: f64, b: f64) -> Vec3 {
+    Vec3 { x: entre_bornes(mut random, a, b), y: entre_bornes(mut random, a, b), z: entre_bornes(mut random, a, b) }
+}
+
+priv fn droit() -> Quat { Quat { x: 0.0, y: 0.0, z: 0.0, w: 1.0 } }
+
+priv fn forme(demi: Vec3) -> Forme {
+    Forme { demi, place: NUL, pose: droit(), rayon: 0.0, groupe: 1.0, masque: -1.0, normale: NUL, arete: NUL, libre: 0.0 }
+}
+
+priv fn corps(p: Vec3, masse: f64) -> Corps {
+    Corps {
+        p, q: droit(), v: NUL, w: NUL, p0: p, q0: droit(), vu_p: p, vu_q: droit(), masse, inverse: 0.0, inertie: NUL, tenseur: [0.0; 9],
+        genre: if masse > 0.0 { LIBRE } else { FIXE }, sommeil: EVEILLE, peut_dormir: 1.0, lim_vitesse: 0.6, lim_temps: 0.6, depuis: 0.0,
+        garde_v: 1.0, garde_w: 1.0, bas: NUL, haut: NUL, perime: 1.0, rayon: 0.0, groupe: 1.0, masque: -1.0, pres: 1.0, dalle: 0.0,
+        reveil: 0.0, nom: 0.0, nb_formes: 1.0, relief: 0.0, dv: NUL, dw: NUL, poids: 0.0,
+    }
+}
+
+/// Une boîte n'importe où, tournée n'importe comment.
+priv fn une_boite(mut random: std.Tape, loin: f64) -> Volume {
+    let f = forme(au_sort(mut random, 0.2, 1.5))
+    f.rayon = norme(f.demi)
+    f.normale = Vec3 { x: 1.0, y: 1.0, z: 1.0 }
+    f.arete = f.normale
+    let t = au_sort(mut random, -2.0, 2.0)
+    boite(f, au_sort(mut random, -loin, loin), redresser(Quat { x: t.x, y: t.y, z: t.z, w: 1.0 }))
+}
+
+/// De combien ce point dépasse de la boîte ; négatif s'il est dedans.
+priv fn dehors(v: Volume, p: Vec3) -> f64 {
+    let l = deporter(v.q, moins(p, v.p))
+    std.f64.max(std.f64.abs(l.x) - v.demi.x, std.f64.max(std.f64.abs(l.y) - v.demi.y, std.f64.abs(l.z) - v.demi.z))
+}
+
+test "tourner puis détourner ne change rien" (seed: u64, mut random: std.Tape) {
+    for _ in 0..100 {
+        let b = une_boite(mut random, 1.0)
+        let p = au_sort(mut random, -50.0, 50.0)
+        assert norme(moins(deporter(b.q, porter(b.q, p)), p)) < 0.000000001
+    }
+}
+
+/// La règle des chocs : deux boîtes se touchent, et les écarter du fond trouvé suffit à les séparer ; ou aucun coin n'est dans l'autre.
+test "l'axe trouvé sépare bien les deux boîtes" (seed: u64, mut random: std.Tape) {
+    for _ in 0..60 {
+        let a = une_boite(mut random, 1.5)
+        let b = une_boite(mut random, 1.5)
+        if separer(a, b) is .Some(axe) {
+            let fond = recouvrement(a, b, axe)
+            assert fond >= 0.0
+            a.p = plus(a.p, fois(axe, fond + 0.000001))
+            a.zero = deporter(a.q, inverser(a.p))
+            assert separer(a, b) is .None
+        } else {
+            for i in 0..8 { assert dehors(a, sommet(b, i)) >= -0.000001 && dehors(b, sommet(a, i)) >= -0.000001 }
+        }
+    }
+}
+
+/// Ils sont pris sur la face de `b`, sous celle de `a` et entre ses côtés. Comme dans cannon-es, rien ne les arrête au fond :
+/// deux boîtes très enfoncées peuvent donner un point plus loin que la face opposée.
+test "les points de contact sont sur une boîte et sous la face de l'autre" (seed: u64, mut random: std.Tape) {
+    let touchees: u64 = 0
+    for _ in 0..60 {
+        let a = une_boite(mut random, 1.5)
+        let b = une_boite(mut random, 1.5)
+        if separer(a, b) is .Some(axe) {
+            touchees += 1
+            let t = toucher_a(a, b, axe)
+            assert t.nb <= 8
+            let n = deporter(a.q, t.normale)
+            for k in 0..t.nb {
+                assert std.f64.abs(dehors(b, t.points[k])) < 0.00001 && t.fonds[k] <= 0.000001
+                let l = deporter(a.q, moins(t.points[k], a.p))
+                assert std.f64.abs(n.x) > 0.5 || std.f64.abs(l.x) < a.demi.x + 0.00001
+                assert std.f64.abs(n.y) > 0.5 || std.f64.abs(l.y) < a.demi.y + 0.00001
+                assert std.f64.abs(n.z) > 0.5 || std.f64.abs(l.z) < a.demi.z + 0.00001
+            }
+        }
+    }
+    assert touchees > 0
+}
+
+test "un coup pousse ce qui est libre, réveille ce qui dort, et ne bouge pas un mur" {
+    let coup = Vec3 { x: 300.0, y: 0.0, z: 0.0 }
+    let caisse = corps(NUL, 100.0)
+    caisse.inverse = 0.01
+    caisse.sommeil = DORT
+    frapper(mut caisse, coup, NUL)
+    assert caisse.v.x == 3.0 && caisse.w.y == 0.0 && caisse.sommeil == EVEILLE
+    let mur = corps(NUL, 0.0)
+    frapper(mut mur, coup, NUL)
+    assert mur.v.x == 0.0
+}
+
+test "en l'air, rien ne freine une voiture sinon la pesanteur, et elle ne se déforme pas" (seed: u64, mut random: std.Tape) {
+    let c = corps(au_sort(mut random, -9.0, 9.0), 1000.0)
+    c.inverse = 0.001
+    c.v = au_sort(mut random, -30.0, 30.0)
+    c.w = au_sort(mut random, -8.0, 8.0)
+    let v = c.v
+    for _ in 0..120 { glisser_corps(mut c, PAS) }
+    assert c.v.x == v.x && c.v.z == v.z && std.f64.abs(c.v.y - (v.y - 18.0)) < 0.000001
+    assert std.f64.abs(c.q.x * c.q.x + c.q.y * c.q.y + c.q.z * c.q.z + c.q.w * c.q.w - 1.0) < 0.000000001
+}
+
+test "ce qui dort ne tombe pas" {
+    let c = corps(Vec3 { x: 0.0, y: 5.0, z: 0.0 }, 50.0)
+    c.sommeil = DORT
+    glisser_corps(mut c, PAS)
+    assert c.p.y == 5.0 && c.v.y == 0.0
+}
+
+/// La règle des roues : le rayon s'arrête sur le dessus de ce qu'il y a dessous, jamais à travers, jamais au-delà de sa longueur.
+test "une roue trouve le dessus de la boîte" (seed: u64, mut random: std.Tape) {
+    for _ in 0..60 {
+        let b = une_boite(mut random, 0.5)
+        let de = Vec3 { x: entre_bornes(mut random, -1.0, 1.0), y: 6.0, z: entre_bornes(mut random, -1.0, 1.0) }
+        let r = Rayon { de, vers: Vec3 { x: 0.0, y: -1.0, z: 0.0 }, long: 12.0, sol: -1.0, distance: -1.0, normale: NUL, impact: NUL }
+        percer(mut r, b, 7)
+        if r.sol == 7.0 {
+            assert std.f64.abs(dehors(b, r.impact)) < 0.000001 && r.normale.y > 0.0
+            assert std.f64.abs(de.y - r.distance - r.impact.y) < 0.000001
+            let court = Rayon { de, vers: r.vers, long: r.distance - 0.001, sol: -1.0, distance: -1.0, normale: NUL, impact: NUL }
+            percer(mut court, b, 7)
+            assert court.sol == -1.0
+        } else {
+            for k in 0..120 { assert dehors(b, Vec3 { x: de.x, y: 6.0 - k.to_f64() / 10.0, z: de.z }) > -0.000001 }
+        }
+    }
+}

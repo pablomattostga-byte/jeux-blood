@@ -1,7 +1,8 @@
 // Le pont vers les règles écrites en Blood (dossier blood/, compilé dans noyau.js) : aucune règle ici, seulement de quoi leur parler.
 import NOYAU from './noyau.js';
 
-const B = (await WebAssembly.instantiate(Uint8Array.from(atob(NOYAU), c => c.charCodeAt(0)))).instance.exports;
+export const MODULE = await WebAssembly.compile(Uint8Array.from(atob(NOYAU), c => c.charCodeAt(0))); // physique.js en fait un autre exemplaire, pour lui seul
+const B = (await WebAssembly.instantiate(MODULE)).exports;
 B.__wasm_call_ctors?.();
 export const RIEN = 0xFFFFFFFF; // « aucun », en Blood
 const PLACE = 26000, tampon = B.blood_alloc(PLACE * 8, 16) >>> 0;

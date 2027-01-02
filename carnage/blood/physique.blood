@@ -1,0 +1,1290 @@
+/// La physique des voitures, des objets et du sol : boîtes et relief, contacts, frottements, sommeil.
+/// C'est la réécriture, opération par opération, de ce dont le jeu se sert dans cannon-es 0.20.0
+/// (licence MIT, recopiée en bas de carnage/physique.js), pour que la conduite reste exactement la même.
+/// Rien n'est réservé en mémoire : tout vit dans un `Monde`, dont la page garde l'adresse.
+namespace solides
+
+const MAX: f64 = std.f64.MAX
+const NUL: Vec3 = Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+const PAR_CORPS: u64 = 9
+const MAX_CONTACTS: u64 = 2048
+const MAX_COUPLES: u64 = 1024
+const COTE: u64 = 161
+const MAILLE: f64 = 5.0
+pub const LIBRE: f64 = 1.0
+pub const FIXE: f64 = 2.0
+pub const MENE: f64 = 4.0
+pub const EVEILLE: f64 = 0.0
+pub const SOMNOLE: f64 = 1.0
+pub const DORT: f64 = 2.0
+
+/// Un corps. Que des nombres, dans cet ordre : la page les lit et les écrit sur place (physique.js).
+@repr(C)
+pub struct Corps {
+    pub p: Vec3
+    pub q: Quat
+    pub v: Vec3
+    pub w: Vec3
+    /// Où il était au pas précédent, et où on le voit, entre les deux.
+    pub p0: Vec3
+    pub q0: Quat
+    pub vu_p: Vec3
+    pub vu_q: Quat
+    pub masse: f64
+    pub inverse: f64
+    /// L'inverse de l'inertie, dans le repère du corps puis dans celui du monde.
+    pub inertie: Vec3
+    pub tenseur: [f64; 9]
+    pub genre: f64
+    pub sommeil: f64
+    pub peut_dormir: f64
+    pub lim_vitesse: f64
+    pub lim_temps: f64
+    pub depuis: f64
+    /// Ce qu'il garde de sa vitesse à chaque pas.
+    pub garde_v: f64
+    pub garde_w: f64
+    pub bas: Vec3
+    pub haut: Vec3
+    pub perime: f64
+    pub rayon: f64
+    pub groupe: f64
+    pub masque: f64
+    /// Près d'une voiture : seuls ceux-là comptent pour les roues.
+    pub pres: f64
+    pub dalle: f64
+    pub reveil: f64
+    pub nom: f64
+    pub nb_formes: f64
+    /// Le relief n'est pas une boîte : ses hauteurs sont dans `Monde.niveaux`.
+    pub relief: f64
+    dv: Vec3
+    dw: Vec3
+    poids: f64
+}
+
+/// Une boîte attachée à un corps.
+@repr(C)
+pub struct Forme {
+    pub demi: Vec3
+    pub place: Vec3
+    pub pose: Quat
+    pub rayon: f64
+    pub groupe: f64
+    pub masque: f64
+    /// Longueur des normales et des arêtes : 1, à l'arrondi près.
+    normale: Vec3
+    arete: Vec3
+    libre: f64
+}
+
+@repr(C)
+pub struct Contact {
+    pub i: f64
+    pub j: f64
+    pub ri: Vec3
+    pub rj: Vec3
+    pub n: Vec3
+    /// Ces deux corps ne se touchaient pas au pas d'avant.
+    pub neuf: f64
+}
+
+@repr(C)
+struct Equation {
+    i: u32
+    j: u32
+    n: Vec3
+    ra: Vec3
+    rb: Vec3
+    ia: Vec3
+    ib: Vec3
+    mi: f64
+    mj: f64
+    but: f64
+    inverse: f64
+    lambda: f64
+    mini: f64
+    maxi: f64
+}
+
+@repr(C)
+@derive(Copy)
+struct Couple {
+    a: f64
+    b: f64
+}
+
+/// Un volume posé dans le monde, prêt à être comparé : une boîte, ou la colonne de terre sous un triangle du relief.
+@repr(C)
+struct Volume {
+    cle: u64
+    /// 0 et 1 : colonne sous le triangle du bas ou du haut de la case. 2 : boîte.
+    sorte: u64
+    demi: Vec3
+    normale: Vec3
+    p: Vec3
+    q: Quat
+    zero: Vec3
+    rayon: f64
+    sommets: [Vec3; 6]
+    nb_axes: u64
+    axes: [Vec3; 5]
+    nb_aretes: u64
+    aretes: [Vec3; 12]
+}
+
+@repr(C)
+pub struct Roue {
+    pub attache: Vec3
+    pub volant: f64
+    pub moteur: f64
+    pub frein: f64
+    pub adherence: f64
+    pub roulis: f64
+    pub raideur: f64
+    pub amorti_bas: f64
+    pub amorti_haut: f64
+    pub rayon: f64
+    pub repos: f64
+    pub course: f64
+    pub tour: f64
+    pub elan: f64
+    pub longueur: f64
+    /// La place du corps sous la roue, ou -1.
+    pub sol: f64
+    pub normale: Vec3
+    pub impact: Vec3
+    pub place: Vec3
+    pub pose: Quat
+    haut: Vec3
+    bas: Vec3
+    touche: f64
+    force: f64
+    enfonce: f64
+    biais: f64
+    cote: f64
+    avance: f64
+    tenue: f64
+    patine: f64
+    /// Vitesse de rotation quand elle tourne dans le vide.
+    pub libre: f64
+}
+
+@repr(C)
+pub struct Vehicule {
+    pub corps: f64
+    pub roues: [Roue; 4]
+}
+
+/// Tout à zéro, c'est un monde vide. De la place pour 2048 corps : la Cité en a mille.
+@repr(C)
+pub struct Monde {
+    pub nb: u64
+    /// Les places des corps, dans l'ordre où ils sont entrés dans le monde.
+    pub ordre: [u32; 2048]
+    pub corps: [Corps; 2048]
+    pub formes: [Forme; 18432]
+    pub nb_contacts: u64
+    pub contacts: [Contact; 2048]
+    pub vehicules: [Vehicule; 32]
+    pub niveaux: [f64; 25921]
+    pub plancher: f64
+    nb_equations: u64
+    equations: [Equation; 6144]
+    nb_couples: u64
+    couples: [Couple; 1024]
+    nb_anciens: u64
+    anciens: [Couple; 1024]
+    nb_utiles: u64
+    utiles: [u32; 2048]
+    colonnes: [Volume; 2048]
+}
+
+// ---------- Calcul ----------
+
+priv fn moins(a: Vec3, b: Vec3) -> Vec3 { Vec3 { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z } }
+
+priv fn inverser(a: Vec3) -> Vec3 { Vec3 { x: -a.x, y: -a.y, z: -a.z } }
+
+priv fn croix(a: Vec3, b: Vec3) -> Vec3 {
+    Vec3 { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x }
+}
+
+priv fn norme(a: Vec3) -> f64 { std.f64.sqrt(scalaire(a, a)) }
+
+priv fn unitaire(a: Vec3) -> Vec3 {
+    let n = norme(a)
+    if n > 0.0 { fois(a, 1.0 / n) } else { NUL }
+}
+
+priv fn entre(a: Vec3, b: Vec3, t: f64) -> Vec3 {
+    Vec3 { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t }
+}
+
+/// Du repère du corps à celui du monde.
+priv fn porter(q: Quat, v: Vec3) -> Vec3 {
+    let x = q.w * v.x + q.y * v.z - q.z * v.y
+    let y = q.w * v.y + q.z * v.x - q.x * v.z
+    let z = q.w * v.z + q.x * v.y - q.y * v.x
+    let w = -q.x * v.x - q.y * v.y - q.z * v.z
+    Vec3 {
+        x: x * q.w + w * -q.x + y * -q.z - z * -q.y,
+        y: y * q.w + w * -q.y + z * -q.x - x * -q.z,
+        z: z * q.w + w * -q.z + x * -q.y - y * -q.x,
+    }
+}
+
+/// Du repère du monde à celui du corps.
+priv fn deporter(q: Quat, v: Vec3) -> Vec3 { porter(Quat { x: -q.x, y: -q.y, z: -q.z, w: q.w }, v) }
+
+priv fn redresser(q: Quat) -> Quat {
+    let n = std.f64.sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w)
+    if n == 0.0 { return Quat { x: 0.0, y: 0.0, z: 0.0, w: 0.0 } }
+    let k = 1.0 / n
+    Quat { x: q.x * k, y: q.y * k, z: q.z * k, w: q.w * k }
+}
+
+priv fn appliquer(t: [f64; 9], v: Vec3) -> Vec3 {
+    Vec3 {
+        x: t[0] * v.x + t[1] * v.y + t[2] * v.z,
+        y: t[3] * v.x + t[4] * v.y + t[5] * v.z,
+        z: t[6] * v.x + t[7] * v.y + t[8] * v.z,
+    }
+}
+
+priv fn commun(a: f64, b: f64) -> bool { a.to_i64() & b.to_i64() != 0 }
+
+// ---------- Les corps ----------
+
+/// Après un changement de ses boîtes : leurs rayons et leurs normales, puis le rayon du corps.
+pub fn former(mut m: Monde, i: u64) {
+    let rayon: f64 = 0.0
+    for k in 0..m.corps[i].nb_formes.to_u64() {
+        let f = i * PAR_CORPS + k
+        if m.corps[i].relief == 0.0 {
+            let d = m.formes[f].demi
+            m.formes[f].rayon = norme(d)
+            let c = Vec3 { x: d.x + d.x, y: d.y + d.y, z: d.z + d.z }
+            m.formes[f].normale = Vec3 { x: unite(c.y * c.z), y: unite(c.x * c.z), z: unite(c.x * c.y) }
+            m.formes[f].arete = Vec3 { x: unite(c.x), y: unite(c.y), z: unite(c.z) }
+        }
+        let r = norme(m.formes[f].place) + m.formes[f].rayon
+        if r > rayon { rayon = r }
+    }
+    m.corps[i].rayon = rayon
+}
+
+priv fn unite(l: f64) -> f64 { l * (1.0 / std.f64.sqrt(l * l)) }
+
+/// La boîte droite qui le contient.
+pub fn encadrer(mut m: Monde, i: u64) {
+    m.corps[i].perime = 0.0
+    if m.corps[i].relief != 0.0 {
+        m.corps[i].bas = Vec3 { x: -MAX, y: -MAX, z: -MAX }
+        m.corps[i].haut = Vec3 { x: MAX, y: MAX, z: MAX }
+        return
+    }
+    let p = m.corps[i].p
+    let q = m.corps[i].q
+    for k in 0..m.corps[i].nb_formes.to_u64() {
+        let f = i * PAR_CORPS + k
+        let d = m.formes[f].demi
+        let c = plus(porter(q, m.formes[f].place), p)
+        let r = tourner(q, m.formes[f].pose)
+        let bas = plus(c, porter(r, coin(d, 0)))
+        let haut = bas
+        for s in 1..8 {
+            let v = plus(c, porter(r, coin(d, s)))
+            bas = Vec3 { x: std.f64.min(bas.x, v.x), y: std.f64.min(bas.y, v.y), z: std.f64.min(bas.z, v.z) }
+            haut = Vec3 { x: std.f64.max(haut.x, v.x), y: std.f64.max(haut.y, v.y), z: std.f64.max(haut.z, v.z) }
+        }
+        if k > 0 {
+            let b = m.corps[i].bas
+            let h = m.corps[i].haut
+            bas = Vec3 { x: std.f64.min(bas.x, b.x), y: std.f64.min(bas.y, b.y), z: std.f64.min(bas.z, b.z) }
+            haut = Vec3 { x: std.f64.max(haut.x, h.x), y: std.f64.max(haut.y, h.y), z: std.f64.max(haut.z, h.z) }
+        }
+        m.corps[i].bas = bas
+        m.corps[i].haut = haut
+    }
+}
+
+/// Après un changement de masse ou de boîtes : l'inertie, prise sur la boîte droite qui le contient.
+pub fn peser(mut m: Monde, i: u64) {
+    encadrer(mut m, i)
+    let masse = m.corps[i].masse
+    m.corps[i].inverse = if masse > 0.0 { 1.0 / masse } else { 0.0 }
+    let b = m.corps[i].bas
+    let h = m.corps[i].haut
+    let x = (h.x - b.x) / 2.0
+    let y = (h.y - b.y) / 2.0
+    let z = (h.z - b.z) / 2.0
+    let k = 1.0 / 12.0 * masse
+    m.corps[i].inertie = Vec3 {
+        x: contraire(k * (2.0 * y * 2.0 * y + 2.0 * z * 2.0 * z)),
+        y: contraire(k * (2.0 * x * 2.0 * x + 2.0 * z * 2.0 * z)),
+        z: contraire(k * (2.0 * y * 2.0 * y + 2.0 * x * 2.0 * x)),
+    }
+    orienter(mut m.corps[i])
+}
+
+priv fn contraire(x: f64) -> f64 { if x > 0.0 { 1.0 / x } else { 0.0 } }
+
+/// L'inertie, tournée comme le corps.
+priv fn orienter(mut c: Corps) {
+    let q = c.q
+    let x2 = q.x + q.x
+    let y2 = q.y + q.y
+    let z2 = q.z + q.z
+    let xx = q.x * x2
+    let xy = q.x * y2
+    let xz = q.x * z2
+    let yy = q.y * y2
+    let yz = q.y * z2
+    let zz = q.z * z2
+    let wx = q.w * x2
+    let wy = q.w * y2
+    let wz = q.w * z2
+    let r: [f64; 9] = [1.0 - (yy + zz), xy - wz, xz + wy, xy + wz, 1.0 - (xx + zz), yz - wx, xz - wy, yz + wx, 1.0 - (xx + yy)]
+    let k = c.inertie
+    for l in 0..3 {
+        let a = k.x * r[l * 3]
+        let b = k.y * r[l * 3 + 1]
+        let d = k.z * r[l * 3 + 2]
+        for n in 0..3 { c.tenseur[l * 3 + n] = a * r[n * 3] + b * r[n * 3 + 1] + d * r[n * 3 + 2] }
+    }
+}
+
+priv fn vitesse_en(c: Corps, p: Vec3) -> Vec3 { plus(c.v, croix(c.w, moins(p, c.p))) }
+
+/// Un coup à cet endroit, compté depuis le centre du corps. Il réveille.
+pub fn frapper(mut c: Corps, coup: Vec3, ou: Vec3) {
+    if c.genre != LIBRE { return }
+    if c.sommeil == DORT { reveiller(mut c) }
+    c.v = plus(c.v, fois(coup, c.inverse))
+    c.w = plus(c.w, appliquer(c.tenseur, croix(ou, coup)))
+}
+
+pub fn reveiller(mut c: Corps) {
+    c.sommeil = EVEILLE
+    c.reveil = 0.0
+}
+
+pub fn endormir(mut c: Corps) {
+    c.sommeil = DORT
+    c.v = NUL
+    c.w = NUL
+    c.reveil = 0.0
+}
+
+// ---------- Les volumes à comparer ----------
+
+// Les sommets de chaque face : colonne du bas, colonne du haut, boîte. 9 : pas de quatrième.
+const FACES: [u64; 64] = [
+    0, 1, 2, 9, 5, 4, 3, 9, 0, 2, 5, 3, 1, 0, 3, 4, 4, 5, 2, 1,
+    0, 1, 2, 9, 5, 4, 3, 9, 2, 5, 3, 0, 3, 4, 1, 0, 1, 4, 5, 2,
+    3, 2, 1, 0, 4, 5, 6, 7, 5, 4, 0, 1, 2, 3, 7, 6, 0, 4, 7, 3, 1, 2, 6, 5,
+]
+
+/// Les huit coins d'une boîte.
+priv fn coin(d: Vec3, i: u64) -> Vec3 {
+    Vec3 {
+        x: if 102u64 >> i & 1 == 1 { d.x } else { -d.x },
+        y: if 204u64 >> i & 1 == 1 { d.y } else { -d.y },
+        z: if i > 3 { d.z } else { -d.z },
+    }
+}
+
+priv fn vide() -> Volume {
+    Volume {
+        cle: 0, sorte: 2, demi: NUL, normale: NUL, p: NUL, q: Quat { x: 0.0, y: 0.0, z: 0.0, w: 1.0 }, zero: NUL, rayon: 0.0,
+        sommets: [NUL; 6], nb_axes: 0, axes: [NUL; 5], nb_aretes: 0, aretes: [NUL; 12],
+    }
+}
+
+priv fn boite(f: Forme, p: Vec3, q: Quat) -> Volume {
+    let v = vide()
+    v.demi = f.demi
+    v.normale = f.normale
+    v.p = p
+    v.q = q
+    v.zero = deporter(q, inverser(p))
+    v.rayon = f.rayon
+    v.nb_axes = 3
+    v.axes[0] = porter(q, Vec3 { x: 0.0, y: 0.0, z: 1.0 })
+    v.axes[1] = porter(q, Vec3 { x: 0.0, y: 1.0, z: 0.0 })
+    v.axes[2] = porter(q, Vec3 { x: 1.0, y: 0.0, z: 0.0 })
+    v.nb_aretes = 3
+    v.aretes[0] = porter(q, Vec3 { x: -f.arete.x, y: 0.0, z: 0.0 })
+    v.aretes[1] = porter(q, Vec3 { x: 0.0, y: f.arete.y, z: 0.0 })
+    v.aretes[2] = porter(q, Vec3 { x: 0.0, y: 0.0, z: f.arete.z })
+    v
+}
+
+priv fn sommet(v: Volume, i: u64) -> Vec3 {
+    let s = if v.sorte == 2 { coin(v.demi, i) } else { v.sommets[i] }
+    plus(v.p, porter(v.q, s))
+}
+
+priv fn nb_faces(v: Volume) -> u64 { if v.sorte == 2 { 6 } else { 5 } }
+
+/// La normale d'une face, vers l'extérieur, dans le monde.
+priv fn face(v: Volume, f: u64) -> Vec3 {
+    if v.sorte != 2 { return v.axes[f] }
+    let s = if f % 2 == 0 { -1.0 } else { 1.0 }
+    porter(v.q, match f / 2 {
+        0 => Vec3 { x: 0.0, y: 0.0, z: s * v.normale.z },
+        1 => Vec3 { x: 0.0, y: s * v.normale.y, z: 0.0 },
+        _ => Vec3 { x: s * v.normale.x, y: 0.0, z: 0.0 },
+    })
+}
+
+/// Le plan de cette face d'une boîte : ce qu'il faut ajouter à `normale . point`.
+priv fn recul(v: Volume, f: u64, n: Vec3) -> f64 {
+    let d = match f / 2 {
+        0 => v.normale.z * v.demi.z,
+        1 => v.normale.y * v.demi.y,
+        _ => v.normale.x * v.demi.x,
+    }
+    -d - scalaire(n, v.p)
+}
+
+/// La colonne de terre sous un triangle de cette case : calculée une fois, puis gardée tant que la place sert.
+priv fn colonne(mut m: Monde, relief: u64, i: u64, j: u64, sorte: u64) -> u64 {
+    let c = ((i & 31) * 32 + (j & 31)) * 2 + sorte
+    let cle = (i * COTE + j) * 2 + sorte + 1
+    if m.colonnes[c].cle == cle { return c }
+    let a = m.niveaux[i * COTE + j]
+    let b = m.niveaux[(i + 1) * COTE + j]
+    let d = m.niveaux[i * COTE + j + 1]
+    let e = m.niveaux[(i + 1) * COTE + j + 1]
+    let h = (std.f64.min(std.f64.min(a, b), std.f64.min(d, e)) - m.plancher) / 2.0 + m.plancher
+    let s = if sorte == 0 { 1.0 } else { -1.0 }
+    let pres = s * -0.25 * MAILLE
+    let loin = s * 0.75 * MAILLE
+    let fond = -std.f64.abs(h) - 1.0
+    let v = vide()
+    v.cle = cle
+    v.sorte = sorte
+    v.sommets[0] = Vec3 { x: pres, y: pres, z: (if sorte == 0 { a } else { e }) - h }
+    v.sommets[1] = Vec3 { x: loin, y: pres, z: (if sorte == 0 { b } else { d }) - h }
+    v.sommets[2] = Vec3 { x: pres, y: loin, z: (if sorte == 0 { d } else { b }) - h }
+    v.sommets[3] = Vec3 { x: pres, y: pres, z: fond }
+    v.sommets[4] = Vec3 { x: loin, y: pres, z: fond }
+    v.sommets[5] = Vec3 { x: pres, y: loin, z: fond }
+    let q = m.corps[relief].q
+    let part = if sorte == 0 { 0.25 } else { 0.75 }
+    let centre = Vec3 { x: (i.to_f64() + part) * MAILLE, y: (j.to_f64() + part) * MAILLE, z: h }
+    v.q = q
+    v.p = plus(porter(q, centre), m.corps[relief].p)
+    v.zero = deporter(q, inverser(v.p))
+    for k in 0..6 { v.rayon = std.f64.max(v.rayon, scalaire(v.sommets[k], v.sommets[k])) }
+    v.rayon = std.f64.sqrt(v.rayon)
+    v.nb_axes = 5
+    for f in 0..5 {
+        let x = v.sommets[FACES[sorte * 20 + f * 4]]
+        let y = v.sommets[FACES[sorte * 20 + f * 4 + 1]]
+        let z = v.sommets[FACES[sorte * 20 + f * 4 + 2]]
+        v.axes[f] = porter(q, inverser(unitaire(croix(moins(z, y), moins(y, x)))))
+    }
+    aretes(mut v)
+    m.colonnes[c] = v
+    c
+}
+
+/// Les directions de ses arêtes, sans redite ; deux directions exactement opposées ne comptent qu'une fois.
+priv fn aretes(mut v: Volume) {
+    let vues: [Vec3; 18] = [NUL; 18]
+    let nb: u64 = 0
+    for f in 0..5 {
+        let d = v.sorte * 20 + f * 4
+        let cotes: u64 = if FACES[d + 3] == 9 { 3 } else { 4 }
+        for k in 0..cotes {
+            let e = unitaire(moins(v.sommets[FACES[d + k]], v.sommets[FACES[d + (k + 1) % cotes]]))
+            let neuve = true
+            let inedite = true
+            for l in 0..nb {
+                let o = vues[l]
+                if proche(e, o) { neuve = false }
+                if e.x == -o.x && e.y == -o.y && e.z == -o.z { inedite = false }
+            }
+            if !neuve { continue }
+            vues[nb] = e
+            nb += 1
+            if inedite && v.nb_aretes < 12 {
+                v.aretes[v.nb_aretes] = porter(v.q, e)
+                v.nb_aretes += 1
+            }
+        }
+    }
+}
+
+priv fn proche(a: Vec3, b: Vec3) -> bool {
+    std.f64.abs(a.x - b.x) <= 0.000001 && std.f64.abs(a.y - b.y) <= 0.000001 && std.f64.abs(a.z - b.z) <= 0.000001
+}
+
+// ---------- Deux volumes se touchent-ils ? ----------
+
+@derive(Copy)
+struct Ombre { maxi: f64, mini: f64 }
+
+/// L'ombre d'un volume sur un axe.
+priv fn ombre(v: Volume, axe: Vec3) -> Ombre {
+    let a = deporter(v.q, axe)
+    let o = scalaire(v.zero, a)
+    if v.sorte == 2 {
+        let l = std.f64.abs(v.demi.x * a.x) + std.f64.abs(v.demi.y * a.y) + std.f64.abs(v.demi.z * a.z)
+        return Ombre { maxi: l - o, mini: -l - o }
+    }
+    let maxi = scalaire(v.sommets[0], a)
+    let mini = maxi
+    for i in 1..6 {
+        let d = scalaire(v.sommets[i], a)
+        if d > maxi { maxi = d }
+        if d < mini { mini = d }
+    }
+    Ombre { maxi: maxi - o, mini: mini - o }
+}
+
+/// De combien ils se recouvrent sur cet axe ; négatif s'ils y sont séparés.
+priv fn recouvrement(a: Volume, b: Volume, axe: Vec3) -> f64 {
+    let u = ombre(a, axe)
+    let v = ombre(b, axe)
+    if u.maxi < v.mini || v.maxi < u.mini { return -1.0 }
+    let d = u.maxi - v.mini
+    let e = v.maxi - u.mini
+    if d < e { d } else { e }
+}
+
+/// L'axe où ils se recouvrent le moins, de `b` vers `a` ; rien s'ils ne se touchent pas.
+priv fn separer(a: Volume, b: Volume) -> Option<Vec3> {
+    let fond = MAX
+    let axe = NUL
+    for i in 0..a.nb_axes {
+        let d = recouvrement(a, b, a.axes[i])
+        if d < 0.0 { return .None }
+        if d < fond {
+            fond = d
+            axe = a.axes[i]
+        }
+    }
+    for i in 0..b.nb_axes {
+        let d = recouvrement(a, b, b.axes[i])
+        if d < 0.0 { return .None }
+        if d < fond {
+            fond = d
+            axe = b.axes[i]
+        }
+    }
+    for i in 0..a.nb_aretes {
+        for j in 0..b.nb_aretes {
+            let c = croix(a.aretes[i], b.aretes[j])
+            if proche(c, NUL) { continue }
+            let n = unitaire(c)
+            let d = recouvrement(a, b, n)
+            if d < 0.0 { return .None }
+            if d < fond {
+                fond = d
+                axe = n
+            }
+        }
+    }
+    if scalaire(moins(b.p, a.p), axe) > 0.0 { .Some(inverser(axe)) } else { .Some(axe) }
+}
+
+struct Touches {
+    nb: u64
+    points: [Vec3; 16]
+    fonds: [f64; 16]
+    normale: Vec3
+}
+
+/// Les points de contact : la face de `b` tournée vers `a`, découpée par les côtés de la face de `a` qui lui fait front.
+priv fn toucher_a(a: Volume, b: Volume, axe: Vec3) -> Touches {
+    let t = Touches { nb: 0, points: [NUL; 16], fonds: [0.0; 16], normale: NUL }
+    let fb: u64 = 0
+    let maxi = -MAX
+    for f in 0..nb_faces(b) {
+        let d = scalaire(face(b, f), axe)
+        if d > maxi {
+            maxi = d
+            fb = f
+        }
+    }
+    let debut = b.sorte * 20 + fb * 4
+    for k in 0..4 {
+        let s = FACES[debut + k]
+        if s == 9 { break }
+        t.points[k] = sommet(b, s)
+        t.nb = k + 1
+    }
+    let fa: u64 = 0
+    let mini = MAX
+    for f in 0..6 {
+        let d = scalaire(face(a, f), axe)
+        if d < mini {
+            mini = d
+            fa = f
+        }
+    }
+    for f in 0..6 {
+        if f / 2 == fa / 2 { continue }
+        let n = face(a, f)
+        trancher(mut t, n, recul(a, f, n))
+    }
+    let n = face(a, fa)
+    let r = recul(a, fa, n)
+    let garde: u64 = 0
+    for i in 0..t.nb {
+        let p = t.points[i]
+        let fond = std.f64.max(scalaire(n, p) + r, -100.0)
+        if fond > 0.000001 { continue }
+        t.points[garde] = p
+        t.fonds[garde] = fond
+        garde += 1
+    }
+    t.nb = garde
+    t.normale = n
+    t
+}
+
+/// Ne garde du polygone que ce qui est derrière ce plan.
+priv fn trancher(mut t: Touches, n: Vec3, r: f64) {
+    let avant = t.points
+    let nb = t.nb
+    t.nb = 0
+    if nb < 2 { return }
+    let p = avant[nb - 1]
+    let dp = scalaire(n, p) + r
+    for i in 0..nb {
+        let s = avant[i]
+        let ds = scalaire(n, s) + r
+        if (dp < 0.0) != (ds < 0.0) { garder(mut t, entre(p, s, dp / (dp - ds))) }
+        if ds < 0.0 { garder(mut t, s) }
+        p = s
+        dp = ds
+    }
+}
+
+priv fn garder(mut t: Touches, p: Vec3) {
+    if t.nb == 16 { return }
+    t.points[t.nb] = p
+    t.nb += 1
+}
+
+// ---------- Tous les contacts ----------
+
+/// Cherche qui touche qui, et note les contacts neufs. Ensuite la page prévient les intéressés, puis `repondre`.
+pub fn chercher(mut m: Monde) {
+    m.nb_anciens = m.nb_couples
+    for k in 0..m.nb_couples { m.anciens[k] = m.couples[k] }
+    m.nb_couples = 0
+    m.nb_contacts = 0
+    m.nb_utiles = 0
+    for k in 0..m.nb {
+        let i = m.ordre[k].to_u64()
+        if m.corps[i].pres != 0.0 || m.corps[i].dalle == 0.0 && m.corps[i].sommeil != DORT {
+            m.utiles[m.nb_utiles] = m.ordre[k]
+            m.nb_utiles += 1
+        }
+    }
+    for k in 0..m.nb_utiles {
+        let a = m.utiles[k].to_u64()
+        if !actif(m.corps[a]) { continue }
+        for l in 0..m.nb_utiles {
+            let b = m.utiles[l].to_u64()
+            if l == k || l > k && actif(m.corps[b]) { continue }
+            if l > k { croiser(mut m, b, a) } else { croiser(mut m, a, b) }
+        }
+    }
+    signaler(mut m)
+}
+
+priv fn actif(c: Corps) -> bool { c.genre == LIBRE && c.sommeil != DORT }
+
+/// `x` est entré dans le monde après `y`.
+priv fn croiser(mut m: Monde, x: u64, y: u64) {
+    if !commun(m.corps[x].groupe, m.corps[y].masque) || !commun(m.corps[y].groupe, m.corps[x].masque) { return }
+    let d = moins(m.corps[y].p, m.corps[x].p)
+    let r = m.corps[x].rayon + m.corps[y].rayon
+    if scalaire(d, d) >= r * r { return }
+    let px = m.corps[x].p
+    let qx = m.corps[x].q
+    let py = m.corps[y].p
+    let qy = m.corps[y].q
+    for i in 0..m.corps[x].nb_formes.to_u64() {
+        let f = x * PAR_CORPS + i
+        let pi = plus(porter(qx, m.formes[f].place), px)
+        let qi = tourner(qx, m.formes[f].pose)
+        for j in 0..m.corps[y].nb_formes.to_u64() {
+            let g = y * PAR_CORPS + j
+            if !commun(m.formes[f].masque, m.formes[g].groupe) || !commun(m.formes[g].masque, m.formes[f].groupe) { continue }
+            let pj = plus(porter(qy, m.formes[g].place), py)
+            if norme(moins(pj, pi)) > m.formes[f].rayon + m.formes[g].rayon { continue }
+            let qj = tourner(qy, m.formes[g].pose)
+            if m.corps[y].relief != 0.0 {
+                fouler(mut m, boite(m.formes[f], pi, qi), x, y)
+            } else if m.corps[x].relief != 0.0 {
+                fouler(mut m, boite(m.formes[g], pj, qj), y, x)
+            } else {
+                let a = boite(m.formes[g], pj, qj)
+                let b = boite(m.formes[f], pi, qi)
+                if separer(a, b) is .Some(axe) { noter(mut m, y, x, pj, pi, axe, toucher_a(a, b, axe)) }
+            }
+        }
+    }
+}
+
+priv fn case_de(x: f64) -> u64 { std.f64.max(0.0, std.f64.min(160.0, x)).to_u64() }
+
+/// Une boîte contre le relief.
+priv fn fouler(mut m: Monde, a: Volume, corps: u64, relief: u64) {
+    let l = deporter(m.corps[relief].q, moins(a.p, m.corps[relief].p))
+    let i0 = std.f64.floor((l.x - a.rayon) / MAILLE) - 1.0
+    let i1 = std.f64.ceil((l.x + a.rayon) / MAILLE) + 1.0
+    let j0 = std.f64.floor((l.y - a.rayon) / MAILLE) - 1.0
+    let j1 = std.f64.ceil((l.y + a.rayon) / MAILLE) + 1.0
+    if i1 < 0.0 || j1 < 0.0 || i0 > 161.0 || j0 > 161.0 { return }
+    let maxi = m.plancher
+    for i in case_de(i0)..=case_de(i1) {
+        for j in case_de(j0)..=case_de(j1) { maxi = std.f64.max(maxi, m.niveaux[i * COTE + j]) }
+    }
+    if l.z - a.rayon > maxi || l.z + a.rayon < m.plancher { return }
+    for i in case_de(i0)..case_de(i1) {
+        for j in case_de(j0)..case_de(j1) {
+            for sorte in 0..2 {
+                let c = colonne(mut m, relief, i, j, sorte)
+                if norme(moins(m.colonnes[c].p, a.p)) >= m.colonnes[c].rayon + a.rayon { continue }
+                if separer(a, m.colonnes[c]) is .Some(axe) {
+                    let t = toucher_a(a, m.colonnes[c], axe)
+                    let centre = m.colonnes[c].p
+                    noter(mut m, corps, relief, a.p, centre, axe, t)
+                }
+            }
+        }
+    }
+}
+
+/// `ci` et `cj` : le centre des deux volumes. Passer par eux arrondit comme l'original.
+priv fn noter(mut m: Monde, i: u64, j: u64, ci: Vec3, cj: Vec3, axe: Vec3, t: Touches) {
+    let pi = m.corps[i].p
+    let pj = m.corps[j].p
+    for k in 0..t.nb {
+        if m.nb_contacts == MAX_CONTACTS { return }
+        let p = t.points[k]
+        m.contacts[m.nb_contacts] = Contact {
+            i: i.to_f64(), j: j.to_f64(),
+            ri: moins(plus(moins(plus(p, fois(inverser(t.normale), t.fonds[k])), ci), ci), pi),
+            rj: moins(plus(moins(p, cj), cj), pj),
+            n: inverser(axe),
+            neuf: 0.0,
+        }
+        m.nb_contacts += 1
+    }
+}
+
+/// Qui vient de se toucher, et qui cela réveille.
+priv fn signaler(mut m: Monde) {
+    let neuf: f64 = 0.0
+    for k in 0..m.nb_contacts {
+        let i = m.contacts[k].i.to_u64()
+        let j = m.contacts[k].j.to_u64()
+        if k == 0 || m.contacts[k].i != m.contacts[k - 1].i || m.contacts[k].j != m.contacts[k - 1].j {
+            let c = Couple { a: std.f64.min(m.corps[i].nom, m.corps[j].nom), b: std.f64.max(m.corps[i].nom, m.corps[j].nom) }
+            neuf = 1.0
+            for o in 0..m.nb_anciens { if m.anciens[o].a == c.a && m.anciens[o].b == c.b { neuf = 0.0 } }
+            if m.nb_couples < MAX_COUPLES {
+                m.couples[m.nb_couples] = c
+                m.nb_couples += 1
+            }
+        }
+        m.contacts[k].neuf = neuf
+        if secoue(m.corps[i], m.corps[j]) { m.corps[i].reveil = 1.0 }
+        if secoue(m.corps[j], m.corps[i]) { m.corps[j].reveil = 1.0 }
+    }
+}
+
+priv fn secoue(c: Corps, par: Corps) -> bool {
+    c.peut_dormir != 0.0 && c.genre == LIBRE && c.sommeil == DORT && par.sommeil == EVEILLE && par.genre != FIXE
+        && scalaire(par.v, par.v) + scalaire(par.w, par.w) >= par.lim_vitesse * par.lim_vitesse * 2.0
+}
+
+// ---------- La réponse aux contacts ----------
+
+/// Ce dont dépend un pas de physique.
+@derive(Copy)
+pub struct Milieu {
+    pub pesanteur: f64
+    /// Le coefficient de frottement, multiplié par la pesanteur d'un pas.
+    pub frottement: f64
+    pub rebond: f64
+    pub dt: f64
+}
+
+/// Les contacts changent les vitesses, l'air les freine.
+pub fn repondre(mut m: Monde, l: Milieu) {
+    for k in 0..m.nb {
+        let i = m.ordre[k].to_u64()
+        if m.corps[i].reveil != 0.0 { reveiller(mut m.corps[i]) }
+    }
+    if m.nb_contacts > 0 { resoudre(mut m, l) }
+    for k in 0..m.nb {
+        let i = m.ordre[k].to_u64()
+        if m.corps[i].genre != LIBRE { continue }
+        m.corps[i].v = fois(m.corps[i].v, m.corps[i].garde_v)
+        m.corps[i].w = fois(m.corps[i].w, m.corps[i].garde_w)
+    }
+}
+
+priv fn resoudre(mut m: Monde, l: Milieu) {
+    m.nb_equations = 0
+    for k in 0..m.nb_contacts {
+        let i = m.contacts[k].i.to_u64()
+        let j = m.contacts[k].j.to_u64()
+        preparer(mut m.corps[i])
+        preparer(mut m.corps[j])
+        if l.frottement <= 0.0 { continue }
+        let somme = m.corps[i].inverse + m.corps[j].inverse
+        let force = l.frottement * (if somme > 0.0 { 1.0 / somme } else { somme })
+        let n = fois(m.contacts[k].n, 1.0 / norme(m.contacts[k].n))
+        let t = croix(n, if std.f64.abs(n.x) < 0.9 { Vec3 { x: 1.0, y: 0.0, z: 0.0 } } else { Vec3 { x: 0.0, y: 1.0, z: 0.0 } })
+        poser(mut m, k, t, force, l)
+        poser(mut m, k, croix(n, t), force, l)
+    }
+    for k in 0..m.nb_contacts { poser(mut m, k, m.contacts[k].n, 0.0, l) }
+    for _ in 0..10 {
+        let total: f64 = 0.0
+        for e in 0..m.nb_equations { total += std.f64.abs(corriger(mut m, e, l.dt)) }
+        if total * total < 0.0000001 * 0.0000001 { break }
+    }
+    for k in 0..m.nb_contacts {
+        rendre(mut m.corps[m.contacts[k].i.to_u64()])
+        rendre(mut m.corps[m.contacts[k].j.to_u64()])
+    }
+}
+
+priv fn preparer(mut c: Corps) {
+    c.dv = NUL
+    c.dw = NUL
+    c.poids = if c.sommeil == DORT || c.genre == MENE { 0.0 } else { c.inverse }
+}
+
+/// Une deuxième fois ne change rien : le même corps peut être dans plusieurs contacts.
+priv fn rendre(mut c: Corps) {
+    c.v = plus(c.v, c.dv)
+    c.w = plus(c.w, c.dw)
+    c.dv = NUL
+    c.dw = NUL
+}
+
+// Le ressort d'un contact : raideur 1e7, détente 3.
+priv fn souplesse(dt: f64) -> f64 { 4.0 / (dt * dt * 10000000.0 * 13.0) }
+
+/// Une équation pour le contact `k`, le long de `n`. `force` : le plus que puisse un frottement ; zéro pour le contact lui-même.
+priv fn poser(mut m: Monde, k: u64, n: Vec3, force: f64, l: Milieu) {
+    let i = m.contacts[k].i.to_u64()
+    let j = m.contacts[k].j.to_u64()
+    let ri = m.contacts[k].ri
+    let rj = m.contacts[k].rj
+    let vi = m.corps[i].v
+    let wi = m.corps[i].w
+    let vj = m.corps[j].v
+    let wj = m.corps[j].w
+    let mi = m.corps[i].poids
+    let mj = m.corps[j].poids
+    let non = inverser(n)
+    let ra = inverser(croix(ri, n))
+    let rb = croix(rj, n)
+    let ia = if mi == 0.0 { NUL } else { appliquer(m.corps[i].tenseur, ra) }
+    let ib = if mj == 0.0 { NUL } else { appliquer(m.corps[j].tenseur, rb) }
+    let pi = if m.corps[i].genre == LIBRE { m.corps[i].masse * l.pesanteur } else { 0.0 }
+    let pj = if m.corps[j].genre == LIBRE { m.corps[j].masse * l.pesanteur } else { 0.0 }
+    let chute = non.y * (pi * mi) + n.y * (pj * mj)
+    let b = 12.0 / 13.0
+    let but: f64 = 0.0
+    if force > 0.0 {
+        let elan = scalaire(non, vi) + scalaire(ra, wi) + (scalaire(n, vj) + scalaire(rb, wj))
+        but = -elan * b - l.dt * chute
+    } else {
+        let a = 4.0 / (l.dt * 13.0)
+        let r = l.rebond + 1.0
+        let ecart = scalaire(n, moins(moins(plus(m.corps[j].p, rj), m.corps[i].p), ri))
+        let elan = r * scalaire(vj, n) - r * scalaire(vi, n) + scalaire(wj, rb) - scalaire(wi, inverser(ra))
+        but = -ecart * a - elan * b - l.dt * chute
+    }
+    m.equations[m.nb_equations] = Equation {
+        i: i.to_u32(), j: j.to_u32(), n, ra, rb, ia, ib, mi, mj, but,
+        inverse: 1.0 / (mi + mj + scalaire(ia, ra) + scalaire(ib, rb) + souplesse(l.dt)),
+        lambda: 0.0,
+        mini: -force,
+        maxi: if force > 0.0 { force } else { 1000000.0 },
+    }
+    m.nb_equations += 1
+}
+
+/// Rapproche une équation de son but. Rend de combien il a fallu la corriger.
+priv fn corriger(mut m: Monde, e: u64, dt: f64) -> f64 {
+    let i = m.equations[e].i.to_u64()
+    let j = m.equations[e].j.to_u64()
+    let n = m.equations[e].n
+    let deja = m.equations[e].lambda
+    let elan = scalaire(inverser(n), m.corps[i].dv) + scalaire(m.equations[e].ra, m.corps[i].dw)
+        + (scalaire(n, m.corps[j].dv) + scalaire(m.equations[e].rb, m.corps[j].dw))
+    let d = m.equations[e].inverse * (m.equations[e].but - elan - souplesse(dt) * deja)
+    if deja + d < m.equations[e].mini {
+        d = m.equations[e].mini - deja
+    } else if deja + d > m.equations[e].maxi {
+        d = m.equations[e].maxi - deja
+    }
+    m.equations[e].lambda = deja + d
+    m.corps[i].dv = plus(m.corps[i].dv, fois(inverser(n), m.equations[e].mi * d))
+    m.corps[j].dv = plus(m.corps[j].dv, fois(n, m.equations[e].mj * d))
+    m.corps[i].dw = plus(m.corps[i].dw, fois(m.equations[e].ia, d))
+    m.corps[j].dw = plus(m.corps[j].dw, fois(m.equations[e].ib, d))
+    d
+}
+
+// ---------- Le mouvement ----------
+
+/// La pesanteur, puis un pas en avant.
+pub fn avancer(mut m: Monde, l: Milieu) {
+    for k in 0..m.nb { glisser_corps(mut m.corps[m.ordre[k].to_u64()], l) }
+}
+
+priv fn glisser_corps(mut c: Corps, l: Milieu) {
+    c.p0 = c.p
+    c.q0 = c.q
+    if c.genre == FIXE || c.sommeil == DORT { return }
+    if c.genre == LIBRE { c.v.y += c.masse * l.pesanteur * (c.inverse * l.dt) }
+    c.p = plus(c.p, fois(c.v, l.dt))
+    let q = c.q
+    let w = c.w
+    let d = l.dt * 0.5
+    c.q = redresser(Quat {
+        x: q.x + d * (w.x * q.w + w.y * q.z - w.z * q.y),
+        y: q.y + d * (w.y * q.w + w.z * q.x - w.x * q.z),
+        z: q.z + d * (w.z * q.w + w.x * q.y - w.y * q.x),
+        w: q.w + d * (-w.x * q.x - w.y * q.y - w.z * q.z),
+    })
+    c.perime = 1.0
+    if c.inertie.x != c.inertie.y || c.inertie.y != c.inertie.z { orienter(mut c) }
+}
+
+/// Ce qui ne bouge presque plus s'assoupit, puis s'endort.
+pub fn bercer(mut m: Monde, heure: f64) {
+    for k in 0..m.nb {
+        let i = m.ordre[k].to_u64()
+        if m.corps[i].peut_dormir == 0.0 || m.corps[i].sommeil == DORT { continue }
+        let allure = scalaire(m.corps[i].v, m.corps[i].v) + scalaire(m.corps[i].w, m.corps[i].w)
+        let limite = m.corps[i].lim_vitesse * m.corps[i].lim_vitesse
+        if m.corps[i].sommeil == EVEILLE {
+            if allure < limite {
+                m.corps[i].sommeil = SOMNOLE
+                m.corps[i].depuis = heure
+            }
+        } else if allure > limite {
+            reveiller(mut m.corps[i])
+        } else if heure - m.corps[i].depuis > m.corps[i].lim_temps {
+            endormir(mut m.corps[i])
+        }
+    }
+}
+
+/// Où l'on voit les corps, à la part `t` du pas suivant.
+pub fn situer(mut m: Monde, t: f64) {
+    for k in 0..m.nb {
+        let i = m.ordre[k].to_u64()
+        m.corps[i].vu_p = entre(m.corps[i].p0, m.corps[i].p, t)
+        m.corps[i].vu_q = pivoter(m.corps[i].q0, m.corps[i].q, t)
+        m.corps[i].q0 = redresser(m.corps[i].q0)
+    }
+}
+
+priv fn pivoter(a: Quat, b: Quat, t: f64) -> Quat {
+    let c = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w
+    let sens = if c < 0.0 { -1.0 } else { 1.0 }
+    c *= sens
+    let ka = 1.0 - t
+    let kb = t
+    if 1.0 - c > 0.000001 {
+        let angle = std.f64.acos(c)
+        let s = std.f64.sin(angle)
+        ka = std.f64.sin((1.0 - t) * angle) / s
+        kb = std.f64.sin(t * angle) / s
+    }
+    kb *= sens
+    Quat { x: ka * a.x + kb * b.x, y: ka * a.y + kb * b.y, z: ka * a.z + kb * b.z, w: ka * a.w + kb * b.w }
+}
+
+// ---------- Les roues : quatre rayons vers le sol ----------
+
+struct Rayon {
+    de: Vec3
+    vers: Vec3
+    long: f64
+    /// Le corps touché, ou -1.
+    sol: f64
+    distance: f64
+    normale: Vec3
+    impact: Vec3
+}
+
+/// Le premier corps sur le chemin, parmi ceux qui sont près d'une voiture ; jamais `sauf`.
+priv fn viser(mut m: Monde, de: Vec3, a: Vec3, sauf: u64) -> Rayon {
+    let r = Rayon { de, vers: unitaire(moins(a, de)), long: norme(moins(a, de)), sol: -1.0, distance: -1.0, normale: NUL, impact: NUL }
+    for k in 0..m.nb {
+        let i = m.ordre[k].to_u64()
+        if m.corps[i].pres == 0.0 || i == sauf { continue }
+        if m.corps[i].perime != 0.0 { encadrer(mut m, i) }
+        if !dedans(m.corps[i], de, a) { continue }
+        for f in 0..m.corps[i].nb_formes.to_u64() {
+            let g = i * PAR_CORPS + f
+            let p = plus(porter(m.corps[i].q, m.formes[g].place), m.corps[i].p)
+            let ecart = moins(p, plus(fois(r.vers, scalaire(moins(p, de), r.vers)), de))
+            if norme(ecart) > m.formes[g].rayon { continue }
+            if m.corps[i].relief != 0.0 {
+                sonder(mut m, mut r, i, a)
+            } else {
+                percer(mut r, boite(m.formes[g], p, tourner(m.corps[i].q, m.formes[g].pose)), i)
+            }
+        }
+    }
+    r
+}
+
+/// Le trajet de `de` à `a` passe-t-il par la boîte droite de ce corps ?
+priv fn dedans(c: Corps, de: Vec3, a: Vec3) -> bool {
+    std.f64.max(de.x, a.x) >= c.bas.x && std.f64.min(de.x, a.x) <= c.haut.x
+        && std.f64.max(de.y, a.y) >= c.bas.y && std.f64.min(de.y, a.y) <= c.haut.y
+        && std.f64.max(de.z, a.z) >= c.bas.z && std.f64.min(de.z, a.z) <= c.haut.z
+}
+
+priv fn sonder(mut m: Monde, mut r: Rayon, relief: u64, a: Vec3) {
+    let q = m.corps[relief].q
+    let p = m.corps[relief].p
+    let u = deporter(q, moins(r.de, p))
+    let v = deporter(q, moins(a, p))
+    let i0 = std.f64.max(0.0, std.f64.floor(std.f64.min(u.x, v.x) / MAILLE))
+    let j0 = std.f64.max(0.0, std.f64.floor(std.f64.min(u.y, v.y) / MAILLE))
+    let i1 = std.f64.min(160.0, std.f64.floor(std.f64.max(u.x, v.x) / MAILLE) + 1.0)
+    let j1 = std.f64.min(160.0, std.f64.floor(std.f64.max(u.y, v.y) / MAILLE) + 1.0)
+    if i1 <= i0 || j1 <= j0 { return }
+    let vers = unitaire(moins(v, u))
+    for i in i0.to_u64()..i1.to_u64() {
+        for j in j0.to_u64()..j1.to_u64() {
+            let bas = Vec3 { x: i.to_f64() * MAILLE, y: j.to_f64() * MAILLE, z: m.niveaux[i * COTE + j] }
+            let haut = Vec3 { x: (i + 1).to_f64() * MAILLE, y: (j + 1).to_f64() * MAILLE, z: m.niveaux[(i + 1) * COTE + j + 1] }
+            if !traverse(bas, haut, u, vers) { continue }
+            for sorte in 0..2 { percer(mut r, m.colonnes[colonne(mut m, relief, i, j, sorte)], relief) }
+        }
+    }
+}
+
+/// La droite passe-t-elle entre ces deux coins ? L'original ne regarde que deux hauteurs de la case sur quatre :
+/// une roue peut donc y perdre le sol un instant. Gardé tel quel, la conduite a été réglée avec.
+priv fn traverse(bas: Vec3, haut: Vec3, de: Vec3, vers: Vec3) -> bool {
+    let a = moins(bas, de)
+    let b = moins(haut, de)
+    let kx = 1.0 / vers.x
+    let ky = 1.0 / vers.y
+    let kz = 1.0 / vers.z
+    let entree = std.f64.max(std.f64.max(std.f64.min(a.x * kx, b.x * kx), std.f64.min(a.y * ky, b.y * ky)), std.f64.min(a.z * kz, b.z * kz))
+    let sortie = std.f64.min(std.f64.min(std.f64.max(a.x * kx, b.x * kx), std.f64.max(a.y * ky, b.y * ky)), std.f64.max(a.z * kz, b.z * kz))
+    sortie >= 0.0 && entree <= sortie
+}
+
+/// Le rayon contre chaque face d'une boîte, ou contre le dessus d'une colonne de terre.
+priv fn percer(mut r: Rayon, v: Volume, corps: u64) {
+    let nb: u64 = if v.sorte == 2 { 6 } else { 1 }
+    for f in 0..nb {
+        let n = face(v, f)
+        let d = scalaire(r.vers, n)
+        if d > -0.0001 { continue }
+        let debut = v.sorte * 20 + f * 4
+        let a = sommet(v, FACES[debut])
+        let l = scalaire(n, moins(a, r.de)) / d
+        if l < 0.0 { continue }
+        let p = plus(fois(r.vers, l), r.de)
+        let distance = norme(moins(p, r.de))
+        if distance > r.long || r.sol >= 0.0 && distance >= r.distance { continue }
+        for k in 1..3 {
+            if FACES[debut + k + 1] == 9 { break }
+            let b = sommet(v, FACES[debut + k])
+            let c = sommet(v, FACES[debut + k + 1])
+            if !couvre(p, a, b, c) && !couvre(p, b, a, c) { continue }
+            r.sol = corps.to_f64()
+            r.distance = distance
+            r.normale = n
+            r.impact = p
+            break
+        }
+    }
+}
+
+/// Ce point du plan est-il dans le triangle ?
+priv fn couvre(p: Vec3, a: Vec3, b: Vec3, c: Vec3) -> bool {
+    let e = moins(c, a)
+    let f = moins(b, a)
+    let g = moins(p, a)
+    let ee = scalaire(e, e)
+    let ef = scalaire(e, f)
+    let eg = scalaire(e, g)
+    let ff = scalaire(f, f)
+    let fg = scalaire(f, g)
+    let u = ff * eg - ef * fg
+    let v = ee * fg - ef * eg
+    u >= 0.0 && v >= 0.0 && u + v < ee * ff - ef * ef
+}
+
+priv fn axe_angle(a: Vec3, angle: f64) -> Quat {
+    let s = std.f64.sin(angle * 0.5)
+    Quat { x: a.x * s, y: a.y * s, z: a.z * s, w: std.f64.cos(angle * 0.5) }
+}
+
+/// Les suspensions, le moteur, les freins et l'adhérence d'une voiture, sur un pas.
+pub fn rouler(mut m: Monde, k: u64, dt: f64) {
+    let i = m.vehicules[k].corps.to_u64()
+    let p = m.corps[i].p
+    let q = m.corps[i].q
+    for l in 0..4 { orienter_roue(mut m.vehicules[k].roues[l], p, q) }
+    for l in 0..4 {
+        let haut = m.vehicules[k].roues[l].haut
+        let bas = m.vehicules[k].roues[l].bas
+        let long = m.vehicules[k].roues[l].repos + m.vehicules[k].roues[l].rayon
+        let r = viser(mut m, haut, plus(haut, fois(bas, long)), i)
+        appuyer(mut m.vehicules[k].roues[l], r, m.corps[i])
+    }
+    for l in 0..4 {
+        let force = m.vehicules[k].roues[l].force * dt
+        let ou = moins(m.vehicules[k].roues[l].impact, p)
+        frapper(mut m.corps[i], fois(m.vehicules[k].roues[l].normale, force), ou)
+    }
+    accrocher(mut m, k, i, dt)
+    for l in 0..4 { entrainer(mut m.vehicules[k].roues[l], m.corps[i], dt) }
+}
+
+/// Où est la roue, avec la suspension et la rotation du pas précédent.
+priv fn orienter_roue(mut r: Roue, p: Vec3, q: Quat) {
+    r.haut = plus(porter(q, r.attache), p)
+    r.bas = porter(q, Vec3 { x: 0.0, y: -1.0, z: 0.0 })
+    let braque = axe_angle(Vec3 { x: 0.0, y: 1.0, z: 0.0 }, r.volant)
+    let roule = axe_angle(Vec3 { x: 0.0, y: 0.0, z: 1.0 }, r.tour)
+    r.pose = redresser(tourner(tourner(q, braque), roule))
+    r.place = plus(fois(r.bas, r.longueur), r.haut)
+}
+
+/// La suspension, selon ce que le rayon a trouvé.
+priv fn appuyer(mut r: Roue, x: Rayon, c: Corps) {
+    r.sol = x.sol
+    r.normale = x.normale
+    r.impact = x.impact
+    r.touche = 0.0
+    r.force = 0.0
+    if x.sol < 0.0 {
+        r.longueur = r.repos
+        r.enfonce = 0.0
+        r.biais = 1.0
+        r.normale = inverser(r.bas)
+        return
+    }
+    r.touche = 1.0
+    r.longueur = std.f64.max(x.distance - r.rayon, r.repos - r.course)
+    if r.longueur > r.repos + r.course {
+        r.longueur = r.repos + r.course
+        r.sol = -1.0
+        r.normale = NUL
+        r.impact = NUL
+    }
+    let pente = scalaire(r.normale, r.bas)
+    let vitesse = scalaire(r.normale, vitesse_en(c, r.impact))
+    r.biais = if pente >= -0.1 { 1.0 / 0.1 } else { -1.0 / pente }
+    r.enfonce = if pente >= -0.1 { 0.0 } else { vitesse * r.biais }
+    let amorti = if r.enfonce < 0.0 { r.amorti_bas } else { r.amorti_haut }
+    r.force = std.f64.max(0.0, (r.raideur * (r.repos - r.longueur) * r.biais - amorti * r.enfonce) * c.masse)
+}
+
+priv fn inertie_en(c: Corps, p: Vec3, n: Vec3) -> f64 {
+    let r = moins(p, c.p)
+    c.inverse + scalaire(n, croix(appliquer(c.tenseur, croix(r, n)), r))
+}
+
+/// Ce que les pneus retiennent, dans la limite de leur adhérence.
+priv fn accrocher(mut m: Monde, k: u64, i: u64, dt: f64) {
+    let essieux: [Vec3; 4] = [NUL; 4]
+    let avants: [Vec3; 4] = [NUL; 4]
+    let patine = false
+    for l in 0..4 {
+        m.vehicules[k].roues[l].cote = 0.0
+        m.vehicules[k].roues[l].avance = 0.0
+        m.vehicules[k].roues[l].tenue = 1.0
+        if m.vehicules[k].roues[l].sol < 0.0 { continue }
+        let s = m.vehicules[k].roues[l].sol.to_u64()
+        let n = m.vehicules[k].roues[l].normale
+        let p = m.vehicules[k].roues[l].impact
+        let e = porter(m.vehicules[k].roues[l].pose, Vec3 { x: 0.0, y: 0.0, z: 1.0 })
+        e = unitaire(moins(e, fois(n, scalaire(e, n))))
+        let a = unitaire(croix(n, e))
+        essieux[l] = e
+        avants[l] = a
+        let relative = moins(vitesse_en(m.corps[i], p), vitesse_en(m.corps[s], p))
+        let cote = -0.2 * scalaire(e, relative) * (1.0 / (m.corps[i].inverse + m.corps[s].inverse))
+        let frein = m.vehicules[k].roues[l].frein
+        let arret = -scalaire(a, relative) * (1.0 / (inertie_en(m.corps[i], p, a) + inertie_en(m.corps[s], p, a)))
+        if frein < arret { arret = frein }
+        if arret < -frein { arret = -frein }
+        let avance = arret + m.vehicules[k].roues[l].moteur * dt
+        let maxi = m.vehicules[k].roues[l].force * dt * m.vehicules[k].roues[l].adherence
+        let x = avance * 0.5
+        let total = x * x + cote * cote
+        m.vehicules[k].roues[l].cote = cote
+        m.vehicules[k].roues[l].avance = avance
+        m.vehicules[k].roues[l].patine = 0.0
+        if total > maxi * maxi {
+            patine = true
+            m.vehicules[k].roues[l].patine = 1.0
+            m.vehicules[k].roues[l].tenue = maxi / std.f64.sqrt(total)
+        }
+    }
+    let p = m.corps[i].p
+    let q = m.corps[i].q
+    for l in 0..4 {
+        let cote = m.vehicules[k].roues[l].cote
+        let avance = m.vehicules[k].roues[l].avance
+        let tenue = m.vehicules[k].roues[l].tenue
+        if patine && cote != 0.0 && tenue < 1.0 {
+            cote *= tenue
+            avance *= tenue
+        }
+        let impact = m.vehicules[k].roues[l].impact
+        let ou = moins(impact, p)
+        if avance != 0.0 { frapper(mut m.corps[i], fois(avants[l], avance), ou) }
+        if cote != 0.0 {
+            let s = m.vehicules[k].roues[l].sol.to_u64()
+            let coup = fois(essieux[l], cote)
+            let bas = deporter(q, ou)
+            bas.y *= m.vehicules[k].roues[l].roulis
+            frapper(mut m.corps[i], coup, porter(q, bas))
+            frapper(mut m.corps[s], inverser(coup), moins(impact, m.corps[s].p))
+        }
+    }
+}
+
+/// La rotation de la roue, pour l'œil et pour le pas suivant.
+priv fn entrainer(mut r: Roue, c: Corps, dt: f64) {
+    if r.touche != 0.0 {
+        let avant = porter(c.q, Vec3 { x: 1.0, y: 0.0, z: 0.0 })
+        avant = moins(avant, fois(r.normale, scalaire(avant, r.normale)))
+        r.elan = -scalaire(avant, vitesse_en(c, r.haut)) * dt / r.rayon
+    }
+    if (r.patine != 0.0 || r.touche == 0.0) && r.moteur != 0.0 && r.libre != 0.0 {
+        r.elan = (if r.moteur > 0.0 { 1.0 } else { -1.0 }) * r.libre * dt
+    }
+    if std.f64.abs(r.frein) > std.f64.abs(r.moteur) { r.elan = 0.0 }
+    r.tour += r.elan
+    r.elan *= 0.99
+}
+
+/// À faire quand le relief change.
+pub fn oublier(mut m: Monde) {
+    for v in mut m.colonnes { v.cle = 0 }
+}
