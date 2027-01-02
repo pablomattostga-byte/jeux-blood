@@ -88,7 +88,7 @@ priv fn former_boss(mut j: Jeu) {
     if j.boss.genre == MOISSONNEUSE {
         bloc_boss(mut j, CORPS_BOSS, 13.0, 6.2, 6.6, -1.5, 3.5, 0.0)
         bloc_boss(mut j, CORPS_BOSS, 3.4, 3.0, 3.8, 4.4, 7.6, 0.0)
-        bloc_boss(mut j, CORPS_BOSS, 2.4, 2.4, 3.4, 5.8, 1.6, 0.0)
+        bloc_boss(mut j, CORPS_BOSS, 2.4, 2.4, 6.6, 5.8, 1.6, 0.0) // large comme sa caisse : sinon le nez d'une voiture se coince derrière le rouleau
         bloc_boss(mut j, CORPS_BOSS, 3.2, 2.6, 18.0, 8.4, 1.4, 0.0)
         bloc_boss(mut j, CORPS_OUTIL, 0.1, 0.1, 0.1, 0.0, 9.0, 0.0)
     } else if j.boss.genre == EXCAVATRICE {
@@ -374,10 +374,10 @@ priv fn ecraser_tout(mut j: Jeu) {
     }
 }
 
-/// Coincé contre sa tôle, derrière le rouleau par exemple, il m'emporterait jusqu'à la fin : après quelques mètres, il me lâche sur le côté.
+/// Coincé dans sa tôle (rouler à côté de lui ne compte pas), il m'emporterait jusqu'à la fin : après quelques mètres, il me lâche sur le côté.
 priv fn relacher(mut j: Jeu, dt: f64) {
     let l = vu_du_boss(j, lieu(j, MOI))
-    if j.autos[MOI].morte != 0.0 || std.f64.abs(l.x) > 14.0 || std.f64.abs(l.z) > 11.0 || l.y > 4.0 || std.f64.hypot(l.x - j.boss.croc_x, l.z - j.boss.croc_z) > 1.5 {
+    if j.autos[MOI].morte != 0.0 || !sous_le_boss(j, lieu(j, MOI)) || l.y > 4.0 || std.f64.hypot(l.x - j.boss.croc_x, l.z - j.boss.croc_z) > 1.5 {
         j.boss.croc_x = l.x
         j.boss.croc_z = l.z
         j.boss.traine = 0.0
