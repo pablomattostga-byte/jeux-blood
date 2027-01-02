@@ -29,7 +29,7 @@ priv fn course(t: terrain.Terrain, i: i64) -> Course {
 
 /// Une voiture sans poids : elle tourne avec son volant et avance tout droit.
 priv fn rouler(mut v: Pilote) {
-    v.allure = borner(v.allure + (v.gaz * 8.0 - v.frein * 12.0) * PAS, 0.0, 40.0)
+    v.allure = calcul.borner(v.allure + (v.gaz * 8.0 - v.frein * 12.0) * PAS, 0.0, 40.0)
     let cap = std.f64.atan2(-v.avant.z, v.avant.x) - v.volant * 1.6 * PAS
     v.avant = vec(std.f64.cos(cap), 0.0, -std.f64.sin(cap))
     v.droite = vec(std.f64.sin(cap), 0.0, std.f64.cos(cap))

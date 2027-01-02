@@ -157,6 +157,9 @@ pub fn carnage_rangs(mut s: [u32]) {
     s[3] = std.mem.size_of<foule.Elan>().to_u32() / 8
     s[4] = std.mem.size_of<pilotes.Course>().to_u32() / 8
     s[5] = std.mem.size_of<pilotes.Pilote>().to_u32() / 8
+    s[6] = std.mem.size_of<conduite.Reglages>().to_u32() / 8
+    s[7] = std.mem.size_of<conduite.Auto>().to_u32() / 8
+    s[8] = std.mem.size_of<conduite.Instant>().to_u32() / 8
 }
 
 @export("carnage_vivre")
@@ -182,6 +185,12 @@ pub fn carnage_marcher(t: terrain.Terrain, mut c: foule.Colosse, px: f64, py: f6
 
 @export("carnage_conduire")
 pub fn carnage_conduire(t: terrain.Terrain, c: pilotes.Course, mut v: pilotes.Pilote) -> u32 { pilotes.conduire(t, c, mut v) }
+
+@export("carnage_piloter")
+pub fn carnage_piloter(t: terrain.Terrain, r: conduite.Reglages, mut a: conduite.Auto) -> u32 { conduite.piloter(t, r, mut a) }
+
+@export("carnage_constater")
+pub fn carnage_constater(r: conduite.Reglages, mut a: conduite.Auto, mut i: conduite.Instant) -> u32 { conduite.constater(r, mut a, mut i) }
 
 // ---------- La physique : tout se passe sur place, dans un `Monde` ----------
 

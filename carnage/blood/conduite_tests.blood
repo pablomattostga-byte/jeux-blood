@@ -1,0 +1,311 @@
+namespace conduite
+
+const ZERO: solides.Vec3 = solides.Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+const PAS: f64 = 1.0 / 120.0
+const POINTE: f64 = 160.0 / 3.6
+
+priv fn vec(x: f64, y: f64, z: f64) -> solides.Vec3 { solides.Vec3 { x, y, z } }
+
+/// Ceux du jeu, dans reglages.js.
+priv fn reglages() -> Reglages {
+    Reglages {
+        vitesse_max: 160.0, acceleration: 11.0, vivacite: 9.0, braquage: 32.0, braquage_vite: 7.0, freinage: 24.0, adherence: 2.2, arriere: 1.04,
+        derapage: 0.5, roulis: 0.08, raideur: 35.0, amorti: 0.45, angle_derapage: 21.0, elan: 10.0, stabilite_air: 4.0, controle_air: 2.5, saut: 7.5,
+        duree_figure: 0.6, boost_air: 5.0, redresse: 4.5, rattrape: 2.6, charge: 0.9, duree_turbo: 1.0, turbo: 10.0, sortie: 1.0, controle: 0.75,
+        courbe: 16.0, amorce: 4.0, glissade: 1.6, fragilite: 0.6, temps_toit: 8.0, pesanteur: 14.0, dt: PAS,
+    }
+}
+
+/// Ma voiture, cap vers +x, à cette vitesse et à cette hauteur : roues au sol si elle est à zéro.
+priv fn auto(vite: f64, hauteur: f64) -> Auto {
+    Auto {
+        p: vec(0.0, hauteur, 0.0), q: solides.Quat { x: 0.0, y: 0.0, z: 0.0, w: 1.0 }, v: vec(vite, 0.0, 0.0), w: ZERO,
+        avant: vec(1.0, 0.0, 0.0), haut: vec(0.0, 1.0, 0.0), droite: vec(0.0, 0.0, 1.0), prevue: vec(vite, 0.0, 0.0), masse: 1000.0, mienne: 1.0, morte: 0.0,
+        cmd: Commandes { volant: 0.0, gaz: 1.0, frein: 0.0, main: 0.0, saut: 0.0, haut: 0.0 },
+        profil: Profil { masse: 1.0, vitesse: 1.0, acceleration: 1.0, direction: 1.0, frein: 1.0, adherence: 1.0, roulis: 1.0, controle: 1.0, courbe: 1.0, angle: 1.0, charge: 1.0, turbo: 1.0 },
+        volant: 0.0, allure: vite, glisse: 0.0, perte: 0.0, au_sol: if hauteur == 0.0 { 4.0 } else { 0.0 }, temps_air: if hauteur == 0.0 { 0.0 } else { 0.5 },
+        temps_sol: 1.0, temps_dos: 0.0, sur_toit: 0.0, touche: -1.0, tenu: 0.0, demande: 0.0, saute: 0.0, travers: 0.0, charge: 0.0, palier: 0.0, turbo: 0.0,
+        sortie: 0.0, sens: 0.0, cap: 0.0, lance: 0.0, figure: AUCUNE, reste: 0.0, faites: [0.0; 4],
+        roues: Roues { braquage: 0.0, moteur: 0.0, frein_avant: 0.0, frein_arriere: 0.0, prise_avant: 0.0, prise_arriere: 0.0, roulis: 0.0, raideur: 0.0, amorti: 0.0 },
+        gagne: 0.0, varie: 0.0,
+    }
+}
+
+priv fn instant(contacts: f64) -> Instant {
+    Instant {
+        etape: 0.0, heure: 10.0, contacts, normale: vec(0.0, 1.0, 0.0), dernier_heurt: -1.0, heurt: 0.0, cogne: -9.0, heurte: -9.0, ecrasee: -9.0, reposee: -9.0,
+        mur: 0.0, force: 0.0, degats: 0.0, reception: 0.0, vol: 0.0, net: 0.0,
+    }
+}
+
+/// Tourne la voiture de sa vitesse de rotation, comme le fait la physique.
+priv fn pivoter(mut a: Auto) {
+    let q = a.q
+    let k = PAS * 0.5
+    let x = q.x + k * (a.w.x * q.w + a.w.y * q.z - a.w.z * q.y)
+    let y = q.y + k * (a.w.y * q.w + a.w.z * q.x - a.w.x * q.z)
+    let z = q.z + k * (a.w.z * q.w + a.w.x * q.y - a.w.y * q.x)
+    let w = q.w - k * (a.w.x * q.x + a.w.y * q.y + a.w.z * q.z)
+    let n = std.f64.sqrt(x * x + y * y + z * z + w * w)
+    a.q = solides.Quat { x: x / n, y: y / n, z: z / n, w: w / n }
+}
+
+/// `n` pas de conduite : tout ce qui a été signalé.
+priv fn durer(t: terrain.Terrain, r: Reglages, mut a: Auto, n: u64) -> u32 {
+    let vu: u32 = 0
+    for _ in 0..n {
+        vu = vu | piloter(t, r, mut a)
+        pivoter(mut a)
+    }
+    vu
+}
+
+/// Tout le constat d'un pas, quand la page n'a rien à changer.
+priv fn tout(r: Reglages, mut a: Auto, mut i: Instant) -> u32 {
+    let vu: u32 = 0
+    while i.etape < 4.0 { vu = vu | constater(r, mut a, mut i) }
+    vu
+}
+
+priv fn au_hasard(mut random: std.Tape, a: f64, b: f64) -> f64 { a + (b - a) * random.pick(10001).to_f64() / 10000.0 }
+
+test "quoi que fasse le joueur, le volant et les roues restent dans leurs bornes" (seed: u64, mut random: std.Tape) {
+    let t = terrain.vide()
+    let r = reglages()
+    let a = auto(au_hasard(mut random, -15.0, 50.0), 0.0)
+    a.perte = au_hasard(mut random, 0.0, 0.85)
+    for _ in 0..80 {
+        let c = a.cmd
+        c.volant = au_hasard(mut random, -1.0, 1.0)
+        c.haut = au_hasard(mut random, -1.0, 1.0)
+        c.gaz = random.pick(2).to_f64()
+        c.frein = random.pick(2).to_f64()
+        c.main = random.pick(2).to_f64()
+        c.saut = random.pick(2).to_f64()
+        a.cmd = c
+        a.au_sol = random.pick(5).to_f64()
+        let _ = durer(t, r, mut a, 10)
+        assert std.f64.abs(a.volant) <= 1.0
+        assert std.f64.abs(a.roues.braquage) <= 0.6001
+        assert a.roues.frein_avant >= 0.0 && a.roues.frein_arriere >= 0.0 && a.roues.prise_avant > 0.0 && a.roues.prise_arriere > 0.0
+        assert std.f64.abs(a.roues.moteur) <= 11.0 * 1000.0 / 4.0
+        assert a.palier >= 0.0 && a.palier <= 3.0 && a.figure >= AUCUNE && a.figure <= TONNEAU_GAUCHE
+        assert std.f64.abs(a.v.x) < 200.0 && std.f64.abs(a.v.z) < 200.0 // et jamais de nombre vide
+    }
+}
+
+test "le turbo pousse, mais jamais au-delà d'une fois et demie la pointe" (seed: u64, mut random: std.Tape) {
+    let t = terrain.vide()
+    let a = auto(au_hasard(mut random, 0.0, 60.0), 0.0)
+    let depart = a.v.x
+    a.turbo = au_hasard(mut random, 0.5, 20.0)
+    let _ = durer(t, reglages(), mut a, 1200)
+    assert a.v.x >= depart
+    assert a.v.x <= 1.5 * POINTE
+    assert depart > 1.4 * POINTE || a.v.x > depart + 0.1
+}
+
+test "déraper charge trois paliers, et lâcher le bouton donne le turbo du dernier" {
+    let t = terrain.vide()
+    let r = reglages()
+    let a = auto(25.0, 0.0)
+    a.cmd.main = 1.0
+    a.cmd.volant = 1.0
+    a.v.z = -12.0 // elle glisse déjà vers l'extérieur
+    let _ = durer(t, r, mut a, 60)
+    assert a.sens == 1.0 && a.palier == 0.0
+    let vu = durer(t, r, mut a, 90)
+    assert a.palier == 1.0 && vu & PALIER != 0 && vu & ETINCELLE != 0 && vu & TURBO == 0
+    let _ = durer(t, r, mut a, 360)
+    assert a.palier == 3.0
+    a.cmd.main = 0.0
+    a.allure = 20.0
+    assert piloter(t, r, mut a) & TURBO != 0
+    assert a.gagne == 3.0 && a.palier == 0.0 && a.charge == 0.0 && a.sens == 0.0
+    assert a.turbo > 1.6 && a.turbo < 1.71
+}
+
+test "un dérapage trop court ne donne rien" {
+    let t = terrain.vide()
+    let a = auto(25.0, 0.0)
+    a.cmd.main = 1.0
+    a.cmd.volant = -1.0
+    let _ = durer(t, reglages(), mut a, 60)
+    assert a.sens == -1.0
+    a.cmd.main = 0.0
+    assert durer(t, reglages(), mut a, 60) & (TURBO | FLAMME) == 0
+    assert a.turbo == 0.0
+}
+
+/// De combien la vitesse a tourné, et ce qu'elle est devenue, après une demi-seconde de dérapage à droite avec ce volant.
+priv fn deriver(volant: f64) -> (f64, f64) {
+    let t = terrain.vide()
+    let a = auto(25.0, 0.0)
+    a.cmd.main = 1.0
+    a.cmd.gaz = 0.0
+    a.sens = 1.0
+    a.volant = volant
+    a.cmd.volant = volant
+    let _ = durer(t, reglages(), mut a, 60)
+    (std.f64.atan2(a.v.z, a.v.x), plat(a.v))
+}
+
+test "en dérapage, vers l'intérieur on serre, vers l'extérieur on élargit, sans changer de vitesse" {
+    let (serre, v1) = deriver(1.0)
+    let (milieu, v2) = deriver(0.0)
+    let (large, v3) = deriver(-1.0)
+    assert serre > milieu + 0.1 && milieu > large + 0.1 && large > 0.0
+    assert std.f64.abs(v1 - 25.0) < 0.001 && std.f64.abs(v2 - 25.0) < 0.001 && std.f64.abs(v3 - 25.0) < 0.001
+}
+
+test "elle saute du sol seulement, et une seule fois par appui" {
+    let t = terrain.vide()
+    let r = reglages()
+    let a = auto(20.0, 0.0)
+    a.cmd.saut = 1.0
+    assert piloter(t, r, mut a) & SAUTE != 0
+    assert a.v.y == 7.5 && a.prevue.y == 7.5 && a.saute == 1.0
+    a.temps_sol = 1.0
+    assert durer(t, r, mut a, 120) & SAUTE == 0 // le bouton est resté tenu
+    let b = auto(20.0, 1.0)
+    b.cmd.saut = 1.0
+    assert durer(t, r, mut b, 120) & SAUTE == 0
+}
+
+/// La figure que lance le pouce ainsi posé, menée à son terme.
+priv fn tourner(volant: f64, haut: f64) -> Auto {
+    let t = terrain.vide()
+    let r = reglages()
+    let a = auto(20.0, 8.0)
+    a.cmd = Commandes { volant, gaz: 1.0, frein: 0.0, main: 0.0, saut: 1.0, haut }
+    let vu = piloter(t, r, mut a)
+    pivoter(mut a)
+    a.cmd.saut = 0.0
+    vu = vu | durer(t, r, mut a, 74)
+    assert vu & (LANCE | FINIE | RATE) == LANCE | FINIE
+    a
+}
+
+test "chaque figure fait un tour complet et la voiture se retrouve comme avant" {
+    let volants: [f64; 5] = [0.0, 0.2, 0.2, 1.0, -1.0]
+    let hauts: [f64; 5] = [0.0, 1.0, -1.0, 0.0, 0.0]
+    let rangs: [u64; 5] = [0, 1, 2, 3, 3]
+    for k in 0..5 {
+        let a = tourner(volants[k], hauts[k])
+        assert combien(a) == 1.0 && a.faites[rangs[k]] == 1.0
+        assert a.figure == AUCUNE
+        assert std.f64.abs(a.q.w) > 0.99
+    }
+}
+
+test "une figure différente des précédentes donne une poussée, la même n'en donne pas" {
+    let t = terrain.vide()
+    let r = reglages()
+    let a = auto(20.0, 30.0)
+    a.faites = [1.0, 0.0, 0.0, 0.0]
+    let b = a.clone()
+    a.cmd.saut = 1.0
+    assert piloter(t, r, mut a) & (LANCE | VARIE) == LANCE
+    b.cmd.saut = 1.0
+    b.cmd.haut = 1.0
+    assert piloter(t, r, mut b) & VARIE != 0
+    assert b.varie == 2.0 && b.v.x == 25.0 && b.v.y == 3.5
+}
+
+test "toucher le sol en pleine figure la rate, et les précédentes avec" {
+    let t = terrain.vide()
+    let r = reglages()
+    let a = auto(20.0, 8.0)
+    a.faites = [1.0, 1.0, 0.0, 0.0]
+    a.figure = TONNEAU
+    a.reste = 3.0
+    a.p.y = 0.5
+    assert piloter(t, r, mut a) & RATE != 0
+    assert a.figure == AUCUNE && combien(a) == 0.0
+}
+
+test "une épave n'a ni moteur, ni frein, ni suspension" {
+    let a = auto(20.0, 0.0)
+    a.morte = 1.0
+    let _ = piloter(terrain.vide(), reglages(), mut a)
+    assert a.roues.moteur == 0.0 && a.roues.frein_avant == 0.0 && a.roues.raideur == 0.0 && a.roues.amorti == 0.0
+}
+
+test "hors de la route, elle reprend moins et perd de la vitesse" {
+    let t = terrain.vide()
+    let route = auto(35.0, 0.0)
+    let sable = auto(35.0, 0.0)
+    sable.perte = 0.5
+    let _ = durer(t, reglages(), mut route, 60)
+    let _ = durer(t, reglages(), mut sable, 60)
+    assert sable.roues.moteur < route.roues.moteur
+    assert route.v.x == 35.0 && sable.v.x < 30.0
+}
+
+test "le constat se finit toujours, et aucune voiture ne force le mur du monde" (seed: u64, mut random: std.Tape) {
+    let r = reglages()
+    let a = auto(0.0, 1.0)
+    a.mienne = random.pick(2).to_f64()
+    a.p = vec(au_hasard(mut random, -396.0, 396.0), au_hasard(mut random, 0.0, 20.0), au_hasard(mut random, -396.0, 396.0))
+    a.v = vec(au_hasard(mut random, -60.0, 60.0), au_hasard(mut random, -20.0, 20.0), au_hasard(mut random, -60.0, 60.0))
+    let i = instant(random.pick(5).to_f64())
+    let appels: u64 = 0
+    while i.etape < 4.0 {
+        let _ = constater(r, mut a, mut i)
+        appels += 1
+    }
+    assert appels <= 4
+    assert std.f64.abs(a.p.x) <= MUR || a.p.x * a.v.x <= 0.0
+    assert std.f64.abs(a.p.z) <= MUR || a.p.z * a.v.z <= 0.0
+    assert a.prevue.x == a.v.x && a.prevue.y == a.v.y && a.prevue.z == a.v.z
+}
+
+test "rouler n'est pas un choc ; un mur en est un, et il coûte" {
+    let r = reglages()
+    let a = auto(20.0, 0.0)
+    a.v.y = -14.0 * PAS
+    assert tout(r, mut a, mut instant(4.0)) == 0
+    a.sortie = 0.5
+    a.v.x = 8.0
+    let i = instant(4.0)
+    assert tout(r, mut a, mut i) == ABIME | CHOC
+    assert i.force > 11.9 && i.force < 12.1 && i.degats > 0.05 && a.sortie == 0.0
+}
+
+test "bien retombée, les figures comptent ; sur le toit, elles sont perdues" {
+    let r = reglages()
+    let a = auto(20.0, 1.0)
+    a.faites = [0.0, 1.0, 0.0, 1.0]
+    a.temps_air = 1.5
+    let b = a.clone()
+    let i = instant(4.0)
+    assert tout(r, mut a, mut i) & (FIGURES | VOL | TOMBE) == FIGURES
+    assert i.vol == 1.5 && a.temps_air == 0.0 && a.travers == 1.6
+    b.haut = vec(0.0, -1.0, 0.0)
+    assert tout(r, mut b, mut instant(1.0)) & (FIGURES | VOL | TOMBE) == TOMBE
+    assert combien(b) == 0.0
+}
+
+test "le simple saut ne compte pas comme un vol" {
+    let r = reglages()
+    let a = auto(20.0, 1.0)
+    a.temps_air = 1.2
+    a.saute = 1.0
+    let b = a.clone()
+    b.saute = 0.0
+    assert tout(r, mut a, mut instant(4.0)) & VOL == 0
+    assert a.saute == 0.0
+    assert tout(r, mut b, mut instant(4.0)) & VOL != 0
+}
+
+test "ma voiture reste peu de temps sur le toit, un adversaire bien plus" {
+    let r = reglages()
+    for mienne in 0..2 {
+        let a = auto(0.0, 1.0)
+        a.mienne = mienne.to_f64()
+        a.haut = vec(0.0, -1.0, 0.0)
+        let pas: u64 = 0
+        while pas < 2000 && tout(r, mut a, mut instant(0.0)) & REDRESSER == 0 { pas += 1 }
+        assert pas > (if mienne == 1 { 175 } else { 950 }) && pas < (if mienne == 1 { 185 } else { 970 })
+    }
+}

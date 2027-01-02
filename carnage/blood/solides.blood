@@ -106,14 +106,9 @@ pub struct Choc {
 
 priv fn scalaire(a: Vec3, b: Vec3) -> f64 { a.x * b.x + a.y * b.y + a.z * b.z }
 
-priv fn signe(x: f64) -> f64 { if x < 0.0 { -1.0 } else if x > 0.0 { 1.0 } else { 0.0 } }
-
 priv fn fois(a: Vec3, k: f64) -> Vec3 { Vec3 { x: a.x * k, y: a.y * k, z: a.z * k } }
 
 priv fn plus(a: Vec3, b: Vec3) -> Vec3 { Vec3 { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z } }
-
-/// La part du chemin faite en `dt`, à cette vivacité, quel que soit le nombre d'images par seconde.
-priv fn vers(vivacite: f64, dt: f64) -> f64 { 1.0 - std.f64.exp(-vivacite * dt) }
 
 /// Une boule de rayon `r` touche-t-elle la voiture ? `debout` : repoussée sur les côtés, jamais vers le haut.
 pub fn toucher(v: Voiture, p: Vec3, r: f64, debout: bool) -> Option<Choc> {
@@ -169,8 +164,8 @@ priv fn sortir(b: Bloc, mut p: Vec3, r: f64, debout: bool) -> Sortie {
         p.y += fh
         return .Toit
     }
-    let gu = if fu < fw { fu * signe(u) } else { 0.0 }
-    let gw = if fu < fw { 0.0 } else { fw * signe(w) }
+    let gu = if fu < fw { fu * calcul.signe(u) } else { 0.0 }
+    let gw = if fu < fw { 0.0 } else { fw * calcul.signe(w) }
     let x = gu * b.cosinus + gw * b.sinus
     let z = gw * b.cosinus - gu * b.sinus
     p.x += x
@@ -284,7 +279,7 @@ pub fn bouger(s: Scene, t: terrain.Terrain, mut m: Morceau, pesanteur: f64, dt: 
                 m.couche = allonger(m.q)
                 m.tombe = 1.0
             }
-            m.q = glisser(m.q, m.couche, vers(14.0, dt))
+            m.q = glisser(m.q, m.couche, calcul.vers(14.0, dt))
         }
     }
     if !pose { m.q = tourner(autour(m.axe, m.tour * dt), m.q) }

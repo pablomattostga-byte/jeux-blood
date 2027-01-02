@@ -99,14 +99,6 @@ struct Envie {
     signal: u32
 }
 
-priv fn borner(x: f64, a: f64, b: f64) -> f64 { std.f64.min(b, std.f64.max(a, x)) }
-
-/// La part du chemin faite en `dt`, à cette vivacité, quel que soit le nombre d'images par seconde.
-priv fn vers(vivacite: f64, dt: f64) -> f64 { 1.0 - std.f64.exp(-vivacite * dt) }
-
-/// Le même angle, entre -π et π.
-priv fn replier(a: f64) -> f64 { std.f64.atan2(std.f64.sin(a), std.f64.cos(a)) }
-
 priv fn taille_de(v: solides.Vec3) -> f64 { std.f64.sqrt(v.x * v.x + v.y * v.y + v.z * v.z) }
 
 priv fn marque(l: f64, k: u64) -> bool { l.to_u32() & 1 << k.to_u32() != 0 }
@@ -226,10 +218,10 @@ pub fn vivre(s: solides.Scene, t: terrain.Terrain, r: Regles, mut b: Bete, j: Jo
     if d > 210.0 { return LOIN }
     let e = vouloir(mut b, s, r, j, d, i)
     if e.signal == SAUTE { return SAUTE }
-    b.cap += replier(e.vise - b.cap) * vers(e.vif, r.dt)
+    b.cap += calcul.replier(e.vise - b.cap) * calcul.vers(e.vif, r.dt)
     let pas = r.vitesse * e.allure * r.dt
-    b.x = borner(b.x + std.f64.cos(b.cap) * pas, -BORD, BORD)
-    b.z = borner(b.z - std.f64.sin(b.cap) * pas, -BORD, BORD)
+    b.x = calcul.borner(b.x + std.f64.cos(b.cap) * pas, -BORD, BORD)
+    b.z = calcul.borner(b.z - std.f64.sin(b.cap) * pas, -BORD, BORD)
     if d < 90.0 && tour {
         let p = solides.Vec3 { x: b.x, y: b.y, z: b.z }
         solides.ecarter(s, mut p, 0.4)
@@ -342,19 +334,19 @@ pub fn marcher(t: terrain.Terrain, mut c: Colosse, j: Joueur, finie: bool, armer
     let dz = j.p.z - c.z
     let d = std.f64.hypot(dx, dz)
     if d > 230.0 { return LOIN }
-    let tour = replier(std.f64.atan2(-dz, dx) - c.cap)
+    let tour = calcul.replier(std.f64.atan2(-dz, dx) - c.cap)
     let signal: u32 = 0
     c.repos -= dt
     if c.etat == MARCHE {
         if d < 80.0 && j.vivant {
-            c.cap += borner(tour, -1.6 * dt, 1.6 * dt)
+            c.cap += calcul.borner(tour, -1.6 * dt, 1.6 * dt)
             if d > 3.5 {
                 c.x += std.f64.cos(c.cap) * 1.3 * dt
                 c.z -= std.f64.sin(c.cap) * 1.3 * dt
                 c.pas += dt * 3.5
             }
         }
-        c.bras += (std.f64.sin(c.pas) * 0.12 + 0.25 - c.bras) * vers(6.0, dt)
+        c.bras += (std.f64.sin(c.pas) * 0.12 + 0.25 - c.bras) * calcul.vers(6.0, dt)
         if d < 9.0 && std.f64.abs(j.p.y - c.y) < 4.0 && std.f64.abs(tour) < 0.6 && c.repos < 0.0 && j.vivant && !finie {
             c.etat = ARME
             c.t = 0.0
@@ -362,8 +354,8 @@ pub fn marcher(t: terrain.Terrain, mut c: Colosse, j: Joueur, finie: bool, armer
         }
     } else if c.etat == ARME { // on a le temps de reculer
         c.t += dt
-        if c.t < armer * 0.6 { c.cap += borner(tour, -0.7 * dt, 0.7 * dt) }
-        c.bras += (2.8 - c.bras) * vers(5.0, dt)
+        if c.t < armer * 0.6 { c.cap += calcul.borner(tour, -0.7 * dt, 0.7 * dt) }
+        c.bras += (2.8 - c.bras) * calcul.vers(5.0, dt)
         if c.t > armer {
             c.etat = FRAPPE
             c.t = 0.0
@@ -371,7 +363,7 @@ pub fn marcher(t: terrain.Terrain, mut c: Colosse, j: Joueur, finie: bool, armer
     } else {
         let avant = c.t < 0.12
         c.t += dt
-        c.bras += (0.75 - c.bras) * vers(30.0, dt)
+        c.bras += (0.75 - c.bras) * calcul.vers(30.0, dt)
         if avant && c.t >= 0.12 { signal = ECRASE }
         if c.t > 0.9 {
             c.etat = MARCHE

@@ -81,8 +81,8 @@ export function bousculer(l, debout) { // ils se bousculent au lieu de se superp
 }
 
 // ---------- La foule : zombies et colosses. Chacun est recopié chez Blood le temps d'un instant, dans l'ordre de foule.blood ----------
-B.carnage_rangs(tampon, 6);
-const RANGS = [...new Uint32Array(B.memory.buffer, tampon, 6)], reserver = n => B.blood_alloc(n * 8, 16) >>> 0;
+B.carnage_rangs(tampon, 9);
+const RANGS = [...new Uint32Array(B.memory.buffer, tampon, 9)], reserver = n => B.blood_alloc(n * 8, 16) >>> 0;
 const regles = reserver(RANGS[0]), bete = reserver(RANGS[1]), colosse = reserver(RANGS[2]), elan = reserver(RANGS[3]), course = reserver(RANGS[4]), pilote = reserver(RANGS[5]);
 const ranger = (ou, l) => new Float64Array(B.memory.buffer, ou, l.length).set(l), relire = (ou, n) => new Float64Array(B.memory.buffer, ou, n);
 export const SIGNAL = { LOIN: 1, SAUTE: 2, BIPE: 4, VU: 8, CRIE: 16, REPERE: 32, PIETINE: 64, LEVE: 2, ECRASE: 4, CALME: 1 }; // ce qu'ils font savoir
@@ -133,6 +133,48 @@ export function conduire(v, fuyard, attaquants, derriere, pistes) { // rend ses 
   v.etape = s[19]; v.sensRoute = s[20]; v.piste = s[21] < 0 ? null : pistes[s[21]]; v.rang = s[22]; v.sensPiste = s[23]; v.guet = s[24]; v.attaque = !!s[25]; v.humeur = s[26]; v.rancune = s[27]; v.recule = s[28]; v.bloquee = s[29];
   v.cmd.volant = s[30]; v.cmd.gaz = s[31]; v.cmd.frein = s[32];
   return signal;
+}
+
+// ---------- La conduite, dans l'ordre de conduite.blood ----------
+const reglages = reserver(RANGS[6]), auto = reserver(RANGS[7]), instant = reserver(RANGS[8]);
+export const GESTE = { SAUTE: 1, LANCE: 2, VARIE: 4, FINIE: 8, RATE: 16, PALIER: 32, ETINCELLE: 64, TURBO: 128, FLAMME: 256, GLISSE: 512 }; // ce que fait ma voiture
+export const CONSTAT = { ABIME: 1, CHOC: 2, ECRASE: 4, RECOIT: 8, FIGURES: 16, VOL: 32, TOMBE: 64, TOIT: 128, REDRESSER: 256, PERDUE: 512 }; // ce qui vient de lui arriver
+export const ajuster = (R, pesanteur, dt) => ranger(reglages, [R.vitesseMax, R.acceleration, R.vivacite, R.braquage, R.braquageVite, R.freinage, R.adherence, R.arriere, R.derapage, R.roulis, R.raideur, R.amorti, R.angleDerapage, R.elan,
+  R.stabiliteAir, R.controleAir, R.saut, R.dureeFigure, R.boostAir, R.redresse, R.rattrape, R.charge, R.dureeTurbo, R.turbo, R.sortie, R.controle, R.courbe, R.amorce, R.glissade, R.fragilite, R.tempsToit, pesanteur, dt]);
+const ETAT = 46, ROUES = ETAT + 27; // où commencent, dans `Auto`, ce qui change d'un pas à l'autre, puis les roues
+function ecrireAuto(v, mienne) {
+  const { position: p, quaternion: q, velocity: u, angularVelocity: w } = v.corps, { avant: a, haut: h, droite: d, avantDV: g, cmd: c, profil: k } = v;
+  ranger(auto, [p.x, p.y, p.z, q.x, q.y, q.z, q.w, u.x, u.y, u.z, w.x, w.y, w.z, a.x, a.y, a.z, h.x, h.y, h.z, d.x, d.y, d.z, g.x, g.y, g.z, v.corps.mass, +mienne, +!!v.morte, c.volant, c.gaz, c.frein, c.main, c.saut, c.haut,
+    k.masse, k.vitesse, k.acceleration, k.direction, k.frein, k.adherence, k.roulis, k.controle, k.courbe, k.angle, k.charge, k.turbo,
+    v.volant, v.allure, v.glisse, v.perte, v.auSol, v.tempsAir, v.tempsSol, v.tempsDos, +!!v.surToit, v.touche, v.tenu, v.demande, +v.saute, v.travers, v.charge, v.palier, v.turbo, v.sortie, v.sens, v.cap, v.lance, v.figure, v.reste, ...v.faites]);
+}
+function relireAuto(v, s) {
+  const { velocity: u, angularVelocity: w } = v.corps;
+  u.set(s[7], s[8], s[9]); w.set(s[10], s[11], s[12]); v.avantDV.set(s[22], s[23], s[24]);
+  let i = ETAT; v.volant = s[i++]; v.allure = s[i++]; v.glisse = s[i++]; v.perte = s[i++]; v.auSol = s[i++]; v.tempsAir = s[i++]; v.tempsSol = s[i++]; v.tempsDos = s[i++]; v.surToit = s[i++]; v.touche = s[i++]; v.tenu = s[i++]; v.demande = s[i++]; v.saute = !!s[i++];
+  v.travers = s[i++]; v.charge = s[i++]; v.palier = s[i++]; v.turbo = s[i++]; v.sortie = s[i++]; v.sens = s[i++]; v.cap = s[i++]; v.lance = s[i++]; v.figure = s[i++]; v.reste = s[i++]; for (let k = 0; k < 4; k++) v.faites[k] = s[i++];
+}
+export function piloter(v, mienne) { // avant chaque pas de physique ; rend ce que fait ma voiture
+  ecrireAuto(v, mienne);
+  const signal = B.carnage_piloter(t, reglages, auto), s = relire(auto, RANGS[7]);
+  relireAuto(v, s); v.avant.set(s[13], s[14], s[15]); v.haut.set(s[16], s[17], s[18]); v.droite.set(s[19], s[20], s[21]);
+  let i = ROUES; const braquage = s[i++], moteur = s[i++], freins = [s[i++], s[i++]], prises = [s[i++], s[i++]], roulis = s[i++], raideur = s[i++], amorti = s[i++]; v.gagne = s[i++]; v.varie = s[i];
+  v.vehicule.wheelInfos.forEach((r, k) => {
+    const arriere = +(k > 1);
+    r.steering = arriere ? 0 : braquage; r.engineForce = moteur; r.brake = freins[arriere]; r.frictionSlip = prises[arriere]; r.rollInfluence = roulis;
+    r.suspensionStiffness = raideur; r.dampingCompression = amorti; r.dampingRelaxation = amorti * 1.2;
+  });
+  return signal;
+}
+export function constater(v, mienne, heure, dernierHeurt, heurt, repondre) { // après chaque pas ; `repondre` reçoit les signaux et [force, dégâts, réception, vol, vol sans le saut]
+  const touchent = v.vehicule.wheelInfos.filter(r => r.raycastResult.body), n = touchent[0]?.raycastResult.hitNormalWorld ?? { x: 0, y: 0, z: 0 };
+  for (let etape = 0; etape < 4;) {
+    ecrireAuto(v, mienne);
+    ranger(instant, [etape, heure, touchent.length, n.x, n.y, n.z, dernierHeurt, +!!heurt, v.cogne, v.heurte, v.ecrasee, v.remise.t, v.mur, 0, 0, 0, 0, 0]);
+    const signal = B.carnage_constater(reglages, auto, instant), s = relire(instant, RANGS[8]); etape = s[0];
+    relireAuto(v, relire(auto, RANGS[7]));
+    if (signal) repondre(v, signal, s[13], s[14], s[15], s[16], s[17]);
+  }
 }
 
 // Un morceau garde son état dans m.s, rangé comme dans solides.blood ; m.p et m.q le suivent, pour le dessin

@@ -1,0 +1,582 @@
+/// La conduite : ce que le volant et les pédales font à une voiture, le dérapage, le turbo, le saut et les figures ; puis ce
+/// qu'elle subit à chaque pas, chocs et réceptions. La physique fait le reste, la page les bruits, les annonces et les éclats.
+/// Vitesses en m/s ; l'avant d'une voiture est +x, sa droite +z.
+namespace conduite
+
+/// Les figures, et leur nom pour les compter : un tonneau est un tonneau, à droite comme à gauche.
+const AUCUNE: f64 = 0.0
+const TOUPIE: f64 = 1.0
+const SALTO_AVANT: f64 = 2.0
+const SALTO_ARRIERE: f64 = 3.0
+const TONNEAU: f64 = 4.0
+const TONNEAU_GAUCHE: f64 = 5.0
+const PI: f64 = 3.141592653589793
+
+/// Un mur invisible arrête les voitures avant le bord du relief.
+const MUR: f64 = 388.0
+const BORD: f64 = 397.0
+
+/// Les valeurs de reglages.js dont la conduite se sert, telles quelles : km/h, degrés, secondes.
+@repr(C)
+pub struct Reglages {
+    pub vitesse_max: f64
+    pub acceleration: f64
+    pub vivacite: f64
+    pub braquage: f64
+    pub braquage_vite: f64
+    pub freinage: f64
+    pub adherence: f64
+    pub arriere: f64
+    pub derapage: f64
+    pub roulis: f64
+    pub raideur: f64
+    pub amorti: f64
+    pub angle_derapage: f64
+    pub elan: f64
+    pub stabilite_air: f64
+    pub controle_air: f64
+    pub saut: f64
+    pub duree_figure: f64
+    pub boost_air: f64
+    pub redresse: f64
+    pub rattrape: f64
+    pub charge: f64
+    pub duree_turbo: f64
+    pub turbo: f64
+    pub sortie: f64
+    pub controle: f64
+    pub courbe: f64
+    pub amorce: f64
+    pub glissade: f64
+    pub fragilite: f64
+    pub temps_toit: f64
+    /// La pesanteur du moment, et la durée d'un pas.
+    pub pesanteur: f64
+    pub dt: f64
+}
+
+/// Ce que le joueur, ou le pilote, demande.
+@repr(C)
+@derive(Copy)
+pub struct Commandes {
+    pub volant: f64
+    pub gaz: f64
+    pub frein: f64
+    pub main: f64
+    pub saut: f64
+    pub haut: f64
+}
+
+/// Le caractère du véhicule : 1 partout pour une voiture ordinaire.
+@repr(C)
+pub struct Profil {
+    pub masse: f64
+    pub vitesse: f64
+    pub acceleration: f64
+    pub direction: f64
+    pub frein: f64
+    pub adherence: f64
+    pub roulis: f64
+    pub controle: f64
+    pub courbe: f64
+    pub angle: f64
+    pub charge: f64
+    pub turbo: f64
+}
+
+/// Ce que chaque roue doit faire : rendu à la physique.
+@repr(C)
+pub struct Roues {
+    pub braquage: f64
+    pub moteur: f64
+    pub frein_avant: f64
+    pub frein_arriere: f64
+    pub prise_avant: f64
+    pub prise_arriere: f64
+    pub roulis: f64
+    pub raideur: f64
+    pub amorti: f64
+}
+
+@repr(C)
+pub struct Auto {
+    pub p: solides.Vec3
+    pub q: solides.Quat
+    pub v: solides.Vec3
+    pub w: solides.Vec3
+    pub avant: solides.Vec3
+    pub haut: solides.Vec3
+    pub droite: solides.Vec3
+    /// Sa vitesse attendue : ce qui s'en écarte d'un coup est un choc.
+    pub prevue: solides.Vec3
+    pub masse: f64
+    pub mienne: f64
+    pub morte: f64
+    pub cmd: Commandes
+    pub profil: Profil
+    pub volant: f64
+    pub allure: f64
+    pub glisse: f64
+    /// Ce que le sol lui prend, hors de la route : de 0 à 1.
+    pub perte: f64
+    /// Combien de roues touchent ; depuis quand elle vole, roule, ou reste sur le dos.
+    pub au_sol: f64
+    pub temps_air: f64
+    pub temps_sol: f64
+    pub temps_dos: f64
+    pub sur_toit: f64
+    /// Quand la caisse a touché avant les roues ; -1 : jamais.
+    pub touche: f64
+    /// Le bouton de saut est tenu ; un appui récent attend encore ; elle a quitté le sol en sautant.
+    pub tenu: f64
+    pub demande: f64
+    pub saute: f64
+    /// Le temps pendant lequel ses pneus glissent, après une retombée ou un coup.
+    pub travers: f64
+    /// Le dérapage : sa charge, le palier atteint, son côté, le cap suivi ; puis la sortie, et la vitesse à y garder.
+    pub charge: f64
+    pub palier: f64
+    pub turbo: f64
+    pub sortie: f64
+    pub sens: f64
+    pub cap: f64
+    pub lance: f64
+    /// La figure en cours, ce qu'il en reste à tourner, et combien de chaque nom depuis le décollage.
+    pub figure: f64
+    pub reste: f64
+    pub faites: [f64; 4]
+    pub roues: Roues
+    /// Le palier du turbo qui vient de partir ; la combientième figure différente vient d'être lancée.
+    pub gagne: f64
+    pub varie: f64
+}
+
+/// Ce que la page doit montrer ou faire entendre.
+pub const SAUTE: u32 = 1
+pub const LANCE: u32 = 2
+pub const VARIE: u32 = 4
+pub const FINIE: u32 = 8
+pub const RATE: u32 = 16
+pub const PALIER: u32 = 32
+pub const ETINCELLE: u32 = 64
+pub const TURBO: u32 = 128
+pub const FLAMME: u32 = 256
+pub const GLISSE: u32 = 512
+
+priv fn plat(v: solides.Vec3) -> f64 { std.f64.hypot(v.x, v.z) }
+
+/// Un instant de conduite, avant chaque pas de physique.
+pub fn piloter(t: terrain.Terrain, r: Reglages, mut a: Auto) -> u32 {
+    let dt = r.dt
+    a.avant = solides.porter(a.q, solides.Vec3 { x: 1.0, y: 0.0, z: 0.0 })
+    a.haut = solides.porter(a.q, solides.Vec3 { x: 0.0, y: 1.0, z: 0.0 })
+    a.droite = solides.porter(a.q, solides.Vec3 { x: 0.0, y: 0.0, z: 1.0 })
+    a.allure = a.v.x * a.avant.x + a.v.y * a.avant.y + a.v.z * a.avant.z
+    a.glisse = std.f64.hypot(a.v.x - a.avant.x * a.allure, a.v.z - a.avant.z * a.allure)
+    let part = calcul.borner(std.f64.abs(a.allure) / pointe(r, a), 0.0, 1.0)
+    let sur_sol = calcul.borner(part / (1.0 - a.perte), 0.0, 1.5) // hors de la route, le sol colle : moins de reprise et de pointe
+    a.volant += (a.cmd.volant - a.volant) * calcul.vers(r.vivacite, dt)
+    mener(r, mut a, part, sur_sol)
+    retenir(r, mut a, part, sur_sol)
+    if a.mienne == 0.0 { return 0 }
+    // ce que le dérapage change à la vitesse n'est pas un choc
+    a.prevue = solides.Vec3 { x: a.prevue.x - a.v.x, y: a.prevue.y - a.v.y, z: a.prevue.z - a.v.z }
+    let signal = deraper(r, mut a)
+    a.prevue = solides.Vec3 { x: a.prevue.x + a.v.x, y: a.prevue.y + a.v.y, z: a.prevue.z + a.v.z }
+    let hauteur = a.p.y - terrain.sol(t, a.p.x, a.p.z, a.p.y)
+    signal = signal | voltiger(r, mut a, hauteur)
+    if a.figure != AUCUNE { return signal }
+    signal = signal | retomber(r, mut a, hauteur)
+    if a.au_sol == 0.0 && a.haut.y > 0.2 { // en l'air, elle se remet à plat ; les autres culbutent librement
+        let k = r.stabilite_air * dt
+        a.w.x += -a.haut.z * k - a.w.x * k * 0.5 // axe = haut × verticale
+        a.w.z += a.haut.x * k - a.w.z * k * 0.5
+        a.w.y -= a.volant * r.controle_air * dt
+    }
+    signal
+}
+
+/// Sa vitesse de pointe.
+priv fn pointe(r: Reglages, a: Auto) -> f64 { r.vitesse_max * a.profil.vitesse / 3.6 }
+
+/// Le moteur, les freins et les roues.
+priv fn mener(r: Reglages, mut a: Auto, part: f64, sur_sol: f64) {
+    let angle = -a.volant * a.profil.direction * calcul.radians(r.braquage + (r.braquage_vite - r.braquage) * std.f64.sqrt(part))
+    let reprise = r.acceleration * a.profil.acceleration
+    let freins = r.freinage * a.profil.frein
+    let epave = a.morte != 0.0
+    let pousse: f64 = 0.0
+    let frein: f64 = 1.5 // sans gaz, le moteur retient un peu
+    if epave {
+        frein = 0.0
+    } else if a.cmd.frein != 0.0 {
+        frein = 0.0
+        if a.allure > 1.0 { frein = freins } else { pousse = -reprise * 0.6 * (1.0 - calcul.borner(-a.allure / 12.0, 0.0, 1.0)) }
+    } else if a.cmd.gaz != 0.0 {
+        frein = if a.allure < -1.0 { freins } else { 0.0 }
+        pousse = reprise * (1.0 - a.perte) * std.f64.max(0.0, 1.0 - sur_sol * sur_sol)
+    }
+    let main = a.cmd.main != 0.0
+    let glissante = if a.travers > 0.0 { 0.12 } else { 1.0 }
+    let prise = r.adherence * a.profil.adherence
+    a.roues.braquage = if a.sens != 0.0 { // en dérapage, les roues contre-braquent
+        a.sens * std.f64.min(0.6, std.f64.atan2(a.glisse, std.f64.max(1.0, a.allure)) * 0.8)
+    } else {
+        angle
+    }
+    a.roues.moteur = pousse * a.masse / 4.0
+    a.roues.frein_avant = frein * a.masse * r.dt / 4.0
+    a.roues.frein_arriere = if main && a.cmd.gaz == 0.0 { freins * a.masse * r.dt / 4.0 } else { a.roues.frein_avant }
+    a.roues.prise_avant = prise * glissante
+    a.roues.prise_arriere = prise * (r.arriere * if main { r.derapage } else { 1.0 }) * glissante
+    a.roues.roulis = r.roulis * a.profil.roulis
+    a.roues.raideur = if epave { 0.0 } else { r.raideur } // une épave n'a plus de roues
+    a.roues.amorti = if epave { 0.0 } else { r.amorti * std.f64.sqrt(r.raideur) }
+}
+
+/// Le dérapage s'ouvre sans tête-à-queue et sans tuer la vitesse ; le sable, lui, la mange.
+priv fn retenir(r: Reglages, mut a: Auto, part: f64, sur_sol: f64) {
+    if a.au_sol > 2.0 && a.allure > 5.0 && a.sens == 0.0 {
+        let angle = std.f64.atan2(a.v.x * a.droite.x + a.v.y * a.droite.y + a.v.z * a.droite.z, a.allure)
+        let trop = std.f64.abs(angle) - calcul.radians(r.angle_derapage)
+        if trop > 0.0 { a.w.y -= (calcul.signe(angle) * trop * 40.0 + a.w.y * 6.0) * r.dt }
+    }
+    if a.au_sol != 0.0 && a.cmd.main != 0.0 && a.cmd.gaz != 0.0 && a.glisse > 2.0 {
+        let k = r.elan * r.dt * (1.0 - part) / (plat(a.v) + 1.0)
+        a.v.x += a.v.x * k
+        a.v.z += a.v.z * k
+    }
+    if a.perte != 0.0 && a.au_sol > 1.0 && sur_sol > 1.0 {
+        let k = 1.0 - std.f64.min(0.7, 3.0 * (sur_sol - 1.0)) * r.dt
+        a.v.x *= k
+        a.v.z *= k
+    }
+}
+
+/// Combien de temps pousse le turbo de chaque palier, en secondes.
+priv fn duree(palier: f64) -> f64 { if palier == 1.0 { 0.6 } else if palier == 2.0 { 1.1 } else { 1.7 } }
+
+/// Le dérapage charge un turbo : un palier de plus toutes les « charge » secondes, lâché en même temps que le bouton.
+priv fn deraper(r: Reglages, mut a: Auto) -> u32 {
+    let dt = r.dt
+    let vite = plat(a.v)
+    let signal: u32 = 0
+    if a.cmd.main != 0.0 && vite > 7.0 {
+        let angle = std.f64.atan2(a.glisse, a.allure)
+        if a.sens == 0.0 && a.au_sol > 1.0 && a.volant * a.cmd.volant > 0.0 && std.f64.abs(a.volant) > 0.2 { // le côté est choisi, jusqu'à la relâche
+            a.sens = calcul.signe(a.volant)
+            a.cap = std.f64.atan2(-a.v.z, a.v.x)
+        }
+        if a.sens != 0.0 { guider(r, mut a, vite) }
+        if a.au_sol > 1.0 && angle > 0.14 { a.charge += dt }
+        let palier = std.f64.min(3.0, std.f64.floor(a.charge / (r.charge * a.profil.charge)))
+        if palier > a.palier {
+            a.palier = palier
+            signal = PALIER
+        }
+        if a.au_sol != 0.0 { signal = signal | ETINCELLE }
+    } else if a.charge != 0.0 || a.sens != 0.0 {
+        if vite > 7.0 && a.allure > 3.0 {
+            a.sortie = 0.7
+            a.lance = vite
+        }
+        if a.palier > 0.0 {
+            a.turbo = duree(a.palier) * r.duree_turbo
+            a.gagne = a.palier
+            signal = TURBO
+        }
+        a.charge = 0.0
+        a.palier = 0.0
+        a.sens = 0.0
+    }
+    if a.au_sol == 0.0 { return signal }
+    if a.sortie > 0.0 { sortir(r, mut a) }
+    if a.turbo > 0.0 {
+        a.turbo -= dt
+        let k = r.turbo * a.profil.turbo * dt * calcul.borner(1.5 - a.allure / pointe(r, a), 0.0, 1.0)
+        a.v.x += a.avant.x * k
+        a.v.y += a.avant.y * k
+        a.v.z += a.avant.z * k
+        signal = signal | FLAMME
+    }
+    signal
+}
+
+/// Fin du dérapage : elle repart là où pointe le capot, sans que les pneus mangent la vitesse.
+priv fn sortir(r: Reglages, mut a: Auto) {
+    a.sortie -= r.dt
+    let cote = (a.v.x * a.droite.x + a.v.z * a.droite.z) * calcul.vers(9.0, r.dt)
+    a.v.x -= a.droite.x * cote
+    a.v.z -= a.droite.z * cote
+    let permis = 1.2 * std.f64.abs(a.volant) // elle finit de pivoter, sinon elle repart en travers
+    a.w.y += (calcul.borner(a.w.y, -permis, permis) - a.w.y) * calcul.vers(12.0, r.dt)
+    let l = plat(a.v)
+    let vise = a.lance * r.sortie
+    if a.cmd.frein != 0.0 || a.allure < 2.0 {
+        a.sortie = 0.0
+    } else if l < vise {
+        a.v.x *= vise / l
+        a.v.z *= vise / l
+    }
+}
+
+/// En dérapage, le volant règle la courbe et l'angle : vers l'intérieur on serre, vers l'extérieur on élargit.
+priv fn guider(r: Reglages, mut a: Auto, vite: f64) {
+    let cap = std.f64.atan2(-a.v.z, a.v.x)
+    let tourne = calcul.replier(cap - a.cap) / r.dt // ce que les pneus viennent de faire
+    a.cap = cap
+    if a.au_sol < 2.0 { return }
+    let dose = 1.0 + calcul.borner(r.controle * a.profil.controle, 0.0, 0.9) * a.volant * a.sens
+    let courbe = -a.sens * std.f64.min(1.2, r.courbe * a.profil.courbe / vite) * dose
+    a.cap = cap + calcul.borner(courbe - tourne, -2.0, 2.0) * r.dt
+    a.v.x = std.f64.cos(a.cap) * vite
+    a.v.z = -std.f64.sin(a.cap) * vite
+    let angle = -a.sens * std.f64.atan2(a.v.x * a.droite.x + a.v.z * a.droite.z, a.allure)
+    let vise = calcul.radians(r.angle_derapage * a.profil.angle) * dose
+    a.w.y += (courbe - a.sens * calcul.borner((vise - angle) * r.amorce, -3.0, 3.0) - a.w.y) * calcul.vers(14.0, r.dt)
+}
+
+// ---------- Le saut et les figures ----------
+
+/// Le rang du nom d'une figure dans `faites`.
+priv fn nom(figure: f64) -> u64 { std.f64.min(3.0, figure - 1.0).to_u64() }
+
+/// Combien de figures depuis le décollage, et combien de noms différents.
+pub fn combien(a: Auto) -> f64 { a.faites[0] + a.faites[1] + a.faites[2] + a.faites[3] }
+
+priv fn differentes(a: Auto) -> f64 {
+    let n: f64 = 0.0
+    for k in 0..4 { if a.faites[k] > 0.0 { n += 1.0 } }
+    n
+}
+
+priv fn oublier(mut a: Auto) {
+    a.figure = AUCUNE
+    a.faites = [0.0; 4]
+}
+
+priv fn manquer(mut a: Auto) -> u32 {
+    a.w = solides.Vec3 { x: 0.5 * a.w.x, y: 0.5 * a.w.y, z: 0.5 * a.w.z }
+    oublier(mut a)
+    RATE
+}
+
+/// Le pouce choisit : rien, une toupie ; de haut en bas, un salto ; de côté, un tonneau.
+priv fn choisir(c: Commandes) -> f64 {
+    let x = std.f64.abs(c.volant)
+    let y = std.f64.abs(c.haut)
+    if std.f64.max(x, y) < 0.35 { return TOUPIE }
+    if y > x { return if c.haut > 0.0 { SALTO_AVANT } else { SALTO_ARRIERE } }
+    if c.volant > 0.0 { TONNEAU } else { TONNEAU_GAUCHE }
+}
+
+/// Un seul bouton : au sol il saute, en l'air il lance une figure, un tour complet choisi par le pouce gauche.
+/// Tenu, il enchaîne. Rien n'est gagné avant d'être retombé sur ses roues ; toucher le sol en pleine figure la rate.
+priv fn voltiger(r: Reglages, mut a: Auto, hauteur: f64) -> u32 {
+    let signal: u32 = 0
+    if a.cmd.saut != 0.0 && a.tenu == 0.0 { a.demande = 0.3 } // un appui un peu trop tôt compte quand même
+    a.tenu = a.cmd.saut
+    a.demande -= r.dt
+    if a.demande > 0.0 && a.au_sol > 2.0 && a.temps_sol > 0.3 && a.haut.y > 0.6 {
+        let elan = std.f64.max(0.0, r.saut - std.f64.max(0.0, a.v.y) * 0.3)
+        a.demande = 0.0
+        a.saute = 1.0
+        a.temps_sol = 0.0
+        a.v.y += elan
+        a.prevue.y += elan
+        signal = SAUTE
+    }
+    if a.figure == AUCUNE && a.temps_air > 0.1 && hauteur > 1.5 && (a.demande > 0.0 || combien(a) > 0.0 && a.cmd.saut != 0.0) {
+        a.demande = 0.0
+        a.figure = choisir(a.cmd)
+        a.reste = 2.0 * PI
+        signal = signal | LANCE
+        if r.boost_air != 0.0 && combien(a) > 0.0 && a.faites[nom(a.figure)] == 0.0 {
+            varier(r, mut a, differentes(a) + 1.0)
+            signal = signal | VARIE
+        }
+    }
+    if a.figure == AUCUNE {
+        if combien(a) > 0.0 && a.au_sol == 0.0 && a.haut.y < 0.4 && hauteur < 1.0 { return signal | manquer(mut a) }
+        return signal
+    }
+    if a.au_sol != 0.0 || a.touche > 0.0 || hauteur < 0.7 { return signal | manquer(mut a) }
+    let vite = std.f64.min(2.0 * PI / r.duree_figure, a.reste / r.dt)
+    let axe = if a.figure == TOUPIE { a.haut } else if a.figure >= TONNEAU { a.avant } else { a.droite }
+    let sens = if a.figure == SALTO_AVANT || a.figure == TONNEAU_GAUCHE { -1.0 } else { 1.0 }
+    a.w = solides.Vec3 { x: axe.x * sens * vite, y: axe.y * sens * vite, z: axe.z * sens * vite }
+    a.reste -= vite * r.dt
+    if a.reste < 0.0001 {
+        a.faites[nom(a.figure)] += 1.0
+        a.figure = AUCUNE
+        a.w = solides.Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+        signal = signal | FINIE
+    }
+    signal
+}
+
+/// La n-ième figure différente d'un même vol est lancée : une poussée de plus en plus forte, et de quoi la finir.
+priv fn varier(r: Reglages, mut a: Auto, n: f64) {
+    let plate = plat(a.v)
+    let l = if plate == 0.0 { 1.0 } else { plate }
+    let k = r.boost_air * (0.5 + n / 4.0) * calcul.borner(1.8 - l / pointe(r, a), 0.0, 1.0)
+    let x = a.v.x / l
+    let z = a.v.z / l
+    a.v.x += x * k
+    a.v.z += z * k
+    a.v.y = std.f64.max(a.v.y + 3.0, 3.5)
+    a.prevue = a.v
+    a.varie = n
+}
+
+/// Retombée en travers, ou coup reçu : les pneus glissent le temps que le capot se remette dans le sens de la marche.
+/// Retombée sur le flanc : la voiture bascule sur ses roues au lieu de s'arrêter couchée.
+priv fn retomber(r: Reglages, mut a: Auto, hauteur: f64) -> u32 {
+    let vite = plat(a.v)
+    if a.au_sol == 0.0 && a.haut.y < 0.6 && a.haut.y > -0.8 && vite > 4.0 && hauteur < 1.7 {
+        let penche = plat(a.haut)
+        let l = if penche == 0.0 { 1.0 } else { penche }
+        let k = calcul.vers(12.0, r.dt)
+        a.w.x += (-a.haut.z / l * r.redresse - a.w.x) * k
+        a.w.z += (a.haut.x / l * r.redresse - a.w.z) * k
+    }
+    if a.travers <= 0.0 || a.au_sol == 0.0 { return 0 }
+    let derive = std.f64.atan2(a.v.x * a.droite.x + a.v.z * a.droite.z, a.allure)
+    a.travers -= r.dt
+    if std.f64.abs(derive) < 0.12 || vite < 4.0 || a.sens != 0.0 {
+        a.travers = 0.0
+        return 0
+    }
+    a.w.y += (calcul.borner(-derive * 4.0, -r.rattrape, r.rattrape) - a.volant * 0.8 - a.w.y) * calcul.vers(10.0, r.dt)
+    GLISSE
+}
+
+// ---------- Après chaque pas : chocs et réceptions ----------
+
+/// Ce qui vient d'arriver à la voiture, et quand ; puis ce que l'on en conclut.
+@repr(C)
+pub struct Instant {
+    /// Où en est le constat : 0, les chocs ; 1, la réception ; 2, où elle en est ; 3, les bords du monde ; 4, fini.
+    pub etape: f64
+    pub heure: f64
+    /// Combien de roues touchent, et la pente du sol sous la première.
+    pub contacts: f64
+    pub normale: solides.Vec3
+    /// Le dernier choc entre voitures ; il y en a un en ce moment même.
+    pub dernier_heurt: f64
+    pub heurt: f64
+    /// Quand elle a cogné, quand je l'ai touchée, quand elle a été écrasée, quand elle a été reposée.
+    pub cogne: f64
+    pub heurte: f64
+    pub ecrasee: f64
+    pub reposee: f64
+    /// La force du mur qu'elle vient de toucher.
+    pub mur: f64
+    /// Rendus : la force du choc, ce qu'il me coûte, la force de la réception, la durée du vol, et ce vol sans le saut.
+    pub force: f64
+    pub degats: f64
+    pub reception: f64
+    pub vol: f64
+    pub net: f64
+}
+
+/// Le choc abîme ma voiture.
+pub const ABIME: u32 = 1
+pub const CHOC: u32 = 2
+/// Je l'ai envoyée dans un mur.
+pub const ECRASE: u32 = 4
+/// Les roues retouchent le sol après un vrai vol.
+pub const RECOIT: u32 = 8
+/// Retombée : sur ses roues après des figures, après un beau vol, ou ratée.
+pub const FIGURES: u32 = 16
+pub const VOL: u32 = 32
+pub const TOMBE: u32 = 64
+/// Elle est sur le toit, à mon crédit ; elle y reste trop longtemps ; elle a quitté le monde.
+pub const TOIT: u32 = 128
+pub const REDRESSER: u32 = 256
+pub const PERDUE: u32 = 512
+
+priv fn par_moi(i: Instant) -> bool { i.heure - i.heurte < 4.0 }
+
+/// Étape par étape, jusqu'à ce qu'il y ait quelque chose à dire : la page répond (un choc peut détruire la voiture, une remise
+/// en place la déplacer), puis rappelle pour la suite. Quand tout est dit, `etape` vaut 4.
+pub fn constater(r: Reglages, mut a: Auto, mut i: Instant) -> u32 {
+    let signal: u32 = 0
+    while i.etape < 4.0 && signal == 0 {
+        signal = if i.etape == 0.0 { encaisser(r, mut a, mut i) } else if i.etape == 1.0 { recevoir(r, mut a, mut i) } else if i.etape == 2.0 { suivre(r, mut a, i) } else { contenir(mut a, i) }
+        i.etape += 1.0
+    }
+    signal
+}
+
+/// Un choc de carrosserie change la vitesse d'un seul coup ; les suspensions, non.
+priv fn encaisser(r: Reglages, mut a: Auto, mut i: Instant) -> u32 {
+    let signal: u32 = 0
+    let moi = a.mienne != 0.0
+    let dx = a.v.x - a.prevue.x
+    let dy = a.v.y - a.prevue.y + r.pesanteur * r.dt
+    let dz = a.v.z - a.prevue.z
+    i.force = std.f64.sqrt(dx * dx + dy * dy + dz * dz)
+    let seul = i.heure - i.dernier_heurt > 0.15 && i.heurt == 0.0
+    if moi && i.force > 4.0 && seul && i.heure - i.cogne > 0.2 { // un mur coûte plus cher qu'un adversaire
+        i.degats = (i.force - 3.0) * 0.011 * r.fragilite / std.f64.sqrt(a.profil.masse)
+        signal = ABIME
+    }
+    if moi && (i.force > 1.3 || i.heurt != 0.0) { a.sortie = 0.0 } // un vrai choc doit arrêter la voiture
+    if i.force > 1.3 && seul { signal = signal | CHOC }
+    if i.mur > 5.0 && par_moi(i) && a.morte == 0.0 && i.heure - i.ecrasee > 1.0 { signal = signal | ECRASE }
+    signal
+}
+
+/// Retour au sol : était-ce un beau vol, des figures réussies, ou ratées ?
+priv fn recevoir(r: Reglages, mut a: Auto, mut i: Instant) -> u32 {
+    if i.contacts == 0.0 { return 0 }
+    let signal: u32 = 0
+    if a.temps_air > 0.25 && a.morte == 0.0 {
+        i.reception = std.f64.abs(a.prevue.x * i.normale.x + a.prevue.y * i.normale.y + a.prevue.z * i.normale.z)
+        signal = RECOIT
+    }
+    if a.mienne == 0.0 || a.temps_air <= 0.2 { return signal }
+    let roule = a.touche > 0.0 && i.heure - a.touche > 0.15 // arrivée sur le toit ou le flanc : ni vol, ni figure
+    i.net = a.temps_air - if a.saute != 0.0 { 2.0 * r.saut / r.pesanteur } else { 0.0 } // le saut lui-même ne compte pas
+    i.vol = if i.net > 0.7 && a.haut.y > 0.5 && !roule { a.temps_air } else { 0.0 }
+    a.travers = r.glissade
+    if combien(a) > 0.0 && a.figure == AUCUNE {
+        if !roule && a.haut.y >= 0.6 { return signal | FIGURES }
+        let _ = manquer(mut a)
+        return signal | TOMBE
+    }
+    if i.vol > 0.0 { signal | VOL } else { signal }
+}
+
+/// Depuis quand elle vole, roule, ou reste sur le dos.
+priv fn suivre(r: Reglages, mut a: Auto, i: Instant) -> u32 {
+    let signal: u32 = 0
+    let moi = a.mienne != 0.0
+    a.au_sol = i.contacts
+    if a.au_sol > 0.0 {
+        a.touche = -1.0
+        if a.temps_air > 0.2 { a.saute = 0.0 }
+        a.temps_air = 0.0
+        a.temps_sol += r.dt
+    } else {
+        a.temps_air += r.dt
+        a.temps_sol = 0.0
+    }
+    if !moi && a.haut.y < 0.3 && a.sur_toit == 0.0 {
+        a.sur_toit = 1.0
+        if par_moi(i) && a.morte == 0.0 { signal = TOIT }
+    }
+    if a.haut.y > 0.6 { a.sur_toit = 0.0 }
+    a.temps_dos = if a.haut.y < 0.3 && std.f64.sqrt(a.v.x * a.v.x + a.v.y * a.v.y + a.v.z * a.v.z) < 2.0 { a.temps_dos + r.dt } else { 0.0 }
+    if a.temps_dos > (if moi { 1.5 } else { r.temps_toit }) && a.morte == 0.0 { signal = signal | REDRESSER }
+    signal
+}
+
+priv fn contenir(mut a: Auto, i: Instant) -> u32 {
+    if std.f64.abs(a.p.x) > MUR && a.p.x * a.v.x > 0.0 { a.v.x *= -0.3 }
+    if std.f64.abs(a.p.z) > MUR && a.p.z * a.v.z > 0.0 { a.v.z *= -0.3 }
+    if a.v.y > 2.0 && i.heure - i.reposee < 0.5 { a.v.y = 2.0 } // vient d'être reposée : rien ne la lance en l'air
+    a.prevue = a.v
+    if a.p.y < -10.0 || std.f64.max(std.f64.abs(a.p.x), std.f64.abs(a.p.z)) > BORD { PERDUE } else { 0 }
+}

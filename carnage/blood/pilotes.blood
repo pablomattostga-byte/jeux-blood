@@ -118,16 +118,10 @@ struct Plan {
     signal: u32
 }
 
-priv fn borner(x: f64, a: f64, b: f64) -> f64 { std.f64.min(b, std.f64.max(a, x)) }
-
-priv fn signe(x: f64) -> f64 { if x < 0.0 { -1.0 } else if x > 0.0 { 1.0 } else { 0.0 } }
-
 /// Son côté, ou la droite si elle est juste en face.
 priv fn cote_de(x: f64) -> f64 { if x < 0.0 { -1.0 } else { 1.0 } }
 
 priv fn arrondir(x: f64) -> f64 { std.f64.floor(x + 0.5) }
-
-priv fn vrai(b: bool) -> f64 { if b { 1.0 } else { 0.0 } }
 
 priv fn ecart(a: solides.Vec3, b: solides.Vec3) -> f64 {
     let x = b.x - a.x
@@ -176,7 +170,7 @@ priv fn decider(t: terrain.Terrain, c: Course, mut v: Pilote) -> Plan {
     }
     let portee = k.portee * c.agressivite * hargneux
     let sienne = std.f64.max(0.0, c.proie.allure)
-    let meute = borner(1.0 - devant(t, v, c.proie) / 250.0 * c.groupe, 0.7, 1.45) // celles de derrière forcent, celles de devant lèvent le pied
+    let meute = calcul.borner(1.0 - devant(t, v, c.proie) / 250.0 * c.groupe, 0.7, 1.45) // celles de derrière forcent, celles de devant lèvent le pied
     let plan = Plan {
         voie: if nom == ZINZIN { 6.5 * std.f64.sin(c.heure * 1.2 + v.numero) } else { v.voie },
         vite: c.croisiere * v.vitesse * c.durete_allure * meute * (0.6 + 0.4 * v.vie),
@@ -188,7 +182,7 @@ priv fn decider(t: terrain.Terrain, c: Course, mut v: Pilote) -> Plan {
     if v.fuyard != 0.0 && v.piste == AUCUNE { // le fuyard force quand on le colle, et souffle quand il a semé le joueur
         v.attaque = 0.0
         plan.voie = 5.0 * std.f64.sin(c.heure * 0.9)
-        plan.vite = c.croisiere * borner(1.42 - dist / 170.0, 0.8, 1.3) * (0.75 + 0.25 * v.vie)
+        plan.vite = c.croisiere * calcul.borner(1.42 - dist / 170.0, 0.8, 1.3) * (0.75 + 0.25 * v.vie)
         return plan
     }
     if v.attaque != 0.0 {
@@ -208,10 +202,10 @@ priv fn decider(t: terrain.Terrain, c: Course, mut v: Pilote) -> Plan {
     }
     let attaque = v.attaque != 0.0
     if v.piste != AUCUNE { // sur sa trace : elle revient vite à sa hauteur, puis fonce
-        plan.voie = borner(v.voie, -3.0, 3.0)
+        plan.voie = calcul.borner(v.voie, -3.0, 3.0)
         plan.droit = attaque && dist < 24.0 && nom != FROUSSARD
         if v.piste == c.proie.piste {
-            plan.vite = if face { 24.0 } else if dist < 24.0 && !plan.droit { sienne } else { borner(sienne + 10.0, 18.0, 42.0) }
+            plan.vite = if face { 24.0 } else if dist < 24.0 && !plan.droit { sienne } else { calcul.borner(sienne + 10.0, 18.0, 42.0) }
         }
         return plan
     }
@@ -242,7 +236,7 @@ priv fn attaquer(nom: f64, avance: f64, cote: f64, dist: f64, sienne: f64, j: Pr
         }
     } else if nom == CRAMPON { // il se met à sa hauteur et le pousse de côté
         plan.voie = j.voie + cote * 3.4
-        plan.vite = sienne - borner(avance * 0.9, -13.0, 10.0)
+        plan.vite = sienne - calcul.borner(avance * 0.9, -13.0, 10.0)
         plan.droit = std.f64.abs(avance) < 3.0
     } else if nom == BOUCHON { // il passe devant et le bloque
         plan.voie = j.voie
@@ -327,7 +321,7 @@ priv fn angle_vers(t: terrain.Terrain, v: Pilote, i: f64, voie: f64) -> f64 {
     let cap: f64 = 0.0
     if v.piste != AUCUNE {
         let l = v.piste.to_u64()
-        let k = borner(i, 0.0, t.pistes[l].nombre.to_f64() - 1.0).to_u64()
+        let k = calcul.borner(i, 0.0, t.pistes[l].nombre.to_f64() - 1.0).to_u64()
         q = terrain.point_piste(t, l, k)
         cap = terrain.cap_piste(t, l, k)
     } else {
@@ -370,14 +364,14 @@ pub fn conduire(t: terrain.Terrain, c: Course, mut v: Pilote) -> u32 {
     let route = v.piste == AUCUNE
     let s = if route { v.sens_route } else { v.sens_piste }
     if route { progresser(t, mut v) }
-    let voie = borner(plan.voie, -7.0, 7.0)
+    let voie = calcul.borner(plan.voie, -7.0, 7.0)
     if route && s > 0.0 && !plan.droit { // montée par la rampe, elle suit la passerelle jusqu'au bout
         let d = terrain.tablier(t, v.p.x, v.p.z, v.p.y, false)
         if d != terrain.RIEN {
-            let q = terrain.suite(t, d.to_u64(), borner(voie, -4.0, 4.0))
+            let q = terrain.suite(t, d.to_u64(), calcul.borner(voie, -4.0, 4.0))
             v.etape = terrain.a_hauteur(t, d.to_u64())
-            v.volant = borner(angle(v, q.x, q.z) * 1.8, -1.0, 1.0)
-            v.gaz = vrai(vite < std.f64.max(16.0, plan.vite))
+            v.volant = calcul.borner(angle(v, q.x, q.z) * 1.8, -1.0, 1.0)
+            v.gaz = calcul.vrai(vite < std.f64.max(16.0, plan.vite))
             return plan.signal
         }
     }
@@ -395,12 +389,12 @@ pub fn conduire(t: terrain.Terrain, c: Course, mut v: Pilote) -> u32 {
     v.recule -= c.dt
     if v.recule > 0.0 {
         v.frein = 1.0
-        v.volant = -signe(a)
+        v.volant = -calcul.signe(a)
         return plan.signal
     }
-    v.volant = borner(a * 1.8, -1.0, 1.0)
-    v.frein = vrai(virage > 0.6 && vite > 17.0 * v.vitesse || vite > plan.vite + 4.0)
-    v.gaz = vrai(v.frein == 0.0 && vite < plan.vite)
+    v.volant = calcul.borner(a * 1.8, -1.0, 1.0)
+    v.frein = calcul.vrai(virage > 0.6 && vite > 17.0 * v.vitesse || vite > plan.vite + 4.0)
+    v.gaz = calcul.vrai(v.frein == 0.0 && vite < plan.vite)
     v.bloquee = if v.gaz != 0.0 && vite < 1.0 && v.debout > 0.3 { v.bloquee + c.dt } else { 0.0 }
     if v.bloquee > 1.5 {
         v.recule = 1.2

@@ -110,8 +110,6 @@ pub fn tirer(mut graine: u32) -> f64 {
     (t ^ t >> 14).to_f64() / 4294967296.0
 }
 
-priv fn borner(x: f64, a: f64, b: f64) -> f64 { std.f64.min(b, std.f64.max(a, x)) }
-
 /// De 0 à 1, en douceur aux deux bouts.
 priv fn doux(k: f64) -> f64 { k * k * (3.0 - 2.0 * k) }
 
@@ -304,8 +302,8 @@ pub fn relever(mut t: Terrain, graine: u32, relief: f64) {
             let bosses = std.f64.max(0.0, 11.0 * std.f64.sin(x / 42.0 + a[2]) * std.f64.sin(z / 47.0 + a[3]) + 4.0 * std.f64.sin(x / 24.0 + z / 31.0 + a[4]) + 2.0 * std.f64.sin(z / 17.0 + a[5]))
             let bx = std.f64.max(0.0, std.f64.abs(x) - BORD)
             let bz = std.f64.max(0.0, std.f64.abs(z) - BORD)
-            let k = borner((std.f64.sqrt(sur_route(t, x, z).d) - 10.0) / 40.0, 0.0, 1.0)
-            let e = borner((std.f64.sqrt(sur_piste(t, x, z, RIEN).d) - 6.0) / 34.0, 0.0, 1.0) // une piste garde le quart des bosses
+            let k = calcul.borner((std.f64.sqrt(sur_route(t, x, z).d) - 10.0) / 40.0, 0.0, 1.0)
+            let e = calcul.borner((std.f64.sqrt(sur_piste(t, x, z, RIEN).d) - 6.0) / 34.0, 0.0, 1.0) // une piste garde le quart des bosses
             t.niveaux[i * COTE + j] = calme + relief * bosses * doux(k) * (0.25 + 0.75 * doux(e)) + (bx * bx + bz * bz) / 60.0
         }
     }
@@ -313,8 +311,8 @@ pub fn relever(mut t: Terrain, graine: u32, relief: f64) {
 
 /// La hauteur du relief, lue sur les mêmes triangles que la physique et l'image.
 pub fn hauteur(t: Terrain, x: f64, z: f64) -> f64 {
-    let a = borner((x + DEMI) / CASE, 0.0, 159.999)
-    let b = borner((DEMI - z) / CASE, 0.0, 159.999)
+    let a = calcul.borner((x + DEMI) / CASE, 0.0, 159.999)
+    let b = calcul.borner((DEMI - z) / CASE, 0.0, 159.999)
     let i = a.to_u64()
     let j = b.to_u64()
     let f = a - i.to_f64()
@@ -381,7 +379,7 @@ pub fn dresser(mut t: Terrain, de: i64, a: i64, cote: f64, rampe: f64, trou: f64
             somme += lisse[j]
             combien += 1.0
         }
-        let e = borner((i.to_f64() - 1.0) / 5.0, 0.0, 1.0) // l'arrivée du saut est à plat, au niveau de la rampe
+        let e = calcul.borner((i.to_f64() - 1.0) / 5.0, 0.0, 1.0) // l'arrivée du saut est à plat, au niveau de la rampe
         r.y[i] = std.f64.max(depart, depart + (somme / combien - depart) * e)
     }
     let vide: u64 = if trou > 0.0 { std.f64.round(trou * n.to_f64()).to_u64() } else { n + 9 }
