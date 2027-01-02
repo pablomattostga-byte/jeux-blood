@@ -43,6 +43,7 @@ priv fn mettre_en_scene(mut j: Jeu, scene: u32, graine: u32) {
         24 => patienter_au_depart(mut j)
         25 => changer_de_mode(mut j)
         26 => tourner_autour(mut j)
+        27 => peser_contre_lui(mut j)
         _ => assert false
     }
 }
@@ -747,7 +748,7 @@ test "un méga-boss ne perd de vie qu'à son point faible, et seulement à déco
 }
 
 priv fn s_acharner(mut j: Jeu) {
-    let genre = 1.0 + parmi(mut j, 3.0).to_f64()
+    let genre = 1.0 + parmi(mut j, 4.0).to_f64()
     j.carte = repaire(j, genre).to_u64()
     j.progres.circuit = j.carte.to_f64()
     j.partie.mission = BOSS
@@ -781,7 +782,44 @@ test "le point faible est toujours là où l'on vise : devant personne n'y est, 
     assert !au_bon_endroit(MOISSONNEUSE, vec(9.0, 1.0, 0.0)) && au_bon_endroit(MOISSONNEUSE, vec(-8.0, 1.0, 2.0)) && !au_bon_endroit(MOISSONNEUSE, vec(0.0, 1.0, 3.4))
     assert !au_bon_endroit(EXCAVATRICE, vec(-16.0, 1.0, 0.0)) && au_bon_endroit(EXCAVATRICE, vec(-15.0, 4.0, 3.0)) && !au_bon_endroit(EXCAVATRICE, vec(21.0, 4.0, 0.0))
     assert !au_bon_endroit(TRACTOPELLE, vec(7.0, 1.0, 0.0)) && au_bon_endroit(TRACTOPELLE, vec(3.4, 1.0, 1.0)) && !au_bon_endroit(TRACTOPELLE, vec(-6.0, 1.0, 0.0))
+    assert au_bon_endroit(TOMBEREAU, vec(6.0, 2.0, 1.0)) && !au_bon_endroit(TOMBEREAU, vec(-6.0, 2.0, 0.0)) && !au_bon_endroit(TOMBEREAU, vec(0.0, 2.0, 4.6))
     assert contrepoids(1.0) == 3 && contrepoids(0.66) == 2 && contrepoids(0.3) == 1 && contrepoids(0.0) == 0
+}
+
+test "le tombereau : un coup de face dépense le poids et l'arrête, puis les caissons de son terrain reviennent, et eux seuls" (seed: u64, mut random: std.Tape) {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(27, au_hasard(mut random)) }
+}
+
+priv fn peser_contre_lui(mut j: Jeu) {
+    let k = repaire(j, TOMBEREAU).to_u64()
+    j.carte = k
+    j.partie.mission = BOSS
+    j.boss.genre = TOMBEREAU
+    j.boss.vie = 1.0
+    j.nb_objets = 2
+    for i in 0..2 {
+        j.objets[i].nom = CAISSON
+        j.objets[i].casse = 1.0
+        j.objets[i].x = j.livre.circuits[k].lieu.x + i.to_f64() * 500.0
+        j.objets[i].z = j.livre.circuits[k].lieu.z
+    }
+    j.leger = j.autos[MOI].f.clone()
+    j.pouvoirs[LOURD] = 9.0
+    for _ in 0..1200 { remettre_les_caissons(mut j, PAS) }
+    assert j.objets[0].casse == 1.0 // tant que le poids dure, rien ne revient
+    j.boss.etat = B_CHARGE
+    j.boss.ouvert = 1.0
+    j.boss.juste = 1.0
+    j.boss.force = 10.0 + tirage(mut j) * 200.0
+    encaisser_boss(mut j)
+    assert j.boss.vie < 1.0 && j.boss.etat == B_FUME && !actif(j, LOURD)
+    for _ in 0..590 { remettre_les_caissons(mut j, PAS) }
+    assert j.objets[0].casse == 1.0
+    for _ in 0..20 { remettre_les_caissons(mut j, PAS) }
+    assert j.objets[0].casse == 0.0 && j.objets[1].casse == 1.0
+    for r in 0..30 { assert dans_le_caisson(TOMBEREAU, r) == LOURD && dans_le_caisson(0.0, r) < PROPRES }
 }
 
 test "un méga-boss immobile pendant le décompte part quand même" {

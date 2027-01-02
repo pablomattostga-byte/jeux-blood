@@ -7,7 +7,7 @@ import { grener } from './matieres.js';
 
 const haut = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), v = new THREE.Vector3(), k3 = new THREE.Vector3(), pose = new THREE.Matrix4();
 const engins = new Map(); let engin = null, reflets = null; // par sorte : gardé une fois construit
-const FROID = new THREE.Color('#1c100c'), CHAUD = new THREE.Color(3.2, 0.75, 0.12);
+const FROID = new THREE.Color('#1c100c'), CHAUD = new THREE.Color(3.2, 0.75, 0.12), ETEINT = new THREE.Color('#8a8270'), ALLUME = new THREE.Color(3.4, 3, 2.1);
 const POIDS = [-4, 0, 4]; // les contrepoids de l'excavatrice, dans l'ordre où ils sont comptés
 
 const tole = () => Object.assign(grener(etage.reflets ? new THREE.MeshStandardMaterial({ vertexColors: true }) : new THREE.MeshLambertMaterial({ vertexColors: true }), { echelle: 0.16, force: 0.9, bosse: 0.012, tole: true }), { side: THREE.DoubleSide });
@@ -19,6 +19,8 @@ function construire(genre, modele) {
   const o = { genre, tout, tourelle, toles, mobiles: e.mobiles.map(m => ({ ...m, forme: ajouter(m.pieces, m.tourelle ? tourelle : tout, m.ou) })) };
   if (e.poids) o.poids = POIDS.map(z => ajouter(e.poids, tourelle, [-16, 5.9, z]));
   if (e.braise) { o.braise = new THREE.Mesh(modele(e.braise.flat(9)), new THREE.MeshBasicMaterial()); tout.add(o.braise); }
+  if (e.feux) { o.feux = new THREE.Mesh(modele(e.feux.flat(9)), new THREE.MeshBasicMaterial()); tout.add(o.feux); }
+  if (e.benne) { o.benne = new THREE.Group(); o.benne.position.set(-5.5, 4.6, 0); ajouter(e.benne, o.benne); tout.add(o.benne); }
   if (e.godet) {
     o.godet = ajouter(e.godet); o.leviers = [1.55, -1.55].map(z => ajouter(e.levier, tout, [0, 0, z])); o.verins = [1.9, -1.9].map(z => ajouter(e.verin, tout, [0, 0, z]));
     o.pelle = new THREE.Group(); o.pelle.position.set(-6.9, 3.4, 0); ajouter(e.pelle, o.pelle); tout.add(o.pelle);
@@ -87,6 +89,7 @@ export function dessinerBoss(dt, camera, { modele, troupeau, sec }) {
     else m.forme.rotation.z = m.nom === 'godets' ? -boss.rouleau : m.nom === 'vis' ? -boss.rouleau * 2 : -boss.rouleau;
   }
   if (e.braise) e.braise.material.color.copy(FROID).lerp(CHAUD, Math.max(0, boss.chaleur - 0.25) / 0.75 * (0.85 + 0.15 * Math.sin(boss.t * 17)) * (boss.etat === 9 ? 0.5 : 1));
+  if (e.benne) { e.benne.rotation.z = 0.85 * boss.outil; e.feux.material.color.copy(ETEINT).lerp(ALLUME, boss.etat === 1 ? (boss.t * 6 % 1 < 0.6 ? 1 : 0.2) : boss.etat === 2 ? 1 : 0.12); }
   if (e.poids) e.poids.forEach((m, i) => { m.visible = i < Math.ceil(boss.vie * 3 - 0.001); m.rotation.x = Math.sin(boss.rouleau + i) * 0.03 - boss.vire * 0.09; m.rotation.z = Math.sin(boss.rouleau * 2 + i * 2) * 0.015; });
   if (e.godet) {
     const o = boss.outil, x = 6.6 - 0.8 * o, y = 1.7 + 6 * o, pied = [0.6, 4.3], bout = [x - 1.3, y + 0.1];

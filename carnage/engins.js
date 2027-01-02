@@ -1,4 +1,4 @@
-// Les trois méga-boss, à leur vraie taille : une moissonneuse-batteuse, une excavatrice à godets, un tractopelle. Des formes calculées (formes.js) : ni règle, ni scène.
+// Les quatre méga-boss, à leur vraie taille : une moissonneuse-batteuse, une excavatrice à godets, un tractopelle, un tombereau de mine. Des formes calculées (formes.js) : ni règle, ni scène.
 // Devant, c'est x ; à droite, z ; le sol, y = 0. Chaque partie mobile est à part, autour de son propre axe.
 import { nappe, tube, tour, boule, pave, decoupe, place, deux, alea } from './formes.js';
 const { sin, cos, PI, hypot, atan2 } = Math, suite = (n, f) => Array.from({ length: n }, (_, i) => f(i));
@@ -106,7 +106,35 @@ function tractopelle() {
     mobiles: [...deux(s => [{ nom: 'roue', r: 1.9, ou: [-3.9, 1.9, s * 2.6], pieces: roue(1.9, 1.3, TJ, 20) }, { nom: 'roue', r: 1.35, ou: [2.4, 1.35, s * 2.55], pieces: roue(1.35, 1, TJ, 18) }])],
   };
 }
-export const ENGINS = [null, moissonneuse, excavatrice, tractopelle];
+
+// ---------- Le tombereau ----------
+const BJ = '#e0a81e', BJ2 = '#b07d12', BJ3 = '#f0bd3a';
+function tombereau() {
+  const corps = [
+    deux(s => [pave([12.4, 1.1, 0.7, -0.4, 2.7, s * 1.5, FER], 0.06), pave([5.2, 0.5, 2.2, 3.5, 4.3, s * 3.35, BJ2], 0.08), pave([0.9, 1.9, 2.3, 1.1, 3.4, s * 3.3, BJ2], 0.08), pave([3, 1.5, 1.3, -0.4, 2.3, s * 3.7, BJ], 0.14), suite(4, i => pave([0.1, 1.5, 0.1, -1.5 + i * 0.75, 2.3, s * 4.37, BJ2], 0))]), // le châssis, les ailes, les réservoirs
+    tour([[0, -2.6], [0.75, -2.6], [0.95, -1.2], [1.25, -0.7], [1.25, 0.7], [0.95, 1.2], [0.75, 2.6], [0, 2.6]], FER, { n: 18, axe: 'z', x: -3.7, y: 2.05 }), pave([0.8, 0.8, 6, 3.7, 2.05, 0, FER], 0.08), // les ponts
+    caisse([[2.2, 2.9], [5.7, 2.9], [5.9, 6.1], [2.2, 6.1]], 4.5, BJ, 0.15), pave([1, 0.9, 8.9, 6, 1.75, 0, BJ], 0.16), suite(18, i => place(pave([0.5, 0.94, 0.06, 0, 0, 0, i % 2 ? NOIR : BANDE], 0), { x: 6.52, y: 1.75, z: -4.25 + i * 0.5, cap: PI / 2, a: 0 })), // le capot, le pare-chocs
+    deux(s => [pave([0.4, 3.7, 0.5, 6, 4.3, s * 2.45, BJ3], 0.1), pave([0.5, 1.5, 1.5, 5.9, 3.2, s * 3.55, BJ], 0.14), tour([[0, -0.1], [0.5, -0.1], [0.56, 0.1], [0.44, 0.14], [0.4, 0.02], [0, 0.02]], CHROME, { n: 16, axe: 'x', x: 6.2, y: 3.2, z: s * 3.55 })]), pave([0.4, 0.5, 5.4, 6, 6, 0, BJ3], 0.1), pave([0.3, 0.3, 5.4, 6.05, 2.5, 0, FER], 0),
+    suite(11, i => poutre([6.08, 2.55, -2.05 + i * 0.41], [6.16, 5.85, -2.05 + i * 0.41], 0.13, FER)), suite(3, i => pave([0.16, 0.16, 4.5, 6.2, 3.3 + i * 0.85, 0, ACIER], 0)), // la calandre : des barreaux devant le feu
+    pave([4.6, 0.3, 8.9, 3.9, 6.35, 0, BJ2], 0.06), rambarde(1.8, 6, 6.5, 4.3), rambarde(1.8, 6, 6.5, -4.3), tube([[6.1, 7.5, -1.3, 0.05], [6.1, 7.5, 4.3, 0.05]], BANDE, { n: 5 }), tube([[6.1, 7, -1.3, 0.035], [6.1, 7, 4.3, 0.035]], BANDE, { n: 4 }), suite(5, i => tube([[6.1, 6.5, -1.3 + i * 1.4, 0.04], [6.1, 7.5, -1.3 + i * 1.4, 0.04]], BANDE, { n: 4 })),
+    caisse([[2.7, 6.5], [5.4, 6.5], [5.7, 7.4], [5.3, 9], [2.7, 9]], 2.6, BJ, 0.16).map(l => mettre(l, { z: -2.8 })), nappe([[[5.68, 7.4, -1.7], [5.68, 7.4, -3.9]], [[5.34, 8.75, -1.7], [5.34, 8.75, -3.9]]], VITRE), deux(s => decoupe([[3.2, 7.4], [5.3, 7.4], [5, 8.7], [3.2, 8.7]], -2.8 + s * 1.33 - 0.02, -2.8 + s * 1.33 + 0.02, VITRE)), // la cabine, perchée à gauche
+    pave([1.4, 1.5, 1.8, 3.8, 7.2, 2.4, '#8a847c'], 0.1), suite(5, i => pave([0.06, 1.2, 1.5, 4.54, 7.2, 2.4, i % 2 ? NOIR : FER], 0)), deux(s => tube([[2.3, 5.8, s * 1.1, 0.26], [2.1, 9.4, s * 1.1, 0.26]], FER, { n: 10 })),
+    suite(10, i => pave([0.5, 0.1, 0.9, 6.5, 2.5 + i * 0.42, 4 - i * 0.02, FER], 0)), deux(s => tube([[6.75, 2.4, 4 + s * 0.45, 0.05], [6.6, 7.4, 4 + s * 0.45, 0.05]], BANDE, { n: 5 })), boule(4.2, 9.2, -2.8, 0.26, 0.32, 0.26, '#ff9a1f', { n: 8, m: 5 }),
+    deux(s => tube([[-2.2, 2.9, s * 1, 0.34], [-0.2, 4.5, s * 1, 0.3]], CHROME, { n: 10 })), pave([0.4, 1.4, 5, -6.5, 2.9, 0, FER], 0.06), deux(s => pave([0.1, 0.4, 0.7, -6.74, 2.9, s * 1.9, '#c4241a'], 0)),
+  ];
+  const B = ([x, y]) => [x + 5.5, y - 4.6], flanc = [[-7.1, 5.4], [-7.4, 8.4], [1.9, 10.1], [1.9, 4.7], [1.2, 4.2], [-6.9, 4.9]];
+  const benne = [
+    deux(s => [decoupe(flanc.map(B), s * 4.4 - 0.16, s * 4.4 + 0.16, BJ), suite(7, i => { const x = -6.6 + i * 1.35, y = 8.4 + (x + 7.4) * 0.183; return poutre([...B([x, 5 - (x + 6.9) * 0.1]), s * 4.64], [...B([x, y]), s * 4.64], 0.3, BJ2); }), poutre([...B([-7.4, 8.45]), s * 4.5], [...B([2, 10.15]), s * 4.5], 0.42, BJ3), poutre([...B([-7, 5]), s * 4.5], [...B([1.4, 4.3]), s * 4.5], 0.34, BJ2)]),
+    nappe([[1.3, 4.1], [-6.9, 4.9], [-7.3, 5.4]].map(p => [[...B(p), 4.5], [...B(p), -4.5]]), BJ2, { envers: true }), nappe([[1.6, 4.6], [-6.9, 5.2]].map(p => [[...B(p), 4.4], [...B(p), -4.4]]), FER),
+    pave([0.4, 5.8, 9, 7.3, 2.6, 0, BJ], 0.08), suite(6, i => pave([0.24, 5.6, 0.34, 7.56, 2.6, -3.9 + i * 1.56, BJ2], 0)), pave([5.2, 0.34, 9.3, 9.9, 5.6, 0, BJ, 0.1], 0.1), pave([0.4, 0.6, 9.3, 12.35, 5.85, 0, BJ3], 0.1), suite(18, i => pave([0.06, 0.5, 0.5, 12.58, 5.85, -4.25 + i * 0.5, i % 2 ? NOIR : BANDE], 0)), suite(5, i => pave([5, 0.24, 0.24, 9.9, 5.85, -3.8 + i * 1.9, BJ2, 0.1], 0)),
+  ];
+  const charge = suite(20, i => boule(-1 + (i % 5) * 1.65 + 0.4 * alea(i), 3.5 + 1.2 * alea(i + 30) + (i % 5) * 0.28, -3.2 + Math.floor(i / 5) * 2.1 + 0.5 * alea(i + 60), 1.1 + 0.5 * alea(i + 90), 0.95, 1.15, i % 3 ? '#b7a68c' : '#9c8b70', { n: 7, m: 5, creux: (b, a) => 0.8 + 0.3 * alea(Math.round(b * 3) * 7 + Math.round(a * 3) * 3 + i) })); // la pierre
+  return {
+    fixes: [{ pieces: corps }], benne: [benne, charge], braise: [pave([0.1, 3.4, 4.5, 5.98, 4.2, 0, '#ffffff'], 0)], feux: [deux(s => tour([[0, -0.03], [0.42, -0.03], [0.42, 0.03], [0, 0.05]], '#ffffff', { n: 16, axe: 'x', x: 6.3, y: 3.2, z: s * 3.55 })), suite(5, i => pave([0.14, 0.34, 0.7, 6.16, 6.5, -1 + i * 1.2, '#ffffff'], 0))],
+    mobiles: deux(s => [{ nom: 'roue', r: 2.05, ou: [3.7, 2.05, s * 3.75], pieces: roue(2.05, 1.5, BJ, 20) }, { nom: 'roue', r: 2.05, ou: [-3.7, 2.05, s * 3.3], pieces: roue(2.05, 2.5, BJ, 20) }]),
+  };
+}
+export const ENGINS = [null, moissonneuse, excavatrice, tractopelle, tombereau];
 
 // ---------- Le blé : une gerbe par carré de trois mètres ----------
 const PAILLE = ['#dcb452', '#c99d3f', '#e6c46a', '#b98a35'];

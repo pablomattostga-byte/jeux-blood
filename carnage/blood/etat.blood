@@ -425,7 +425,7 @@ pub struct Circuit {
 pub struct Livre {
     pub vehicules: [Fiche; 14]
     pub rivaux: [Fiche; 10]
-    pub modeles: [Modele; 25]
+    pub modeles: [Modele; 26]
     pub genres: [Genre; 8]
     pub caracteres: [pilotes.Caractere; 8]
     pub primes: [f64; 8]
@@ -622,7 +622,7 @@ pub struct Roc {
 
 @repr(C)
 pub struct Boss {
-    /// Lequel : 1 moissonneuse, 2 excavatrice, 3 tractopelle ; 0 : aucun.
+    /// Lequel : 1 moissonneuse, 2 excavatrice, 3 tractopelle, 4 tombereau ; 0 : aucun.
     pub genre: f64
     pub etat: f64
     /// Depuis combien de temps il est dans cet état, et avant quand il ne recommencera pas.

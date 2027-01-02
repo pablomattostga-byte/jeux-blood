@@ -1,4 +1,4 @@
-/// Les lieux des méga-boss, plantés au milieu des circuits : le champ de blé, la carrière, le chantier.
+/// Les lieux des méga-boss, plantés au milieu des circuits : le champ de blé, la carrière, le chantier, la saline.
 /// On y roule en temps normal ; pour la mission, une clôture les ferme et l'on y tourne sur un anneau.
 namespace regles
 
