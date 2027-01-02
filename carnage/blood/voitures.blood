@@ -160,7 +160,6 @@ priv fn creer_voiture(mut j: Jeu, i: u64, f: Fiche) {
     j.autos[i].heurte = -9.0
     j.autos[i].ecrasee = -9.0
     j.autos[i].coup = -9.0
-    j.autos[i].sens_route = 1.0
     j.autos[i].sens_piste = 1.0
     j.autos[i].piste = AUCUN
     j.autos[i].pique = 0.0
@@ -297,7 +296,7 @@ priv fn renforcer(mut j: Jeu) {
     j.partie.nb_renforts -= 1
     presenter(mut j, i, true)
     courir(mut j, i)
-    renaitre_loin(mut j, i, 1.0)
+    renaitre_loin(mut j, i, 1.0, true)
     j.partie.restants += 1.0
     dire(mut j, P_RENFORT, j.autos[i].f.nom, 0.0, 0.0, 1.5, true)
     note(mut j, 196.0, 0.3, 0.3, SCIE, 0.0)

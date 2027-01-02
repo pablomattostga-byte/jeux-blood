@@ -210,6 +210,9 @@ pub fn piloter(t: terrain.Terrain, r: Reglages, mut a: Auto) -> u32 {
 /// Sa vitesse de pointe.
 pub fn pointe(r: Reglages, a: Auto) -> f64 { r.vitesse_max * a.profil.vitesse / 3.6 }
 
+/// En dérapage, des pneus plus collants que cela l'empêcheraient de glisser, donc de charger son turbo.
+const TENUE: f64 = 1.2
+
 /// Le moteur, les freins et les roues.
 priv fn mener(r: Reglages, mut a: Auto, part: f64, sur_sol: f64) {
     let angle = -a.volant * a.profil.direction * calcul.radians(r.braquage + (r.braquage_vite - r.braquage) * std.f64.sqrt(part))
@@ -233,7 +236,7 @@ priv fn mener(r: Reglages, mut a: Auto, part: f64, sur_sol: f64) {
     }
     let main = a.cmd.main != 0.0
     let glissante = if a.travers > 0.0 { 0.12 } else if a.sur_place != 0.0 { 0.4 } else { 1.0 } // sur place, les pneus doivent lâcher pour qu'elle pivote
-    let prise = r.adherence * a.profil.adherence
+    let prise = r.adherence * if a.sens != 0.0 { std.f64.min(TENUE, a.profil.adherence) } else { a.profil.adherence }
     a.roues.braquage = if a.sens != 0.0 { // en dérapage, les roues contre-braquent
         a.sens * std.f64.min(0.6, std.f64.atan2(a.glisse, std.f64.max(1.0, a.allure)) * 0.8)
     } else {

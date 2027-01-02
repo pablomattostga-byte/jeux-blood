@@ -45,7 +45,7 @@ export const VEHICULES = [
   { nom: 'Enclume', special: 'onde', prix: 4000, mot: 'Lente à lancer, pénible à dévier. Percuter un rival ne lui prend pas un km/h.', couleur: '#d99a1c', ...FORMES.enclume,
     masse: 2.4, vitesse: 0.9, acceleration: 0.8, direction: 0.8, adherence: 0.85, coup: 1.6, terrain: 0.4, eau: 0.6, controle: 0.7, courbe: 0.85, angle: 0.8, charge: 1.2, degats: 0.75 },
   { nom: 'Guillotine', special: 'couperet', prix: 5000, mot: 'Lancée à fond sur la route, plus aucun zombie ne l’arrête. Perdue ailleurs, et fragile.', couleur: '#ece4d2', ...FORMES.guillotine,
-    masse: 0.7, vitesse: 1.35, allure: 1.22, acceleration: 1.45, direction: 1.1, adherence: 1.35, route: 1.25, coup: 0.8, terrain: 1.3, eau: 1.5, controle: 0.9, courbe: 1.1, angle: 0.8, charge: 1.15, turbo: 0.7, degats: 1.5 },
+    masse: 0.7, vitesse: 1.35, allure: 1.22, acceleration: 1.45, direction: 1.1, adherence: 1.35, route: 1.25, coup: 0.8, terrain: 1.3, eau: 1.5, controle: 0.9, courbe: 1.1, angle: 1.05, charge: 1.15, turbo: 0.7, degats: 1.5 },
   { nom: 'Mastodonte', special: 'pietinement', prix: 6500, mot: 'À l’aise partout hors des routes. Un rival déjà mal en point, il lui roule dessus.', couleur: '#6c3fd0', ...FORMES.mastodonte,
     masse: 2.2, vitesse: 0.95, acceleration: 0.95, direction: 0.9, adherence: 0.95, coup: 1.5, terrain: 0.1, hors: 1.25, eau: 0.3, controle: 0.75, courbe: 0.9, charge: 1.15, degats: 0.8, roulis: 1.5 },
   { nom: 'Faucheuse', special: 'moisson', prix: 8000, mot: 'Lente et large. Chaque zombie fauché la répare un peu.', couleur: '#e07a1c', ...FORMES.faucheuse,
@@ -69,7 +69,7 @@ export const CARACTERES = {
   belier: { nom: 'Bélier', portee: 70, hargne: 9, calme: 5 }, // charge par-derrière
   crampon: { nom: 'Crampon', portee: 55, hargne: 10, calme: 4 }, // colle et pousse de côté
   bouchon: { nom: 'Bouchon', portee: 60, hargne: 10, calme: 5 }, // passe devant et freine
-  kamikaze: { nom: 'Kamikaze', portee: 150, hargne: 12, calme: 9 }, // fait demi-tour et arrive en face
+  kamikaze: { nom: 'Kamikaze', portee: 150, hargne: 12, calme: 9 }, // se laisse doubler, puis fonce tout droit dans le coffre
   zinzin: { nom: 'Zinzin', portee: 35, hargne: 5, calme: 4 }, // zigzague, puis se jette sur toi
   froussard: { nom: 'Froussard', portee: 45, hargne: 3, calme: 0, prime: 2 }, // s'enfuit
 };

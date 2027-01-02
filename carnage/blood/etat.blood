@@ -513,7 +513,6 @@ pub struct Auto {
     pub piste: f64
     pub rang: f64
     pub sens_piste: f64
-    pub sens_route: f64
     /// Court pour gagner ; et ce qu'elle a parcouru, en tours.
     pub coureur: f64
     pub parcours: f64

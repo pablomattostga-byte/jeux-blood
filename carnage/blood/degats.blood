@@ -49,14 +49,13 @@ priv fn conduire(mut j: Jeu, i: u64, dt: f64) {
     let p = lieu(j, i)
     let a = j.autos[i]
     let v = pilotes.Pilote {
+        rival: calcul.vrai(a.rival != 0.0), fuyard: calcul.vrai(i.to_f64() == j.partie.proie && j.partie.mission == FUITE), coureur: a.coureur, avance: a.parcours - mon_parcours(j), voie: a.voie, etape: a.etape,
         p, avant: a.c.avant, droite: a.c.droite, debout: a.c.haut.y, allure: a.c.allure, vie: a.vie, au_sol: a.c.au_sol, numero: i.to_f64(), caractere: a.f.caractere, vitesse: a.f.allure,
-        rival: calcul.vrai(a.rival != 0.0), fuyard: calcul.vrai(i.to_f64() == j.partie.proie && j.partie.mission == FUITE), coureur: a.coureur, avance: a.parcours - mon_parcours(j), voie: a.voie, etape: a.etape, sens_route: a.sens_route,
         piste: a.piste, rang: a.rang, sens_piste: a.sens_piste, guet: a.guet, attaque: a.attaque, humeur: a.humeur, rancune: a.rancune, recule: a.recule, bloquee: a.bloquee, volant: 0.0, gaz: 0.0, frein: 0.0,
     }
     let signal = pilotes.conduire(j.terrains[j.carte], j.course, mut v)
     courser(mut j, i, v.etape - a.etape)
     j.autos[i].etape = v.etape
-    j.autos[i].sens_route = v.sens_route
     j.autos[i].piste = v.piste
     j.autos[i].rang = v.rang
     j.autos[i].sens_piste = v.sens_piste
@@ -87,7 +86,6 @@ priv fn decoincer(mut j: Jeu, i: u64, dt: f64) {
     if j.autos[i].fige < (if ecart < 200.0 { 11.0 } else { 5.0 }) { return }
     j.autos[i].fige = 0.0
     j.autos[i].piste = AUCUN
-    j.autos[i].sens_route = 1.0
     remettre(mut j, i)
     j.autos[i].etape = etape_ici(j, lieu(j, i).x, lieu(j, i).z)
 }
@@ -489,12 +487,13 @@ priv fn souffler(mut j: Jeu, p: solides.Vec3, mien: bool, taille: f64) {
 
 // ---------- Le retour ----------
 
-/// Sur la route, devant moi, là où il n'y a personne.
-priv fn renaitre_loin(mut j: Jeu, v: u64, vie: f64) {
+/// Sur la route, là où il n'y a personne : loin derrière moi, pour que nul ne surgisse en face ; `devant`, le renfort de l'arène, annoncé.
+priv fn renaitre_loin(mut j: Jeu, v: u64, vie: f64, devant: bool) {
+    let quittee = j.autos[v].etape
     let voie = hasard(mut j, 4.0)
     let ou: f64 = 0.0
     for k in 0..12 {
-        ou = j.autos[MOI].etape + 70.0 + arrondi(tirage(mut j) * 40.0)
+        ou = j.autos[MOI].etape + if devant { 70.0 + arrondi(tirage(mut j) * 40.0) } else { -40.0 - arrondi(tirage(mut j) * 30.0) }
         let q = point_route(j, ou)
         let seule = true
         for n in 1..j.nb_voitures {
@@ -503,6 +502,10 @@ priv fn renaitre_loin(mut j: Jeu, v: u64, vie: f64) {
             if a != v && !(std.f64.hypot(p.x - q.x, p.z - q.z) > 14.0) { seule = false }
         }
         if k == 11 || seule && libre(mut j, v, q.x, q.z, sol_plat(j, q.x, q.z), cap_route(j, ou)) { break }
+    }
+    if !devant && j.autos[v].parcours != 0.0 { // ce qu'elle recule compte aussi dans la course
+        let n = j.terrains[j.carte].nb_route.to_f64()
+        courser(mut j, v, std.f64.min(0.0, std.f64.rem_euclid(ou - quittee + n / 2.0, n) - n / 2.0))
     }
     renaitre(mut j, v, ou, voie, vie)
 }
@@ -516,7 +519,6 @@ priv fn renaitre(mut j: Jeu, v: u64, i: f64, voie: f64, vie: f64) {
     j.autos[v].plate = 0.0
     j.autos[v].heurte = -9.0
     j.autos[v].attaque = 0.0
-    j.autos[v].sens_route = 1.0
     j.autos[v].rancune = 0.0
     j.autos[v].calee = 0.0
     j.autos[v].fige = 0.0

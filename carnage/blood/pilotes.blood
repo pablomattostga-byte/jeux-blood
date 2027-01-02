@@ -94,9 +94,8 @@ pub struct Pilote {
     pub avance: f64
     /// Sa place préférée sur la largeur de la route.
     pub voie: f64
-    /// Le point de route qu'elle vise, et son sens.
+    /// Le point de route qu'elle vise.
     pub etape: f64
-    pub sens_route: f64
     pub piste: f64
     pub rang: f64
     pub sens_piste: f64
@@ -118,7 +117,6 @@ pub const CALME: u32 = 1
 
 /// En mètres : au-delà, une voiture abîmée ne se traîne plus.
 const HORS_DE_VUE: f64 = 120.0
-const SEMEE: f64 = 200.0
 
 /// Une place sur la largeur de la route, une vitesse, et parfois droit sur le joueur.
 @derive(Copy)
@@ -155,7 +153,6 @@ priv fn devant(t: terrain.Terrain, v: Pilote, j: Proie) -> f64 {
 }
 
 priv fn rejoindre_route(t: terrain.Terrain, mut v: Pilote) {
-    v.sens_route = 1.0
     v.etape = terrain.sur_route(t, v.p.x, v.p.z).i.to_f64()
 }
 
@@ -163,7 +160,6 @@ priv fn decider(t: terrain.Terrain, c: Course, mut v: Pilote) -> Plan {
     let meutier = c.meutier != 0.0
     let nom = humeur_de(v, c)
     let k = c.caracteres[nom.to_u64()]
-    let face = nom == KAMIKAZE
     let dx = v.p.x - c.proie.p.x
     let dz = v.p.z - c.proie.p.z
     let dist = std.f64.hypot(dx, dz)
@@ -182,14 +178,11 @@ priv fn decider(t: terrain.Terrain, c: Course, mut v: Pilote) -> Plan {
     let portee = k.portee * c.agressivite * hargneux * if v.coureur != 0.0 { 0.5 } else { 1.0 }
     let sienne = std.f64.max(0.0, c.proie.allure)
     let avance_route = devant(t, v, c.proie)
-    if v.piste == AUCUNE && v.attaque == 0.0 && v.fuyard == 0.0 && v.coureur == 0.0 { // trop loin, elle fait demi-tour et vient à sa rencontre : personne n'est jamais ramené d'un coup
-        if v.sens_route > 0.0 { if dist > SEMEE { v.sens_route = -1.0 } } else if dist < 90.0 { rejoindre_route(t, mut v) }
-    }
     let meute = if v.coureur != 0.0 { // il ne lève un peu le pied que loin devant, et force quand il est derrière
         c.allure_course * calcul.borner(1.05 - v.avance * 1.5, 0.75, 1.3)
     } else if dist < HORS_DE_VUE { // celles de derrière forcent, celles de devant lèvent le pied
         calcul.borner(1.0 - avance_route / 250.0 * c.groupe, 0.7, 1.45)
-    } else if v.sens_route < 0.0 { 1.3 } else if avance_route > 0.0 { if c.restants < 4.0 { 0.25 } else { 0.6 } } else { 1.6 } // hors de vue, elles l'attendent ou foncent le rejoindre
+    } else if avance_route > 0.0 { if c.restants < 4.0 { 0.25 } else { 0.6 } } else { 1.6 } // hors de vue, elles l'attendent ou foncent le rejoindre, toujours dans le sens de la course : personne n'arrive en face
     let plan = Plan {
         voie: if nom == ZINZIN { 6.5 * std.f64.sin(c.heure * 1.2 + v.numero) } else { v.voie },
         vite: c.croisiere * v.vitesse * c.durete_allure * meute * (if dist < HORS_DE_VUE { 0.6 + 0.4 * v.vie } else { 1.0 }),
@@ -205,26 +198,21 @@ priv fn decider(t: terrain.Terrain, c: Course, mut v: Pilote) -> Plan {
         return plan
     }
     if v.attaque != 0.0 {
-        if v.humeur < 0.0 || dist > portee * 1.5 + 20.0 || face && avance < -6.0 {
+        if v.humeur < 0.0 || dist > portee * 1.5 + 20.0 {
             v.attaque = 0.0
             v.humeur = k.calme
             plan.signal = CALME
-            if v.sens_route < 0.0 { rejoindre_route(t, mut v) }
         }
-    } else if v.humeur < 0.0 && dist < portee && c.duree > 4.0 && v.debout > 0.5 && (!face || avance > 45.0 && c.proie.loin < 10.0) && (nom == FROUSSARD || c.attaquants < (if meutier { 2.0 } else { 1.0 }) + 2.0 * c.agressivite * c.durete_agressivite) { // jamais toutes à la fois
+    } else if v.humeur < 0.0 && dist < portee && c.duree > 4.0 && v.debout > 0.5 && (nom == FROUSSARD || c.attaquants < (if meutier { 2.0 } else { 1.0 }) + 2.0 * c.agressivite * c.durete_agressivite) { // jamais toutes à la fois
         v.attaque = 1.0
         v.humeur = k.hargne
-        if face && v.piste == AUCUNE {
-            rejoindre_route(t, mut v)
-            v.sens_route = -1.0
-        }
     }
     let attaque = v.attaque != 0.0
     if v.piste != AUCUNE { // sur sa trace : elle revient vite à sa hauteur, puis fonce
         plan.voie = calcul.borner(v.voie, -3.0, 3.0)
         plan.droit = attaque && dist < 24.0 && nom != FROUSSARD
         if v.piste == c.proie.piste {
-            plan.vite = if face { 24.0 } else if dist < 24.0 && !plan.droit { sienne } else { calcul.borner(sienne + 10.0, 18.0, 42.0) }
+            plan.vite = if dist < 24.0 && !plan.droit { sienne } else { calcul.borner(sienne + 10.0, 18.0, 42.0) }
         }
         return plan
     }
@@ -239,8 +227,15 @@ priv fn attaquer(nom: f64, avance: f64, cote: f64, dist: f64, sienne: f64, j: Pr
         plan.vite *= 1.4
     } else if nom == KAMIKAZE {
         plan.voie = j.voie
-        plan.vite = 25.0
-        plan.droit = dist < 40.0
+        if avance > 3.0 { // devant, il se laisse doubler ; derrière, il fonce tout droit
+            plan.voie = j.voie + cote * 4.5
+            plan.vite = std.f64.max(5.0, sienne - 12.0)
+        } else {
+            plan.vite = sienne + 17.0
+            plan.droit = dist < 35.0
+        }
+    } else if nom == ZINZIN && avance > 3.0 && j.loin <= 10.0 { // celui-là zigzague devant jusqu'à ce qu'on le rejoigne
+        plan.vite = std.f64.max(5.0, sienne - 9.0)
     } else if nom == ZINZIN || j.loin > 10.0 {
         plan.vite = sienne + 9.0
         plan.droit = nom != BOUCHON
@@ -285,7 +280,7 @@ priv fn trouver(t: terrain.Terrain, p: solides.Vec3, piste: f64) -> Option<Trouv
     .Some(Trouvee { piste: k, rang: i.to_f64(), d: std.f64.hypot(c.x - p.x, c.z - p.z) })
 }
 
-/// Le joueur est sur une piste : les plus hargneuses la prennent derrière lui, le kamikaze arrive par l'autre bout.
+/// Le joueur est sur une piste : les plus hargneuses la prennent derrière lui.
 priv fn pister(t: terrain.Terrain, c: Course, mut v: Pilote) {
     if v.piste != AUCUNE {
         let ici = trouver(t, v.p, v.piste) ?? Trouvee { piste: 0, rang: 0.0, d: 45.0 }
@@ -319,10 +314,10 @@ priv fn pister(t: terrain.Terrain, c: Course, mut v: Pilote) {
     if terrain.tablier(t, v.p.x, v.p.z, v.p.y, false) != terrain.RIEN { return }
     let .Some(l) = trouver(t, v.p, c.proie.piste) else { return }
     let derriere = (c.proie.rang - l.rang) * c.proie.sens_piste > 0.0
-    if l.d > (if ecart(v.p, c.proie.p) < 60.0 { 30.0 } else { 14.0 }) || !derriere && nom != KAMIKAZE { return }
+    if l.d > (if ecart(v.p, c.proie.p) < 60.0 { 30.0 } else { 14.0 }) || !derriere { return }
     v.piste = c.proie.piste
     v.rang = l.rang
-    v.sens_piste = if derriere { c.proie.sens_piste } else { -c.proie.sens_piste }
+    v.sens_piste = c.proie.sens_piste
     v.attaque = 0.0
     v.humeur = std.f64.min(v.humeur, 1.0)
 }
@@ -351,17 +346,16 @@ priv fn angle_vers(t: terrain.Terrain, v: Pilote, i: f64, voie: f64) -> f64 {
 
 /// Fait avancer le point de route qu'elle vise.
 priv fn progresser(t: terrain.Terrain, mut v: Pilote) {
-    let s = v.sens_route
     let mieux: f64 = 0.0 // projetée en avant par un choc, elle ne doit pas faire demi-tour
     let k: f64 = 3.0
     while k < 25.0 {
-        if loin(t, v, v.etape + k * s) < loin(t, v, v.etape + mieux * s) { mieux = k }
+        if loin(t, v, v.etape + k) < loin(t, v, v.etape + mieux) { mieux = k }
         k += 3.0
     }
-    v.etape += mieux * s
+    v.etape += mieux
     for _ in 0..8 {
         if loin(t, v, v.etape) >= 169.0 { break }
-        v.etape += s
+        v.etape += 1.0
     }
     v.etape = std.f64.rem_euclid(v.etape, t.nb_route.to_f64())
 }
@@ -382,10 +376,10 @@ pub fn conduire(t: terrain.Terrain, c: Course, mut v: Pilote) -> u32 {
     let plan = decider(t, c, mut v)
     if v.vie <= c.a_bout && std.f64.hypot(v.p.x - c.proie.p.x, v.p.z - c.proie.p.z) < HORS_DE_VUE { plan.vite *= 0.75 } // elle se traîne : au joueur de l'achever
     let route = v.piste == AUCUNE
-    let s = if route { v.sens_route } else { v.sens_piste }
+    let s = if route { 1.0 } else { v.sens_piste }
     if route { progresser(t, mut v) }
     let voie = calcul.borner(plan.voie, -7.0, 7.0)
-    if route && s > 0.0 && !plan.droit { // montée par la rampe, elle suit la passerelle jusqu'au bout
+    if route && !plan.droit { // montée par la rampe, elle suit la passerelle jusqu'au bout
         let d = terrain.tablier(t, v.p.x, v.p.z, v.p.y, false)
         if d != terrain.RIEN {
             let q = terrain.suite(t, d.to_u64(), calcul.borner(voie, -4.0, 4.0))

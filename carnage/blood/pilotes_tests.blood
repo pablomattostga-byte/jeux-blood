@@ -12,7 +12,7 @@ priv fn pilote(t: terrain.Terrain, i: i64, caractere: f64) -> Pilote {
     Pilote {
         p: vec(q.x, 0.5, q.z), avant: vec(std.f64.cos(cap), 0.0, -std.f64.sin(cap)), droite: vec(std.f64.sin(cap), 0.0, std.f64.cos(cap)),
         debout: 1.0, allure: 20.0, vie: 1.0, au_sol: 4.0, numero: 3.0, caractere, vitesse: 1.0, rival: 0.0, fuyard: 0.0, coureur: 0.0, avance: 0.0, voie: 2.0,
-        etape: i.to_f64(), sens_route: 1.0, piste: AUCUNE, rang: 0.0, sens_piste: 1.0, guet: 0.0, attaque: 0.0, humeur: -1.0, rancune: 0.0,
+        etape: i.to_f64(), piste: AUCUNE, rang: 0.0, sens_piste: 1.0, guet: 0.0, attaque: 0.0, humeur: -1.0, rancune: 0.0,
         recule: 0.0, bloquee: 0.0, volant: 0.0, gaz: 0.0, frein: 0.0,
     }
 }
@@ -93,24 +93,27 @@ test "personne n'est ramené de force : trop loin devant, il m'attend ; loin der
     let ici = pilote(t, 5, PILOTE)
     let loin_devant = pilote(t, 65, PILOTE)
     let loin_derriere = pilote(t, -65, PILOTE)
-    assert ecart(loin_devant.p, c.proie.p) > HORS_DE_VUE && ecart(loin_devant.p, c.proie.p) < SEMEE && ecart(loin_derriere.p, c.proie.p) > HORS_DE_VUE && ecart(loin_derriere.p, c.proie.p) < SEMEE
+    assert ecart(loin_devant.p, c.proie.p) > HORS_DE_VUE && ecart(loin_derriere.p, c.proie.p) > HORS_DE_VUE
     let croise = decider(t, c, mut ici).vite
     assert decider(t, c, mut loin_devant).vite < croise * 0.6
     assert decider(t, c, mut loin_derriere).vite > croise * 1.2
 }
 
-test "semé, il fait demi-tour et vient à ma rencontre" {
+/// Le joueur s'est plaint d'adversaires venus d'en face.
+test "semé, il me rejoint par-derrière, sans jamais rouler à contresens" {
     let t = terrain.carre()
     let c = course(t, 0)
     c.caracteres[1].portee = 0.0
     let v = pilote(t, -150, PILOTE)
     let pres: f64 = 1000.0
     for _ in 0..9000 {
+        let avant = v.etape
         let _ = conduire(t, c, mut v)
         rouler(mut v)
+        assert std.f64.rem_euclid(v.etape - avant, t.nb_route.to_f64()) < 30.0
         pres = std.f64.min(pres, std.f64.hypot(v.p.x - c.proie.p.x, v.p.z - c.proie.p.z))
     }
-    assert pres < 90.0 // là, il reprend le sens de la course, à portée de vue
+    assert pres < 90.0
 }
 
 test "son attaque finie, il se calme" {

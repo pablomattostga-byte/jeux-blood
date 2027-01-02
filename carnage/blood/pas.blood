@@ -191,7 +191,7 @@ pub fn finir_instant(mut j: Jeu, reel: f64, dt: f64) {
         let i = j.voitures[n].to_u64()
         if j.autos[i].morte == 0.0 { continue }
         j.autos[i].morte += dt
-        if j.autos[i].morte > 4.0 && j.autos[i].vaincu == 0.0 { renaitre_loin(mut j, i, 1.0) }
+        if j.autos[i].morte > 4.0 && j.autos[i].vaincu == 0.0 { renaitre_loin(mut j, i, 1.0, false) }
     }
     placer_voitures(mut j)
     compter(mut j, dt)
