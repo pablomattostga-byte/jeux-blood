@@ -299,9 +299,10 @@ const peinturePermise = k => !!voir('peinture_permise', k), peindre = k => !!agi
 const tousFaits = k => !!voir('tous_faits', k), primeRival = (r, n) => Math.round(prime(r.force, NIVEAUX[n].gain) * R.primeRival);
 const changerMode = () => agir('changer_mode'), changerStade = (k, n = progres.niveau) => agir('changer_stade', k, n);
 const flamber = (p, taille) => agir('flamber', p.x, p.y, p.z, taille);
+const encaisser = () => agir('encaisser'); // ce que le score a déjà rapporté ; jamais payé deux fois
 function rentrer() { // au garage
   if (!!R.beta !== beta) { // le curseur a changé : l'autre sauvegarde
-    if (partie.duree) agir('encaisser'); partie.duree = 0; J.partie.nouveau = -1;
+    if (partie.duree) encaisser(); partie.duree = 0; J.partie.nouveau = -1;
     lireProgres(); if (!aMoi(VEHICULES[voiture])) voiture = J.progres.voiture = 0; charger(progres.circuit);
   }
   agir('rentrer');
@@ -326,5 +327,5 @@ export {
   brancher, borne, vers, hasard, flamber, memoire, R, origine, base, pouvoirs, pesanteur, etat, monde, CASE, N, DEMI, carte, route, surRoute, capRoute, pointRoute, niveaux, hauteur, nature, dalle, LARGEUR, EPAISSEUR, REBORD, pistes, portes, passerelles, tablier, sol,
   RAYON, NEUTRE, moi, chef, rivaux, voitures, troupe, remettre, PALIERS, TAILLE, MILIEU, TROUPE, zombies, hausse, lieuPrise, GEANT, PORTEE, ECRASE, colosses, boss, convoi, ble, MORCEAUX, morceaux, flammes,
   objets, charger, asseoir, batir, ajouts, retraits, poserObjet, oterObjet, partie, progres, beta, garderProgres, BUTS, viser3, tousFaits, primeRival, peinturePermise, peindre, missionOuverte, megaOuvert, depotProche, commencer, agir,
-  prixReparation, reparable, payerReparation, cloturer, aMoi, niveau, niveauSuivant, essayer, voiture, choisirVoiture, acheter, prixPiece, ameliorable, ameliorer, auMaximum, aSpecial, specialAchetable, acheterSpecial, chargee, utiliser, changerMode, changerStade, rentrer, pas,
+  prixReparation, reparable, payerReparation, encaisser, cloturer, aMoi, niveau, niveauSuivant, essayer, voiture, choisirVoiture, acheter, prixPiece, ameliorable, ameliorer, auMaximum, aSpecial, specialAchetable, acheterSpecial, chargee, utiliser, changerMode, changerStade, rentrer, pas,
 };

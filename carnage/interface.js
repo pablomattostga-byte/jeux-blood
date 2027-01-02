@@ -4,7 +4,7 @@ import { CONSEILS, DUREE_CONSEIL, SURNOMS, conseiller, cleDefi } from './carrier
 import { VEHICULES, CARACTERES, TYPES, POUVOIRS, SPECIAUX, CONVOI, CIRCUITS, ATELIER, NIVEAUX, CHEF_DES, CHEFS, PEINTURES, ZOMBIES } from './monde.js';
 import {
   brancher, borne, memoire, R, origine, base, pouvoirs, etat, capRoute, hauteur, NEUTRE, moi, chef, rivaux, boss, remettre, objets, asseoir, ajouts, retraits, poserObjet, oterObjet,
-  partie, progres, beta, BUTS, viser3, tousFaits, primeRival, peinturePermise, peindre, garderProgres, missionOuverte, megaOuvert, depotProche, commencer, prixReparation, reparable, payerReparation, cloturer, aMoi, niveau, niveauSuivant, essayer, voiture, choisirVoiture, acheter, prixPiece,
+  partie, progres, beta, BUTS, viser3, tousFaits, primeRival, peinturePermise, peindre, garderProgres, missionOuverte, megaOuvert, depotProche, commencer, prixReparation, reparable, payerReparation, encaisser, cloturer, aMoi, niveau, niveauSuivant, essayer, voiture, choisirVoiture, acheter, prixPiece,
   ameliorable, ameliorer, auMaximum, aSpecial, specialAchetable, acheterSpecial, chargee, utiliser, changerMode, changerStade, rentrer,
 } from './regles.js';
 import { regard, regarder, porte, debosseler, formerFantome, placerFantome, dimensionner } from './dessin.js';
@@ -341,8 +341,12 @@ for (const [titre, groupe] of Object.entries(REGLAGES)) {
   }
 }
 $('ouvrir').onclick = e => { $('panneau').hidden = !$('panneau').hidden; e.currentTarget.textContent = $('panneau').hidden ? '☰' : '✕'; e.currentTarget.blur(); };
-// Un appel, une autre application : la partie attend, au lieu de repartir sans prévenir au retour
-document.addEventListener('visibilitychange', () => { if (document.hidden && $('panneau').hidden && !partie.garage && !partie.finie) $('ouvrir').click(); });
+// Un appel, une autre application : la partie attend, au lieu de repartir sans prévenir au retour, et l'argent gagné est gardé si le téléphone ferme le jeu
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden || partie.garage || partie.finie) return;
+  if (partie.duree) encaisser();
+  if ($('panneau').hidden) $('ouvrir').click();
+});
 $('defaut').onclick = () => { Object.assign(R, origine); Object.values(curseurs).forEach(f => f()); noter(); };
 async function copier(b, texte) {
   const nom = b.textContent;
