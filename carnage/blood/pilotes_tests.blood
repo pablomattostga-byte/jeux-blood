@@ -1,0 +1,155 @@
+namespace pilotes
+
+const ZERO: solides.Vec3 = solides.Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+const PAS: f64 = 1.0 / 120.0
+
+priv fn vec(x: f64, y: f64, z: f64) -> solides.Vec3 { solides.Vec3 { x, y, z } }
+
+/// Au point `i` de la route, dans le sens de la course, roulant à 20 m/s.
+priv fn pilote(t: terrain.Terrain, i: i64, caractere: f64) -> Pilote {
+    let q = terrain.point_route(t, i)
+    let cap = terrain.cap_route(t, i)
+    Pilote {
+        p: vec(q.x, 0.5, q.z), avant: vec(std.f64.cos(cap), 0.0, -std.f64.sin(cap)), droite: vec(std.f64.sin(cap), 0.0, std.f64.cos(cap)),
+        debout: 1.0, allure: 20.0, vie: 1.0, au_sol: 4.0, numero: 3.0, caractere, vitesse: 1.0, rival: 0.0, fuyard: 0.0, voie: 2.0,
+        etape: i.to_f64(), sens_route: 1.0, piste: AUCUNE, rang: 0.0, sens_piste: 1.0, guet: 0.0, attaque: 0.0, humeur: -1.0, rancune: 0.0,
+        recule: 0.0, bloquee: 0.0, volant: 0.0, gaz: 0.0, frein: 0.0,
+    }
+}
+
+priv fn course(t: terrain.Terrain, i: i64) -> Course {
+    let q = terrain.point_route(t, i)
+    Course {
+        heure: 1.0, dt: PAS, croisiere: 28.0, agressivite: 1.0, durete_agressivite: 1.0, durete_allure: 1.0, groupe: 1.0, suiveurs: 3.0, restants: 10.0,
+        duree: 30.0, meutier: 0.0, ville: 0.0, caracteres: [Caractere { portee: 60.0, hargne: 6.0, calme: 5.0 }; 8],
+        proie: Proie { p: vec(q.x, 0.5, q.z), v: ZERO, allure: 20.0, etape: i.to_f64(), voie: 0.0, loin: 0.0, piste: AUCUNE, rang: 0.0, sens_piste: 1.0 },
+        attaquants: 0.0, derriere: 0.0,
+    }
+}
+
+/// Une voiture sans poids : elle tourne avec son volant et avance tout droit.
+priv fn rouler(mut v: Pilote) {
+    v.allure = borner(v.allure + (v.gaz * 8.0 - v.frein * 12.0) * PAS, 0.0, 40.0)
+    let cap = std.f64.atan2(-v.avant.z, v.avant.x) - v.volant * 1.6 * PAS
+    v.avant = vec(std.f64.cos(cap), 0.0, -std.f64.sin(cap))
+    v.droite = vec(std.f64.sin(cap), 0.0, std.f64.cos(cap))
+    v.p.x += v.avant.x * v.allure * PAS
+    v.p.z += v.avant.z * v.allure * PAS
+}
+
+test "volant et pédales restent dans leurs bornes, où que soit la voiture" (seed: u64, mut random: std.Tape) {
+    let t = terrain.carre()
+    for _ in 0..40 {
+        let c = course(t, random.pick(400).to_i64())
+        let v = pilote(t, random.pick(400).to_i64(), random.pick(8).to_f64())
+        v.p = vec(random.pick(6000).to_f64() / 10.0 - 300.0, random.pick(80).to_f64() / 10.0, random.pick(6000).to_f64() / 10.0 - 300.0)
+        v.allure = random.pick(500).to_f64() / 10.0 - 10.0
+        if random.pick(2) == 1 {
+            c.proie.piste = 0.0
+            c.proie.rang = 10.0
+        }
+        for _ in 0..5 {
+            let _ = conduire(t, c, mut v)
+            assert v.volant >= -1.0 && v.volant <= 1.0
+            assert (v.gaz == 0.0 || v.gaz == 1.0) && (v.frein == 0.0 || v.frein == 1.0) && v.gaz + v.frein <= 1.0
+            assert v.etape >= 0.0 && v.etape < t.nb_route.to_f64()
+        }
+    }
+}
+
+test "tout seul, il suit la route et fait le tour" {
+    let t = terrain.carre()
+    let c = course(t, 300)
+    let v = pilote(t, 100, PILOTE)
+    c.caracteres[1].portee = 0.0
+    let loin: f64 = 0.0
+    for _ in 0..3600 {
+        let _ = conduire(t, c, mut v)
+        rouler(mut v)
+        loin = std.f64.max(loin, std.f64.sqrt(terrain.sur_route(t, v.p.x, v.p.z).d))
+    }
+    assert loin < 12.0
+    assert v.etape > 300.0 || v.etape < 100.0
+}
+
+test "jamais toutes à la fois : la quatrième attend son tour" {
+    let t = terrain.carre()
+    let c = course(t, 110)
+    let v = pilote(t, 100, BELIER)
+    c.attaquants = 3.0
+    let _ = conduire(t, c, mut v)
+    assert v.attaque == 0.0
+    c.attaquants = 2.0
+    let _ = conduire(t, c, mut v)
+    assert v.attaque == 1.0
+}
+
+test "son attaque finie, il se calme" {
+    let t = terrain.carre()
+    let c = course(t, 110)
+    let v = pilote(t, 100, BELIER)
+    v.attaque = 1.0
+    v.humeur = 0.001
+    assert conduire(t, c, mut v) == CALME
+    assert v.attaque == 0.0 && v.humeur == 5.0
+}
+
+test "sur une piste, les hargneux me suivent et les prudents restent sur la route" {
+    let t = terrain.carre()
+    let c = course(t, 60)
+    c.proie.piste = 0.0
+    c.proie.rang = 30.0
+    for k in 0..8 {
+        let v = pilote(t, 60, k.to_f64())
+        let q = terrain.point_piste(t, 0, 15)
+        v.p = vec(q.x, 0.0, q.z)
+        let _ = conduire(t, c, mut v)
+        assert (v.piste == 0.0) == (k.to_f64() != PILOTE && k.to_f64() != FROUSSARD)
+    }
+}
+
+/// Hors de la ville, croiser une autre piste ne fait pas changer de chemin.
+test "seule la ville a des carrefours" {
+    let t = terrain.carre()
+    terrain.piste_sous(mut t, 20, 90, 1.0, 16.0)
+    let c = course(t, 60)
+    c.proie.piste = 1.0
+    c.proie.rang = 30.0
+    let v = pilote(t, 60, BELIER)
+    let q = terrain.point_piste(t, 0, 15)
+    v.p = vec(q.x, 0.0, q.z)
+    v.piste = 0.0
+    let _ = conduire(t, c, mut v)
+    assert v.piste == 0.0
+    c.ville = 1.0
+    let _ = conduire(t, c, mut v)
+    assert v.piste == 1.0
+}
+
+test "bloqué contre un mur, il recule" {
+    let t = terrain.carre()
+    let c = course(t, 300)
+    let v = pilote(t, 100, PILOTE)
+    for _ in 0..200 {
+        v.allure = 0.0
+        let _ = conduire(t, c, mut v)
+    }
+    assert v.recule > 0.0 && v.frein == 1.0
+}
+
+test "monté sur une passerelle, il la suit jusqu'au bout" {
+    let t = terrain.carre()
+    let c = course(t, 300)
+    let n = t.nb_dalles
+    for k in 0..n {
+        let d = t.dalles[k]
+        let v = pilote(t, 60, PILOTE)
+        v.p = vec(d.x + d.cosinus * 3.0, d.y + 1.0, d.z - d.sinus * 3.0)
+        v.avant = vec(d.cosinus, 0.0, -d.sinus)
+        v.droite = vec(d.sinus, 0.0, d.cosinus)
+        v.voie = 0.0
+        let _ = conduire(t, c, mut v)
+        assert v.etape >= 20.0 && v.etape <= 90.0 && std.f64.abs(v.volant) < 0.6
+    }
+    assert n > 5
+}

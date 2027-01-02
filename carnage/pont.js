@@ -74,12 +74,67 @@ export function toucher(i, x, y, z, r, debout) { // la sortie la plus courte, ou
   const s = nombres(4); return { fond: s[0], x: s[1], y: s[2], z: s[3] };
 }
 export const contacts = (x, y, z, haut, r) => B.carnage_contacts(scene, x, y, z, haut, r); // les voitures qu'il touche, une par bit
-export function ecarter(z, r) { const s = nombres(3); s[0] = z.x; s[1] = z.y; s[2] = z.z; B.carnage_ecarter(scene, tampon, r); z.x = nombres(3)[0]; z.z = nombres(3)[2]; }
 export const gene = (x, y, z, r) => { nombres(3).set([x, y, z]); return B.carnage_degager(scene, tampon, r) === 1; }; // un mur est-il là ?
 export function bousculer(l, debout) { // ils se bousculent au lieu de se superposer
   const s = nombres(l.length * 3); l.forEach((z, i) => { s[i * 3] = z.x; s[i * 3 + 1] = z.z; s[i * 3 + 2] = +debout(z); });
   B.carnage_bousculer(tampon, l.length); const r = nombres(l.length * 3); l.forEach((z, i) => { z.x = r[i * 3]; z.z = r[i * 3 + 1]; });
 }
+
+// ---------- La foule : zombies et colosses. Chacun est recopié chez Blood le temps d'un instant, dans l'ordre de foule.blood ----------
+B.carnage_rangs(tampon, 6);
+const RANGS = [...new Uint32Array(B.memory.buffer, tampon, 6)], reserver = n => B.blood_alloc(n * 8, 16) >>> 0;
+const regles = reserver(RANGS[0]), bete = reserver(RANGS[1]), colosse = reserver(RANGS[2]), elan = reserver(RANGS[3]), course = reserver(RANGS[4]), pilote = reserver(RANGS[5]);
+const ranger = (ou, l) => new Float64Array(B.memory.buffer, ou, l.length).set(l), relire = (ou, n) => new Float64Array(B.memory.buffer, ou, n);
+export const SIGNAL = { LOIN: 1, SAUTE: 2, BIPE: 4, VU: 8, CRIE: 16, REPERE: 32, PIETINE: 64, LEVE: 2, ECRASE: 4, CALME: 1 }; // ce qu'ils font savoir
+export const SUITE = { ECLATE: 1, TIENT: 2, COGNE: 3, AGRIPPE: 4, FAUCHE: 5, POUSSE: 6, MORD: 8 }; // ce qui arrive quand une voiture les touche
+const GENRES = ['errant', 'enrage', 'traqueur', 'gonfle', 'hurleur', 'porteur', 'kamikaze'], ETATS = ['marche', 'arme', 'frappe'];
+const bits = (l, oui) => l.reduce((m, v, i) => oui(v) ? m | 1 << i : m, 0);
+export function regler(R, heure, dt, finie) { // ce qui vaut pour tous le temps d'une image
+  ranger(regles, [heure, dt, R.vitesseZombies, R.reaction, R.vitesseEnrage, R.vitesseKamikaze, R.vitessePorteur, R.vitesseTraqueur, R.rayonTraque,
+    R.lachePas / 3.6, R.vitesseRenverse / 3.6, R.resisteTraqueur / 3.6, R.masseZombie, +finie, 0, 0]);
+}
+export function actualiser(l) { // leurs vitesses changent au fil des chocs : le traqueur vise avec les dernières
+  const s = lieux(); l.forEach((v, i) => { const u = v.corps.velocity; s.set([u.x, u.y, u.z], DEBUT + i * VOITURE + 3); });
+  relire(regles, RANGS[0]).set([bits(l, v => v.morte), bits(l, v => v.absente)], 14);
+}
+const ecrireBete = (z, voitures, furieux, taille, carrure) => ranger(bete, [z.x, z.y, z.z, z.cap, z.chezX, z.chezZ, z.large, z.phase, z.pousse, z.repos, z.course, z.bip ?? 0,
+  GENRES.indexOf(z.genre), +!!furieux, +!!z.vu, z.cible ? voitures.indexOf(z.cible) : -1, taille, carrure, 0, 0]);
+export function vivre(z, i, tour, voitures, furieux, taille, carrure, libre) { // rend ses signaux, sa distance à ma voiture, et les voitures qu'il touche
+  ecrireBete(z, voitures, furieux, taille, carrure);
+  const [moi] = voitures, p = moi.corps.position, u = moi.corps.velocity, signal = B.carnage_vivre(scene, t, regles, bete, p.x, p.y, p.z, u.x, u.y, u.z, +!moi.morte, +libre, i, +tour), s = relire(bete, RANGS[1]);
+  z.x = s[0]; z.y = s[1]; z.z = s[2]; z.cap = s[3]; z.chezX = s[4]; z.chezZ = s[5]; z.phase = s[7]; z.pousse = s[8]; z.repos = s[9]; z.course = s[10]; z.bip = s[11]; z.vu = !!s[14]; z.cible = s[15] < 0 ? null : voitures[s[15]];
+  return [signal, s[18], s[19]];
+}
+export function rencontrer(z, v, h, voitures, furieux, libre) { // rend ce qui arrive, et ce que la voiture y perd ; h : la sortie rendue par toucher
+  ecrireBete(z, voitures, furieux, 1, 1); ranger(tampon, [h.fond, h.x, h.y, h.z]); relire(elan, RANGS[3]).fill(0);
+  const p = v.corps.position, u = v.corps.velocity, suite = B.carnage_rencontrer(regles, bete, tampon, p.x, p.y, p.z, u.x, u.y, u.z, v.corps.mass, +(v === voitures[0]), +!voitures[0].morte, +libre, elan), s = relire(bete, 3);
+  z.x = s[0]; z.z = s[2];
+  return [suite & 7, !!(suite & SUITE.MORD), relire(elan, RANGS[3])];
+}
+export function marcher(c, moi, finie, armer, dt) { // un colosse ; rend ses signaux
+  ranger(colosse, [c.x, c.y, c.z, c.cap, c.bras, c.pas ?? 0, ETATS.indexOf(c.etat), c.t, c.repos]);
+  const p = moi.corps.position, signal = B.carnage_marcher(t, colosse, p.x, p.y, p.z, +!moi.morte, +finie, armer, dt), s = relire(colosse, RANGS[2]);
+  c.x = s[0]; c.y = s[1]; c.z = s[2]; c.cap = s[3]; c.bras = s[4]; c.pas = s[5]; c.etat = ETATS[s[6]]; c.t = s[7]; c.repos = s[8];
+  return signal;
+}
+
+// ---------- Les adversaires, dans l'ordre de pilotes.blood ----------
+const CARACTERES = ['chef', 'pilote', 'belier', 'crampon', 'bouchon', 'kamikaze', 'zinzin', 'froussard'];
+export function encadrer(c, caracteres, moi) { // la course en ce moment, et ma voiture
+  const p = moi.corps.position, u = moi.corps.velocity;
+  ranger(course, [c.heure, c.dt, c.croisiere, c.agressivite, c.dureteAgressivite, c.dureteAllure, c.groupe, c.suiveurs, c.restants, c.duree, +!!c.meutier, +!!c.ville, ...CARACTERES.flatMap(k => [caracteres[k].portee, caracteres[k].hargne, caracteres[k].calme]),
+    p.x, p.y, p.z, u.x, u.y, u.z, moi.allure, moi.etape, moi.voie, moi.loin, moi.piste ? moi.piste.rang : -1, moi.rang, moi.sensPiste, 0, 0]);
+}
+export function conduire(v, fuyard, attaquants, derriere, pistes) { // rend ses signaux ; son volant et ses pédales sont dans v.cmd
+  const p = v.corps.position, a = v.avant, d = v.droite; relire(course, RANGS[4]).set([attaquants, derriere], RANGS[4] - 2);
+  ranger(pilote, [p.x, p.y, p.z, a.x, a.y, a.z, d.x, d.y, d.z, v.haut.y, v.allure, v.vie, v.auSol, v.corps.id, CARACTERES.indexOf(v.type.caractere), v.type.allure, +!!v.rival, +fuyard, v.voie,
+    v.etape, v.sensRoute, v.piste ? v.piste.rang : -1, v.rang, v.sensPiste, v.guet, +v.attaque, v.humeur, v.rancune, v.recule, v.bloquee, 0, 0, 0]);
+  const signal = B.carnage_conduire(t, course, pilote), s = relire(pilote, RANGS[5]);
+  v.etape = s[19]; v.sensRoute = s[20]; v.piste = s[21] < 0 ? null : pistes[s[21]]; v.rang = s[22]; v.sensPiste = s[23]; v.guet = s[24]; v.attaque = !!s[25]; v.humeur = s[26]; v.rancune = s[27]; v.recule = s[28]; v.bloquee = s[29];
+  v.cmd.volant = s[30]; v.cmd.gaz = s[31]; v.cmd.frein = s[32];
+  return signal;
+}
+
 // Un morceau garde son état dans m.s, rangé comme dans solides.blood ; m.p et m.q le suivent, pour le dessin
 const AGE = 16, BRUIT = 23;
 export function morceau({ p, v, q, axe, tour, r, plat, couche, de = -1, ...reste }) {

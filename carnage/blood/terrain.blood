@@ -15,6 +15,7 @@ const MAX_POINTS: u64 = 4096
 const MAX_DALLES: u64 = 256
 const MAX_RAMPES: u64 = 64
 const MAX_NOEUDS: u64 = 8192
+const MAX_PASSERELLES: u64 = 16
 const DIVISIONS: u64 = 200
 pub const RIEN: u32 = 4294967295
 
@@ -60,6 +61,15 @@ struct Rampe {
     pente: f64
 }
 
+/// Une passerelle une fois posée : en combien de morceaux elle va d'un bout à l'autre, et les points de route où elle part et arrive.
+@repr(C)
+@derive(Copy)
+struct Ligne {
+    nombre: f64
+    de: f64
+    a: f64
+}
+
 /// Tout à zéro, c'est un terrain vide : la page n'a qu'à réserver la place.
 @repr(C)
 pub struct Terrain {
@@ -78,6 +88,11 @@ pub struct Terrain {
     cases: [u32; 10000]
     noeuds: [u32; 8192]
     suivants: [u32; 8192]
+    nb_passerelles: u64
+    passerelles: [Ligne; 16]
+    /// Les points des passerelles, 128 places pour chacune ; et de quelle passerelle est chaque dalle.
+    reperes: [f64; 4096]
+    dalles_de: [u32; 256]
 }
 
 /// Le point le plus proche dans une liste, et sa distance au carré.
@@ -148,9 +163,10 @@ pub fn tracer(mut t: Terrain, p: [f64]) {
     t.nb_points = 0
     t.nb_dalles = 0
     t.nb_rampes = 0
+    t.nb_passerelles = 0
 }
 
-priv fn point_route(t: Terrain, i: i64) -> courbe.Point {
+pub fn point_route(t: Terrain, i: i64) -> courbe.Point {
     let n = t.nb_route.to_i64()
     let k = ((i % n + n) % n).to_u64()
     courbe.Point { x: t.route[k * 2], z: t.route[k * 2 + 1] }
@@ -159,6 +175,18 @@ priv fn point_route(t: Terrain, i: i64) -> courbe.Point {
 pub fn cap_route(t: Terrain, i: i64) -> f64 {
     let a = point_route(t, i - 1)
     let b = point_route(t, i + 1)
+    std.f64.atan2(a.z - b.z, b.x - a.x)
+}
+
+/// Le point `i` de la piste `k`, et la direction de la piste à cet endroit.
+pub fn point_piste(t: Terrain, k: u64, i: u64) -> courbe.Point {
+    let n = t.pistes[k].debut.to_u64() + i
+    courbe.Point { x: t.points[n * 2], z: t.points[n * 2 + 1] }
+}
+
+pub fn cap_piste(t: Terrain, k: u64, i: u64) -> f64 {
+    let a = point_piste(t, k, if i > 0 { i - 1 } else { 0 })
+    let b = point_piste(t, k, std.num.min(t.pistes[k].nombre.to_u64() - 1, i + 1))
     std.f64.atan2(a.z - b.z, b.x - a.x)
 }
 
@@ -369,8 +397,13 @@ pub fn dresser(mut t: Terrain, de: i64, a: i64, cote: f64, rampe: f64, trou: f64
         let cap = std.f64.atan2(-dz, dx)
         assert t.nb_dalles < MAX_DALLES
         t.dalles[t.nb_dalles] = Dalle { x: r.points[i * 2], y: r.y[i], z: r.points[i * 2 + 1], long, pente: (r.y[i + 1] - r.y[i]) / long, rang: i.to_f64() / n.to_f64(), cosinus: std.f64.cos(cap), sinus: std.f64.sin(cap) }
+        t.dalles_de[t.nb_dalles] = t.nb_passerelles.to_u32()
         t.nb_dalles += 1
     }
+    assert t.nb_passerelles < MAX_PASSERELLES
+    for i in 0..((n + 1) * 2) { t.reperes[t.nb_passerelles * 256 + i] = r.points[i] }
+    t.passerelles[t.nb_passerelles] = Ligne { nombre: n.to_f64(), de: de.to_f64(), a: a.to_f64() }
+    t.nb_passerelles += 1
     r
 }
 
@@ -438,6 +471,25 @@ pub fn tablier(t: Terrain, x: f64, z: f64, y: f64, sous: bool) -> u32 {
         k = t.suivants[k - 1]
     }
     RIEN
+}
+
+/// Où passer sur la dalle `k` pour suivre sa passerelle : un peu plus loin que la dalle, à `voie` mètres du milieu.
+pub fn suite(t: Terrain, k: u64, voie: f64) -> courbe.Point {
+    let ou = t.dalles_de[k].to_u64()
+    let n = t.passerelles[ou].nombre
+    let e = std.f64.min(1.0, t.dalles[k].rang + 3.0 / (n + 1.0)) * n
+    let i = std.f64.min(n - 1.0, std.f64.floor(e))
+    let j = ou * 256 + i.to_u64() * 2
+    let dx = t.reperes[j + 2] - t.reperes[j]
+    let dz = t.reperes[j + 3] - t.reperes[j + 1]
+    let cap = std.f64.atan2(-dz, dx)
+    courbe.Point { x: t.reperes[j] + dx * (e - i) + std.f64.sin(cap) * voie, z: t.reperes[j + 1] + dz * (e - i) + std.f64.cos(cap) * voie }
+}
+
+/// Le point de route à la hauteur de la dalle `k`.
+pub fn a_hauteur(t: Terrain, k: u64) -> f64 {
+    let l = t.passerelles[t.dalles_de[k]]
+    std.f64.floor(l.de + (l.a - l.de) * t.dalles[k].rang + 0.5)
 }
 
 /// Y a-t-il une dalle juste au-dessus d'une voiture posée là, trop basse pour elle ?

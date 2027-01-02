@@ -134,9 +134,6 @@ pub fn carnage_contacts(s: solides.Scene, x: f64, y: f64, z: f64, haut: f64, r: 
     solides.contacts(s, solides.Vec3 { x, y, z }, haut, r)
 }
 
-@export("carnage_ecarter")
-pub fn carnage_ecarter(s: solides.Scene, mut p: solides.Vec3, r: f64) { solides.ecarter(s, mut p, r) }
-
 @export("carnage_degager")
 pub fn carnage_degager(s: solides.Scene, mut p: solides.Vec3, r: f64) -> u32 { if solides.degager(s, mut p, r) { 1 } else { 0 } }
 
@@ -148,6 +145,43 @@ pub fn carnage_bouger(s: solides.Scene, t: terrain.Terrain, mut l: [solides.Morc
     let g = graine
     for m in mut l { solides.bouger(s, t, mut m, pesanteur, dt, mut g) }
 }
+
+// ---------- La foule et les adversaires : la page écrit leur état, demande un instant de vie, et le relit ----------
+
+/// La taille de chaque ensemble de nombres que la page remplit : elle vérifie qu'elle les range comme ici.
+@export("carnage_rangs")
+pub fn carnage_rangs(mut s: [u32]) {
+    s[0] = std.mem.size_of<foule.Regles>().to_u32() / 8
+    s[1] = std.mem.size_of<foule.Bete>().to_u32() / 8
+    s[2] = std.mem.size_of<foule.Colosse>().to_u32() / 8
+    s[3] = std.mem.size_of<foule.Elan>().to_u32() / 8
+    s[4] = std.mem.size_of<pilotes.Course>().to_u32() / 8
+    s[5] = std.mem.size_of<pilotes.Pilote>().to_u32() / 8
+}
+
+@export("carnage_vivre")
+pub fn carnage_vivre(s: solides.Scene, t: terrain.Terrain, r: foule.Regles, mut b: foule.Bete, px: f64, py: f64, pz: f64, vx: f64, vy: f64, vz: f64, vivant: u32, libre: u32, rang: f64, tour: u32) -> u32 {
+    foule.vivre(s, t, r, mut b, joueur(px, py, pz, vx, vy, vz, vivant, libre), rang, tour != 0)
+}
+
+priv fn joueur(px: f64, py: f64, pz: f64, vx: f64, vy: f64, vz: f64, vivant: u32, libre: u32) -> foule.Joueur {
+    foule.Joueur { p: solides.Vec3 { x: px, y: py, z: pz }, v: solides.Vec3 { x: vx, y: vy, z: vz }, vivant: vivant != 0, libre: libre != 0 }
+}
+
+/// La voiture en (px, py, pz), à la vitesse (vx, vy, vz), touche ce zombie. `vivant` et `libre` : ceux du joueur.
+@export("carnage_rencontrer")
+pub fn carnage_rencontrer(r: foule.Regles, mut b: foule.Bete, c: solides.Choc, px: f64, py: f64, pz: f64, vx: f64, vy: f64, vz: f64, masse: f64, mienne: u32, vivant: u32, libre: u32, mut e: foule.Elan) -> u32 {
+    let j = joueur(px, py, pz, vx, vy, vz, vivant, libre)
+    foule.rencontrer(r, mut b, c, foule.Auto { p: j.p, v: j.v, masse, mienne: mienne != 0 }, j, mut e)
+}
+
+@export("carnage_marcher")
+pub fn carnage_marcher(t: terrain.Terrain, mut c: foule.Colosse, px: f64, py: f64, pz: f64, vivant: u32, finie: u32, armer: f64, dt: f64) -> u32 {
+    foule.marcher(t, mut c, joueur(px, py, pz, 0.0, 0.0, 0.0, vivant, 0), finie != 0, armer, dt)
+}
+
+@export("carnage_conduire")
+pub fn carnage_conduire(t: terrain.Terrain, c: pilotes.Course, mut v: pilotes.Pilote) -> u32 { pilotes.conduire(t, c, mut v) }
 
 // ---------- La physique : tout se passe sur place, dans un `Monde` ----------
 

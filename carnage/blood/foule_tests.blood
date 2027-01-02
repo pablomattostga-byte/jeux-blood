@@ -1,0 +1,158 @@
+namespace foule
+
+const ZERO: solides.Vec3 = solides.Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+
+priv fn vec(x: f64, y: f64, z: f64) -> solides.Vec3 { solides.Vec3 { x, y, z } }
+
+priv fn bete(genre: f64, x: f64, z: f64) -> Bete {
+    Bete {
+        x, y: 0.0, z, cap: 0.0, chez_x: x, chez_z: z, large: 20.0, phase: 0.0, pousse: 0.0, repos: 0.0, course: 0.0, bip: 0.0,
+        genre, furieux: if genre == ENRAGE { 1.0 } else { 0.0 }, vu: 0.0, cible: AUCUNE, taille: 1.0, carrure: 0.32, loin: 0.0, touche: 0.0,
+    }
+}
+
+/// 60 images par seconde, et des réglages proches de ceux du jeu.
+priv fn regles() -> Regles {
+    Regles {
+        heure: 3.0, dt: 1.0 / 60.0, vitesse: 1.5, reaction: 0.0, v_enrage: 9.0, v_kamikaze: 8.0, v_porteur: 7.0, v_traqueur: 17.0, rayon: 60.0,
+        lache: 20.0, renverse: 5.0, resiste: 14.0, poids: 80.0, finie: 0.0, mortes: 0.0, absentes: 0.0,
+    }
+}
+
+priv fn joueur(x: f64, z: f64) -> Joueur { Joueur { p: vec(x, 0.0, z), v: ZERO, vivant: true, libre: false } }
+
+priv fn auto(p: solides.Vec3) -> solides.Voiture {
+    let bas = solides.Caisse { centre: ZERO, demi: vec(2.0, 0.5, 1.0) }
+    solides.Voiture { p, v: ZERO, avant: vec(1.0, 0.0, 0.0), haut: vec(0.0, 1.0, 0.0), droite: vec(0.0, 0.0, 1.0), caisses: [bas, bas] }
+}
+
+/// Deux voitures : celle du joueur, puis un adversaire. Les autres places sont vides.
+priv fn scene(moi: solides.Vec3, lui: solides.Vec3) -> solides.Scene {
+    let b = solides.Bloc { x: 0.0, z: 0.0, cosinus: 1.0, sinus: 0.0, long: 0.0, large: 0.0, sommet: 0.0, mur: 0.0 }
+    solides.Scene {
+        nb_voitures: 2, nb_blocs: 0, blocs: [b; 2048],
+        voitures: [
+            auto(moi), auto(lui), auto(ZERO), auto(ZERO), auto(ZERO), auto(ZERO), auto(ZERO), auto(ZERO),
+            auto(ZERO), auto(ZERO), auto(ZERO), auto(ZERO), auto(ZERO), auto(ZERO), auto(ZERO), auto(ZERO),
+            auto(ZERO), auto(ZERO), auto(ZERO), auto(ZERO), auto(ZERO), auto(ZERO), auto(ZERO), auto(ZERO),
+        ],
+    }
+}
+
+test "aucun zombie ne quitte le monde, ni ne court plus vite que son genre" (seed: u64, mut random: std.Tape) {
+    let t = terrain.vide()
+    let s = scene(vec(340.0, 0.0, 340.0), vec(300.0, 0.0, 300.0))
+    let r = regles()
+    for g in 0..7 {
+        let b = bete(g.to_f64(), 250.0 + random.pick(950).to_f64() / 10.0, 250.0 + random.pick(950).to_f64() / 10.0)
+        b.cap = random.pick(628).to_f64() / 100.0
+        for i in 0..240 {
+            let x = b.x
+            let z = b.z
+            let _ = vivre(s, t, r, mut b, joueur(340.0, 340.0), g.to_f64(), i % 4 == 0)
+            assert std.f64.abs(b.x) <= BORD && std.f64.abs(b.z) <= BORD
+            assert std.f64.hypot(b.x - x, b.z - z) <= 17.0 / 60.0 + 0.000001
+        }
+    }
+}
+
+test "trop loin du joueur, il attend de renaître sans bouger" {
+    let b = bete(ERRANT, 0.0, 0.0)
+    assert vivre(scene(ZERO, ZERO), terrain.vide(), regles(), mut b, joueur(211.0, 0.0), 0.0, true) == LOIN
+    assert b.x == 0.0 && b.z == 0.0 && b.touche == 0.0
+}
+
+test "le traqueur repère le joueur, le rattrape, puis le lâche s'il est semé" {
+    let t = terrain.vide()
+    let r = regles()
+    let b = bete(TRAQUEUR, 0.0, 0.0)
+    let pres = scene(vec(40.0, 0.0, 0.0), vec(-300.0, 0.0, 0.0))
+    assert vivre(pres, t, r, mut b, joueur(40.0, 0.0), 0.0, false) & REPERE != 0
+    assert b.cible == 0.0
+    for _ in 0..180 { let _ = vivre(pres, t, r, mut b, joueur(40.0, 0.0), 0.0, false) }
+    assert b.x > 20.0
+    let loin = scene(vec(b.x + 91.0, 0.0, 0.0), vec(-300.0, 0.0, 0.0))
+    let _ = vivre(loin, t, r, mut b, joueur(b.x + 91.0, 0.0), 0.0, false)
+    assert b.cible == AUCUNE
+}
+
+test "le traqueur chasse aussi les adversaires, mais pas une épave" {
+    let t = terrain.vide()
+    let r = regles()
+    let s = scene(vec(150.0, 0.0, 0.0), vec(15.0, 0.0, 0.0))
+    let b = bete(TRAQUEUR, 0.0, 0.0)
+    let _ = vivre(s, t, r, mut b, joueur(150.0, 0.0), 0.0, false)
+    assert b.cible == 1.0
+    r.mortes = 2.0
+    b.repos = 0.0
+    let _ = vivre(s, t, r, mut b, joueur(150.0, 0.0), 0.0, false)
+    assert b.cible == AUCUNE
+}
+
+test "le grimpeur ne saute que s'il reste une place, et sur une voiture assez lente" {
+    let t = terrain.vide()
+    let s = scene(vec(8.0, 0.0, 0.0), vec(-300.0, 0.0, 0.0))
+    let j = joueur(8.0, 0.0)
+    let b = bete(ENRAGE, 0.0, 0.0)
+    assert vivre(s, t, regles(), mut b, j, 0.0, false) != SAUTE
+    j.libre = true
+    j.v = vec(25.0, 0.0, 0.0)
+    assert vivre(s, t, regles(), mut b, j, 0.0, false) != SAUTE
+    j.v = ZERO
+    assert vivre(s, t, regles(), mut b, j, 0.0, false) == SAUTE
+}
+
+test "le porteur s'enfuit et n'est annoncé qu'une fois" {
+    let t = terrain.vide()
+    let s = scene(ZERO, vec(-300.0, 0.0, 0.0))
+    let b = bete(PORTEUR, 30.0, 0.0)
+    let fois: u32 = 0
+    for _ in 0..120 { if vivre(s, t, regles(), mut b, joueur(0.0, 0.0), 0.0, false) & VU != 0 { fois += 1 } }
+    assert fois == 1 && b.x > 33.0
+}
+
+const SANS: Elan = Elan { vx: 0.0, vz: 0.0, coup: ZERO, ou: ZERO }
+
+priv fn heurt(genre: f64, vitesse: f64, mienne: bool) -> u32 {
+    let b = bete(genre, 2.2, 0.0)
+    let e = SANS
+    let j = joueur(0.0, 0.0)
+    j.libre = true
+    rencontrer(regles(), mut b, solides.Choc { fond: 0.1, dir: vec(1.0, 0.0, 0.0) }, Auto { p: ZERO, v: vec(vitesse, 0.0, 0.0), masse: 1000.0, mienne }, j, mut e)
+}
+
+test "ce qui arrive dépend du genre et de la vitesse" {
+    assert heurt(ERRANT, 2.0, true) == POUSSE && heurt(ERRANT, 12.0, true) == FAUCHE
+    assert heurt(TRAQUEUR, 12.0, true) == COGNE && heurt(TRAQUEUR, 20.0, true) == FAUCHE
+    assert heurt(ENRAGE, 2.0, true) == AGRIPPE && heurt(ENRAGE, 2.0, false) == POUSSE && heurt(ENRAGE, 25.0, true) == FAUCHE
+    assert heurt(KAMIKAZE, 0.0, false) == ECLATE && heurt(PORTEUR, 0.0, true) == ECLATE && heurt(PORTEUR, 0.0, false) == POUSSE
+}
+
+test "un zombie ne fait jamais accélérer la voiture qui le touche" (seed: u64, mut random: std.Tape) {
+    for _ in 0..60 {
+        let a = random.pick(628).to_f64() / 100.0
+        let b = bete(random.pick(7).to_f64(), 2.0, 0.5)
+        let v = vec(random.pick(600).to_f64() / 10.0 - 30.0, 0.0, random.pick(600).to_f64() / 10.0 - 30.0)
+        let e = SANS
+        let masse = 600.0 + random.pick(2000).to_f64()
+        let _ = rencontrer(regles(), mut b, solides.Choc { fond: 0.1, dir: vec(std.f64.cos(a), 0.0, std.f64.sin(a)) }, Auto { p: ZERO, v, masse, mienne: true }, joueur(0.0, 0.0), mut e)
+        assert std.f64.hypot(v.x + e.vx + e.coup.x / masse, v.z + e.vz + e.coup.z / masse) <= std.f64.hypot(v.x, v.z) + 0.000001
+    }
+}
+
+test "le colosse lève les bras, laisse le temps de reculer, puis frappe une seule fois" {
+    let t = terrain.vide()
+    let c = Colosse { x: 0.0, y: 0.0, z: 0.0, cap: 0.0, bras: 0.0, pas: 0.0, etat: MARCHE, t: 0.0, repos: 0.0 }
+    let quand: [f64; 2] = [-1.0; 2]
+    let coups: u32 = 0
+    for i in 0..150 {
+        let signal = marcher(t, mut c, joueur(6.0, 0.0), false, 1.0, 1.0 / 60.0)
+        if signal == LEVE { quand[0] = i.to_f64() / 60.0 }
+        if signal == ECRASE {
+            quand[1] = i.to_f64() / 60.0
+            coups += 1
+        }
+    }
+    assert coups == 1 && quand[0] >= 0.0 && quand[1] - quand[0] >= 1.0
+    assert marcher(t, mut c, joueur(231.0, 0.0), false, 1.0, 1.0 / 60.0) == LOIN
+}

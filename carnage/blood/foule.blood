@@ -1,0 +1,383 @@
+/// La foule : ce que chaque zombie décide, où il va, et ce qui arrive quand une voiture le touche ; puis les colosses.
+/// La page s'occupe du reste : les bruits, les annonces, les éclats. Ce qu'elle doit savoir lui revient en signaux.
+/// Mètres, secondes, radians ; x et z à plat, y vers le haut ; un cap nul regarde vers +x.
+namespace foule
+
+/// Les genres, dans l'ordre de `ZOMBIES` (monde.js).
+pub const ERRANT: f64 = 0.0
+pub const ENRAGE: f64 = 1.0
+pub const TRAQUEUR: f64 = 2.0
+pub const GONFLE: f64 = 3.0
+pub const HURLEUR: f64 = 4.0
+pub const PORTEUR: f64 = 5.0
+pub const KAMIKAZE: f64 = 6.0
+
+const BORD: f64 = 345.0
+const AUCUNE: f64 = -1.0
+
+@repr(C)
+pub struct Bete {
+    pub x: f64
+    pub y: f64
+    pub z: f64
+    pub cap: f64
+    /// Le coin où il flâne, et jusqu'où il s'en éloigne.
+    pub chez_x: f64
+    pub chez_z: f64
+    pub large: f64
+    /// Où en est son pas, et de combien il est sorti de terre (de 0 à 1).
+    pub phase: f64
+    pub pousse: f64
+    /// Le temps avant son prochain coup ; l'élan pris dans sa course ; le temps avant son prochain bruit.
+    pub repos: f64
+    pub course: f64
+    pub bip: f64
+    pub genre: f64
+    /// Enragé, de nature ou par le cri d'un hurleur.
+    pub furieux: f64
+    /// Le porteur a déjà été annoncé.
+    pub vu: f64
+    /// La voiture que le traqueur poursuit ; -1 : aucune.
+    pub cible: f64
+    pub taille: f64
+    pub carrure: f64
+    /// Rendus à la page : sa distance au joueur, et les voitures qu'il touche, une par bit.
+    pub loin: f64
+    pub touche: f64
+}
+
+/// Ce qui vaut pour tous le temps d'une image. Vitesses en m/s.
+@repr(C)
+pub struct Regles {
+    pub heure: f64
+    pub dt: f64
+    pub vitesse: f64
+    /// De -1 (ils fuient le joueur) à 1 (ils l'attaquent).
+    pub reaction: f64
+    pub v_enrage: f64
+    pub v_kamikaze: f64
+    pub v_porteur: f64
+    pub v_traqueur: f64
+    pub rayon: f64
+    /// Au-delà, un grimpeur ne s'accroche plus.
+    pub lache: f64
+    pub renverse: f64
+    pub resiste: f64
+    pub poids: f64
+    pub finie: f64
+    /// Les voitures détruites, et celles qui n'ont pas pris le départ, une par bit.
+    pub mortes: f64
+    pub absentes: f64
+}
+
+/// Le joueur, vu par un zombie.
+@derive(Copy)
+pub struct Joueur {
+    pub p: solides.Vec3
+    pub v: solides.Vec3
+    pub vivant: bool
+    /// Il reste une place sur sa voiture pour un grimpeur.
+    pub libre: bool
+}
+
+/// Trop loin : il doit renaître ailleurs, il n'a pas bougé.
+pub const LOIN: u32 = 1
+/// Il saute sur la voiture, il n'a pas bougé.
+pub const SAUTE: u32 = 2
+pub const BIPE: u32 = 4
+pub const VU: u32 = 8
+pub const CRIE: u32 = 16
+pub const REPERE: u32 = 32
+pub const PIETINE: u32 = 64
+
+/// Vers où, à combien de fois la vitesse de tous, et avec quelle vivacité il tourne.
+@derive(Copy)
+struct Envie {
+    vise: f64
+    allure: f64
+    vif: f64
+    signal: u32
+}
+
+priv fn borner(x: f64, a: f64, b: f64) -> f64 { std.f64.min(b, std.f64.max(a, x)) }
+
+/// La part du chemin faite en `dt`, à cette vivacité, quel que soit le nombre d'images par seconde.
+priv fn vers(vivacite: f64, dt: f64) -> f64 { 1.0 - std.f64.exp(-vivacite * dt) }
+
+/// Le même angle, entre -π et π.
+priv fn replier(a: f64) -> f64 { std.f64.atan2(std.f64.sin(a), std.f64.cos(a)) }
+
+priv fn taille_de(v: solides.Vec3) -> f64 { std.f64.sqrt(v.x * v.x + v.y * v.y + v.z * v.z) }
+
+priv fn marque(l: f64, k: u64) -> bool { l.to_u32() & 1 << k.to_u32() != 0 }
+
+/// Sans personne à chasser, il va et vient autour de son coin.
+priv fn flaner(b: Bete, r: Regles, i: f64) -> Envie {
+    let vise = std.f64.sin(r.heure * 0.25 + b.phase * 0.1 + i * 2.4) * 3.0 + i
+    if std.f64.hypot(b.chez_x - b.x, b.chez_z - b.z) > b.large { vise = std.f64.atan2(b.z - b.chez_z, b.chez_x - b.x) }
+    Envie { vise, allure: 1.0, vif: 1.0, signal: 0 }
+}
+
+/// Il repère une voiture, gronde, puis ne la lâche plus tant qu'elle reste dans les parages.
+priv fn traquer(mut b: Bete, s: solides.Scene, r: Regles, d: f64, flane: f64, actif: bool) -> Envie {
+    let signal: u32 = 0
+    b.repos -= r.dt
+    if b.cible != AUCUNE {
+        let k = b.cible.to_u64()
+        if marque(r.mortes, k) || marque(r.absentes, k) || distance(b, s, k) > r.rayon * 1.5 || k == 0 && !actif {
+            b.cible = AUCUNE
+            b.course = 0.0
+            b.chez_x = b.x
+            b.chez_z = b.z
+        }
+    }
+    if b.cible == AUCUNE && b.repos <= 0.0 && r.finie == 0.0 {
+        if actif && d < r.rayon { b.cible = 0.0 } else { b.cible = chercher_proie(b, s, r) }
+        if b.cible != AUCUNE {
+            b.repos = 0.7
+            b.course = 0.0
+            signal = REPERE
+        }
+    }
+    if b.cible == AUCUNE { return Envie { vise: flane, allure: 0.8, vif: 1.0, signal } }
+    let k = b.cible.to_u64()
+    let v = s.voitures[k]
+    let l = distance(b, s, k)
+    let t = std.f64.min(0.9, l / 30.0)
+    let vise = std.f64.atan2(-(v.p.z + v.v.z * t - b.z), v.p.x + v.v.x * t - b.x)
+    if k == 0 {
+        b.bip -= r.dt
+        if b.bip < 0.0 { // ses pas, de plus en plus près
+            b.bip = 0.25 + l / 90.0
+            signal = signal | PIETINE
+        }
+    }
+    if b.repos > 0.0 { return Envie { vise, allure: 0.0, vif: 6.0, signal } }
+    b.course = std.f64.min(1.0, b.course + r.dt / 1.4)
+    Envie { vise, allure: r.v_traqueur * (0.35 + 0.65 * b.course) / std.f64.max(0.1, r.vitesse), vif: 3.2, signal } // il tourne moins bien que toi
+}
+
+priv fn distance(b: Bete, s: solides.Scene, k: u64) -> f64 { std.f64.hypot(s.voitures[k].p.x - b.x, s.voitures[k].p.z - b.z) }
+
+/// Le premier adversaire en vie tout près de lui.
+priv fn chercher_proie(b: Bete, s: solides.Scene, r: Regles) -> f64 {
+    for k in 1..s.nb_voitures.to_u64() {
+        if !marque(r.mortes, k) && distance(b, s, k) < r.rayon * 0.4 { return k.to_f64() }
+    }
+    AUCUNE
+}
+
+/// Ce qu'il a envie de faire, selon son genre. `d` : sa distance au joueur ; `i` : son rang, pour que chacun flâne à sa façon.
+priv fn vouloir(mut b: Bete, s: solides.Scene, r: Regles, j: Joueur, d: f64, i: f64) -> Envie {
+    let dx = j.p.x - b.x
+    let dz = j.p.z - b.z
+    let e = flaner(b, r, i)
+    let vite = std.f64.max(0.1, r.vitesse)
+    let actif = j.vivant && r.finie == 0.0 && std.f64.abs(j.p.y - b.y) < 4.0
+    let furieux = b.furieux != 0.0
+    if b.genre == TRAQUEUR {
+        e = traquer(mut b, s, r, d, e.vise, actif)
+    } else if (furieux || b.genre == KAMIKAZE) && d < (if furieux { 45.0 } else { 55.0 }) && actif { // il coupe la trajectoire
+        e.vise = std.f64.atan2(-(dz + j.v.z * 0.5), dx + j.v.x * 0.5)
+        e.allure = (if furieux { r.v_enrage } else { r.v_kamikaze }) / vite
+        e.vif = 5.0
+        if b.genre == KAMIKAZE {
+            b.bip -= r.dt
+            if b.bip < 0.0 {
+                b.bip = 0.08 + d / 90.0
+                e.signal = BIPE
+            }
+        }
+        if b.genre == ENRAGE && d > 3.0 && d < 11.0 { // ramassé, puis il saute
+            b.repos -= r.dt
+            if b.repos <= 0.0 && taille_de(j.v) < r.lache && j.libre {
+                b.cap = std.f64.atan2(-dz, dx)
+                e.signal = SAUTE
+            }
+        }
+    } else if b.genre == PORTEUR && d < 65.0 { // il détale en zigzag
+        e.vise = std.f64.atan2(dz, -dx) + std.f64.sin(r.heure * 1.7 + i) * 0.7
+        e.allure = r.v_porteur / vite
+        e.vif = 4.0
+        if b.vu == 0.0 && d < 55.0 {
+            b.vu = 1.0
+            e.signal = VU
+        }
+    } else if b.genre == HURLEUR && d < 60.0 {
+        e = Envie { vise: std.f64.atan2(-dz, dx), allure: 0.0, vif: 4.0, signal: CRIE }
+    } else if b.genre == GONFLE {
+        e.allure = 0.5
+    } else if r.reaction < 0.0 && d < -r.reaction * 35.0 {
+        e = Envie { vise: std.f64.atan2(dz, -dx), allure: 2.6, vif: 8.0, signal: 0 }
+    }
+    if r.reaction > 0.0 && d < r.reaction * 70.0 {
+        e.vise = std.f64.atan2(-dz, dx)
+        e.vif = 2.0
+    }
+    e
+}
+
+/// Un instant de la vie d'un zombie debout : il choisit, tourne, avance, contourne les objets, suit le sol.
+/// `tour` : c'est son tour de regarder les objets. Rend ses signaux ; `touche` dit quelles voitures il touche ensuite.
+pub fn vivre(s: solides.Scene, t: terrain.Terrain, r: Regles, mut b: Bete, j: Joueur, i: f64, tour: bool) -> u32 {
+    let d = std.f64.hypot(j.p.x - b.x, j.p.z - b.z)
+    b.loin = d
+    b.touche = 0.0
+    if d > 210.0 { return LOIN }
+    let e = vouloir(mut b, s, r, j, d, i)
+    if e.signal == SAUTE { return SAUTE }
+    b.cap += replier(e.vise - b.cap) * vers(e.vif, r.dt)
+    let pas = r.vitesse * e.allure * r.dt
+    b.x = borner(b.x + std.f64.cos(b.cap) * pas, -BORD, BORD)
+    b.z = borner(b.z - std.f64.sin(b.cap) * pas, -BORD, BORD)
+    if d < 90.0 && tour {
+        let p = solides.Vec3 { x: b.x, y: b.y, z: b.z }
+        solides.ecarter(s, mut p, 0.4)
+        b.x = p.x
+        b.z = p.z
+    }
+    b.y = std.f64.max(terrain.sol(t, b.x, b.z, b.y), b.y - 9.0 * r.dt) // au bord d'une passerelle, il tombe
+    b.pousse = std.f64.min(1.0, b.pousse + r.dt)
+    b.phase += r.dt * std.f64.min(22.0, 2.0 + r.vitesse * e.allure * 2.5)
+    b.touche = solides.contacts(s, solides.Vec3 { x: b.x, y: b.y, z: b.z }, 1.9 * b.taille, b.carrure).to_f64()
+    e.signal
+}
+
+// ---------- Une voiture le touche ----------
+
+/// Le moindre contact suffit : il éclate.
+pub const ECLATE: u32 = 1
+/// La voiture est trop lente pour l'abattre : il tient bon.
+pub const TIENT: u32 = 2
+/// Il tient bon, et il frappe.
+pub const COGNE: u32 = 3
+pub const AGRIPPE: u32 = 4
+/// Fauché : la voiture encaisse le poids de son corps.
+pub const FAUCHE: u32 = 5
+/// Trop lent pour l'éclater : il fait obstacle, on le pousse.
+pub const POUSSE: u32 = 6
+/// S'ajoute aux deux précédents : il tape sur la tôle.
+pub const MORD: u32 = 8
+
+/// La voiture qui le touche.
+@derive(Copy)
+pub struct Auto {
+    pub p: solides.Vec3
+    pub v: solides.Vec3
+    pub masse: f64
+    /// C'est celle du joueur.
+    pub mienne: bool
+}
+
+/// Ce que la voiture y perd : sa vitesse change d'autant, ou elle reçoit un coup (`coup`, au point `ou` depuis son centre).
+@repr(C)
+@derive(Copy)
+pub struct Elan {
+    pub vx: f64
+    pub vz: f64
+    pub coup: solides.Vec3
+    pub ou: solides.Vec3
+}
+
+pub fn rencontrer(r: Regles, mut b: Bete, c: solides.Choc, a: Auto, j: Joueur, mut e: Elan) -> u32 {
+    let u = a.v
+    let vite = taille_de(u)
+    if b.genre == KAMIKAZE || b.genre == PORTEUR && a.mienne { return ECLATE }
+    let contre = std.f64.max(0.0, u.x * c.dir.x + u.z * c.dir.z) // à quelle vitesse la voiture lui rentre dedans
+    if b.genre == TRAQUEUR && contre < r.resiste {
+        reculer(mut b, c)
+        e.vx = -(c.dir.x * contre * 0.5)
+        e.vz = -(c.dir.z * contre * 0.5)
+        return if b.repos <= 0.0 { COGNE } else { TIENT }
+    }
+    if b.genre == ENRAGE && a.mienne && j.vivant && r.finie == 0.0 && vite < r.lache && j.libre { return AGRIPPE }
+    let mord: u32 = if b.furieux != 0.0 && a.mienne && vite < 4.0 { MORD } else { 0 }
+    if vite > r.renverse {
+        let k = std.f64.min(0.5, r.poids * (if b.genre == TRAQUEUR { 6.0 } else { 1.0 }) / a.masse)
+        e.coup = solides.Vec3 { x: -u.x * k * a.masse, y: 0.0, z: -u.z * k * a.masse }
+        e.ou = solides.Vec3 { x: (b.x - a.p.x) * 0.5, y: 0.3, z: (b.z - a.p.z) * 0.5 }
+        return FAUCHE + mord
+    }
+    reculer(mut b, c)
+    let k = contre * std.f64.min(1.0, r.poids / a.masse * r.dt * 60.0)
+    e.vx = -(c.dir.x * k)
+    e.vz = -(c.dir.z * k)
+    POUSSE + mord
+}
+
+priv fn reculer(mut b: Bete, c: solides.Choc) {
+    b.x += c.dir.x * c.fond
+    b.z += c.dir.z * c.fond
+}
+
+// ---------- Les colosses : ils marchent vers le joueur, lèvent les bras, et écrasent ce qui est devant eux ----------
+
+pub const MARCHE: f64 = 0.0
+pub const ARME: f64 = 1.0
+pub const FRAPPE: f64 = 2.0
+
+@repr(C)
+pub struct Colosse {
+    pub x: f64
+    pub y: f64
+    pub z: f64
+    pub cap: f64
+    /// L'angle de ses bras, et où en est son pas.
+    pub bras: f64
+    pub pas: f64
+    pub etat: f64
+    /// Depuis quand il arme ou frappe.
+    pub t: f64
+    pub repos: f64
+}
+
+/// Il lève les bras.
+pub const LEVE: u32 = 2
+/// Le coup touche le sol.
+pub const ECRASE: u32 = 4
+
+/// Un instant de la vie d'un colosse. `armer` : combien de temps il garde les bras en l'air avant de frapper.
+pub fn marcher(t: terrain.Terrain, mut c: Colosse, j: Joueur, finie: bool, armer: f64, dt: f64) -> u32 {
+    let dx = j.p.x - c.x
+    let dz = j.p.z - c.z
+    let d = std.f64.hypot(dx, dz)
+    if d > 230.0 { return LOIN }
+    let tour = replier(std.f64.atan2(-dz, dx) - c.cap)
+    let signal: u32 = 0
+    c.repos -= dt
+    if c.etat == MARCHE {
+        if d < 80.0 && j.vivant {
+            c.cap += borner(tour, -1.6 * dt, 1.6 * dt)
+            if d > 3.5 {
+                c.x += std.f64.cos(c.cap) * 1.3 * dt
+                c.z -= std.f64.sin(c.cap) * 1.3 * dt
+                c.pas += dt * 3.5
+            }
+        }
+        c.bras += (std.f64.sin(c.pas) * 0.12 + 0.25 - c.bras) * vers(6.0, dt)
+        if d < 9.0 && std.f64.abs(j.p.y - c.y) < 4.0 && std.f64.abs(tour) < 0.6 && c.repos < 0.0 && j.vivant && !finie {
+            c.etat = ARME
+            c.t = 0.0
+            signal = LEVE
+        }
+    } else if c.etat == ARME { // on a le temps de reculer
+        c.t += dt
+        if c.t < armer * 0.6 { c.cap += borner(tour, -0.7 * dt, 0.7 * dt) }
+        c.bras += (2.8 - c.bras) * vers(5.0, dt)
+        if c.t > armer {
+            c.etat = FRAPPE
+            c.t = 0.0
+        }
+    } else {
+        let avant = c.t < 0.12
+        c.t += dt
+        c.bras += (0.75 - c.bras) * vers(30.0, dt)
+        if avant && c.t >= 0.12 { signal = ECRASE }
+        if c.t > 0.9 {
+            c.etat = MARCHE
+            c.repos = 2.2
+        }
+    }
+    c.y = terrain.sol(t, c.x, c.z, std.f64.NEG_INFINITY)
+    signal
+}

@@ -514,7 +514,7 @@ function constater(v) { // après chaque pas : chocs et réceptions
   if (u.y > 2 && monde.time - v.remise.t < 0.5) u.y = 2; // vient d'être reposée : rien ne la lance en l'air
   v.avantDV.copy(u);
 }
-monde.addEventListener('preStep', () => { rivaux.forEach(v => conduire(v, PAS)); voitures.forEach(v => piloter(v, PAS)); });
+monde.addEventListener('preStep', () => { encadrer(PAS); rivaux.forEach(v => conduire(v, PAS)); voitures.forEach(v => piloter(v, PAS)); });
 monde.addEventListener('postStep', () => {
   voitures.forEach(constater);
   if (heurt) heurter(heurt);
@@ -528,108 +528,19 @@ function surLaRoute(v, i, voie = 0) { // voie : décalage vers la droite, en mè
   const p = surRoute(i), c = capRoute(i);
   v.piste = null; v.etape = ((i % route.length) + route.length) % route.length; placer(v, p.x + Math.sin(c) * voie, p.z + Math.cos(c) * voie, c);
 }
-const devant = v => ((v.etape - moi.etape + route.length * 1.5) % route.length) - route.length / 2; // son avance sur moi, en points de route
-// Ce que son caractère lui fait faire : une place sur la largeur de la route, une vitesse, et parfois droit sur moi.
-const plan = { voie: 0, vite: 0, droit: false };
-function decider(v, dt) {
-  const meutier = partie.mission?.type === 'meute', nom = (v.rancune > 0 || v.rival || meutier && ['pilote', 'froussard'].includes(v.type.caractere)) && !grand(v) && (meutier || v.type.caractere !== 'froussard') ? 'belier' : v.type.caractere, k = CARACTERES[nom]; // une voiture que j'ai cognée m'en veut ; dans la meute, toutes
-  const p = v.corps.position, q = corps.position, dx = p.x - q.x, dz = p.z - q.z, dist = Math.hypot(dx, dz), c = moi.piste ? capPiste(moi.piste, moi.rang) + (moi.sensPiste < 0 ? Math.PI : 0) : capRoute(moi.etape);
-  const avance = dx * Math.cos(c) - dz * Math.sin(c), cote = Math.sign(dx * Math.sin(c) + dz * Math.cos(c)) || 1; // devant ou derrière moi, à ma droite ou à ma gauche
-  const portee = k.portee * R.agressivite * (meutier ? Math.max(1.3, D.agressivite * 1.4) : D.agressivite * (partie.restants < 4 || v.rival ? 2 : 1)), mienne = Math.max(0, moi.allure), face = nom === 'kamikaze';
-  const meute = borne(1 - devant(v) / 250 * R.meute, 0.7, 1.45); // celles de derrière forcent, celles de devant lèvent le pied
-  plan.voie = nom === 'zinzin' ? 6.5 * Math.sin(monde.time * 1.2 + v.corps.id) : v.voie;
-  plan.vite = R.allureCible * carte.allure / 3.6 * v.type.allure * D.allure * meute * (0.6 + 0.4 * v.vie);
-  plan.droit = false;
-  v.rancune -= dt; v.humeur -= dt * (meutier ? 1.7 : 1);
-  if (v === partie.proie && partie.mission.type === 'fuite' && !v.piste) { // le fuyard : il force quand je le colle, il souffle quand il m'a semé
-    v.attaque = false; plan.voie = 5 * Math.sin(monde.time * 0.9); plan.vite = R.allureCible * carte.allure / 3.6 * borne(1.42 - dist / 170, 0.8, 1.3) * (0.75 + 0.25 * v.vie); return;
-  }
-  if (v.attaque) {
-    if (v.humeur < 0 || dist > portee * 1.5 + 20 || (face && avance < -6)) {
-      v.attaque = false; v.humeur = k.calme * (0.6 + Math.random() * 0.8);
-      if (v.sensRoute < 0) { v.sensRoute = 1; v.etape = pointRoute(p.x, p.z)[0]; }
-    }
-  } else if (v.humeur < 0 && dist < portee && partie.duree > 4 && v.haut.y > 0.5 && (!face || (avance > 45 && moi.loin < 10))
-    && (nom === 'froussard' || rivaux.filter(a => a.attaque && a.type.caractere !== 'froussard').length < (meutier ? 2 : 1) + 2 * R.agressivite * D.agressivite)) { // jamais toutes à la fois
-    v.attaque = true; v.humeur = k.hargne;
-    if (face && !v.piste) { v.sensRoute = -1; v.etape = pointRoute(p.x, p.z)[0]; }
-  }
-  if (v.piste) { // sur ma trace : elle revient vite à ma hauteur, puis fonce
-    plan.voie = borne(v.voie, -3, 3); plan.droit = v.attaque && dist < 24 && nom !== 'froussard';
-    plan.vite = v.piste !== moi.piste ? plan.vite : face ? 24 : dist < 24 && !plan.droit ? mienne : borne(mienne + 10, 18, 42);
-    return;
-  }
-  if (!v.attaque) return;
-  if (nom === 'froussard') { plan.voie = moi.voie > 0 ? -6 : 6; plan.vite *= 1.4; }
-  else if (face) { plan.voie = moi.voie; plan.vite = 25; plan.droit = dist < 40; }
-  else if (nom === 'zinzin' || moi.loin > 10) { plan.vite = mienne + 9; plan.droit = nom !== 'bouchon'; }
-  else if (nom === 'belier' || nom === 'chef') { // il se laisse rattraper, puis il charge par-derrière
-    if (avance > 3) { plan.voie = moi.voie + cote * 4.5; plan.vite = Math.max(5, mienne - 9); }
-    else { plan.voie = moi.voie; plan.vite = mienne + 13; plan.droit = dist < 22; }
-  } else if (nom === 'crampon') { // il se met à ma hauteur et me pousse de côté
-    plan.voie = moi.voie + cote * 3.4; plan.vite = mienne - borne(avance * 0.9, -13, 10); plan.droit = Math.abs(avance) < 3;
-  } else if (nom === 'bouchon') { // il passe devant et me bloque
-    if (avance < 7) { plan.voie = moi.voie + cote * 4.5; plan.vite = mienne + 12; }
-    else { plan.voie = moi.voie; plan.vite = Math.max(6, mienne - (avance > 16 ? 10 : 4)); }
-  }
-}
-const SUIVEURS = ['belier', 'crampon', 'bouchon', 'zinzin', 'kamikaze', 'chef']; // pilote et froussard restent sur la route
-function pister(v, dt) { // je suis sur une piste : les plus hargneuses la prennent derrière moi, le kamikaze arrive par l'autre bout
-  const p = v.corps.position;
-  if (v.piste) {
-    const [d, , k] = pointPiste(p.x, p.z, v.piste), bout = v.sensPiste > 0 ? v.piste.points.length - 1 - k : k;
-    v.rang = k;
-    if (carte.ville) { // au carrefour, ils prennent ma rue, ou reviennent sur la course avec moi
-      if (!moi.piste && pointRoute(p.x, p.z)[1] < 7) { v.piste = null; v.sensRoute = 1; v.etape = pointRoute(p.x, p.z)[0]; return; }
-      const [e, l, n] = moi.piste && moi.piste !== v.piste ? pointPiste(p.x, p.z, moi.piste) : [99];
-      if (l && e < 7) { v.piste = l; v.rang = n; v.sensPiste = Math.sign(moi.rang - n) || 1; return; }
-    }
-    if (d > 40 || bout < 4) { v.piste = null; v.sensRoute = 1; v.etape = pointRoute(p.x, p.z)[0]; }
-    return;
-  }
-  if (!moi.piste || (v.guet -= dt) > 0) return;
-  v.guet = 0.2;
-  const nom = v.rancune > 0 ? 'belier' : v.type.caractere;
-  if (!SUIVEURS.includes(nom) || !v.auSol || tablier(p.x, p.z, p.y) || rivaux.filter(a => a.piste && !a.morte).length >= R.suiveurs) return;
-  const [d, l, k] = pointPiste(p.x, p.z, moi.piste), derriere = (moi.rang - k) * moi.sensPiste > 0, pres = p.distanceTo(corps.position) < 60;
-  if (!l || d > (pres ? 30 : 14) || (!derriere && nom !== 'kamikaze')) return;
-  v.piste = l; v.rang = k; v.sensPiste = derriere ? moi.sensPiste : -moi.sensPiste; v.attaque = false; v.humeur = Math.min(v.humeur, 1);
-}
+// Ce que chacun fait selon son caractère, et comment il tourne son volant : blood/pilotes.blood
 function conduire(v, dt) {
-  const c = v.cmd, p = v.corps.position, vite = Math.max(0, v.allure);
+  const c = v.cmd;
   c.gaz = c.frein = c.volant = 0;
   if (v.calee > 0) { v.travers = (v.calee -= dt) > 0 ? 1 : 0; return; } // court-circuitée : plus de moteur, plus de pneus
   if (!partie.lancee || partie.garage || v.morte || !R.allureCible || pouvoirs.panne) return;
-  pister(v, dt); decider(v, dt);
-  const l = v.piste, s = l ? v.sensPiste : v.sensRoute, loin = i => (surRoute(i).x - p.x) ** 2 + (surRoute(i).z - p.z) ** 2;
-  if (!l) {
-    let mieux = 0; // projetée en avant par un choc, elle ne doit pas faire demi-tour
-    for (let k = 3; k < 25; k += 3) if (loin(v.etape + k * s) < loin(v.etape + mieux * s)) mieux = k;
-    v.etape += mieux * s;
-    for (let k = 0; k < 8 && loin(v.etape) < 169; k++) v.etape += s;
-    v.etape = (v.etape + route.length) % route.length;
-  }
-  const ici = l ? v.rang + 4 * s : v.etape;
-  const voie = borne(plan.voie, -7, 7), angle = (x, z) => Math.atan2((x - p.x) * v.droite.x + (z - p.z) * v.droite.z, (x - p.x) * v.avant.x + (z - p.z) * v.avant.z);
-  const angleVers = i => { const k = l && borne(i, 0, l.points.length - 1), q = l ? l.points[k] : surRoute(i), cap = l ? capPiste(l, k) : capRoute(i); return angle(q.x + Math.sin(cap) * voie, q.z + Math.cos(cap) * voie); };
-  const d = !l && s > 0 && !plan.droit && tablier(p.x, p.z, p.y); // montée par la rampe, elle suit la passerelle jusqu'au bout
-  if (d) {
-    const l = d.passerelle, q = l.lieu(Math.min(1, d.rang + 3 / l.points.length), borne(voie, -4, 4));
-    v.etape = Math.round(l.de + (l.a - l.de) * d.rang);
-    c.volant = borne(angle(q.x, q.z) * 1.8, -1, 1); c.gaz = +(vite < Math.max(16, plan.vite)); return;
-  }
-  let a = angleVers(ici + s * Math.round(vite * 0.12)), virage = Math.abs(angleVers(ici + s * (5 + Math.round(vite * 0.45))));
-  if (plan.droit) { // là où je serai
-    const q = corps.position, u = corps.velocity, t = Math.min(0.7, Math.hypot(q.x - p.x, q.z - p.z) / 30);
-    a = angle(q.x + u.x * t, q.z + u.z * t); virage = Math.abs(a) - 0.4;
-  }
-  if ((v.recule -= dt) > 0) { c.frein = 1; c.volant = -Math.sign(a); return; }
-  c.volant = borne(a * 1.8, -1, 1);
-  c.frein = +((virage > 0.6 && vite > 17 * v.type.allure) || vite > plan.vite + 4);
-  c.gaz = +(!c.frein && vite < plan.vite);
-  v.bloquee = c.gaz && vite < 1 && v.haut.y > 0.3 ? v.bloquee + dt : 0;
-  if (v.bloquee > 1.5) { v.recule = 1.2; v.bloquee = 0; }
+  const signal = Blood.conduire(v, v === partie.proie && partie.mission.type === 'fuite', rivaux.filter(a => a.attaque && a.type.caractere !== 'froussard').length, rivaux.filter(a => a.piste && !a.morte).length, pistes);
+  if (signal & Blood.SIGNAL.CALME) v.humeur *= 0.6 + Math.random() * 0.8;
 }
+const encadrer = dt => Blood.encadrer({
+  heure: monde.time, dt, croisiere: R.allureCible * carte.allure / 3.6, agressivite: R.agressivite, dureteAgressivite: D.agressivite, dureteAllure: D.allure, groupe: R.meute,
+  suiveurs: R.suiveurs, restants: partie.restants, duree: partie.duree, meutier: partie.mission?.type === 'meute', ville: carte.ville,
+}, CARACTERES, moi);
 function encaisser(h, force, x, z) { // c'est elle qui m'a foncé dessus : je pars en glissade
   const { v } = h, u = corps.velocity, w = corps.angularVelocity, r = h.point.vsub(corps.position);
   const lance = Math.min(9, force * 0.45 * Math.sqrt(v.type.masse / moi.profil.masse)) * R.brutalite * D.brutalite;
@@ -870,8 +781,8 @@ let tic = 0;
 function animerZombies(dt) {
   while (zombies.length < R.nombre) { const z = {}; lever(z); zombies.push(z); }
   zombies.length = Math.min(zombies.length, R.nombre); tic++;
-  const p = corps.position;
   Blood.bousculer(zombies, z => !z.vol && !z.prise);
+  Blood.regler(R, monde.time, dt, partie.finie);
   zombies.forEach((z, i) => {
     if (z.corps) { // renversé : un seul bloc, qu'on peut encore éclater en repassant dessus
       const m = z.corps, u = corps.velocity;
@@ -883,64 +794,51 @@ function animerZombies(dt) {
     else if (z.bond) bondir(z, dt);
     else if (z.spectre) hanter(z, dt);
     else {
-      const dx = p.x - z.x, dz = p.z - z.z, d = Math.hypot(dx, dz);
-      if (d > 210) lever(z);
-      // sans toi ils flânent autour de leur coin ; selon « reaction », ils te fuient ou t'attaquent
-      let vise = Math.sin(monde.time * 0.25 + z.phase * 0.1 + i * 2.4) * 3 + i, allure = 1, vif = 1;
-      if (Math.hypot(z.chezX - z.x, z.chezZ - z.z) > z.large) vise = Math.atan2(z.z - z.chezZ, z.chezX - z.x);
-      const g = z.genre, enrage = g === 'enrage' || z.furie > monde.time, vite = Math.max(0.1, R.vitesseZombies), actif = !moi.morte && !partie.finie && Math.abs(p.y - z.y) < 4;
-      if (g === 'traqueur') [vise, allure, vif] = traquer(z, d, dt, vise, actif);
-      else if ((enrage || g === 'kamikaze') && d < (enrage ? 45 : 55) && actif) { // il coupe la trajectoire
-        vise = Math.atan2(-(dz + corps.velocity.z * 0.5), dx + corps.velocity.x * 0.5); allure = (enrage ? R.vitesseEnrage : R.vitesseKamikaze) / vite; vif = 5;
-        if (g === 'kamikaze' && (z.bip = (z.bip ?? 0) - dt) < 0) { z.bip = 0.08 + d / 90; note(1200, 0.05, 0.16 * (1.1 - d / 55), 'square'); }
-        if (g === 'enrage' && d > 3 && d < 11 && (z.repos -= dt) <= 0 && corps.velocity.length() < R.lachePas / 3.6) { // ramassé, puis il saute
-          const ou = PRISES.find(k => !zombies.some(a => a.prise === k || a.bond?.ou === k));
-          if (ou) { z.phase = 1.5 * Math.PI; z.bond = { ou, t: 0, x: z.x, y: z.y, z: z.z }; z.cap = Math.atan2(-dz, dx); hurler(d); return; }
-        }
-      } else if (g === 'porteur' && d < 65) { // il détale en zigzag
-        vise = Math.atan2(dz, -dx) + Math.sin(monde.time * 1.7 + i) * 0.7; allure = R.vitessePorteur / vite; vif = 4;
-        if (!z.vu && d < 55) { z.vu = true; annoncer('Porteur de caisson !', 1); note(1568, 0.15, 0.15); note(2093, 0.2, 0.15, 'triangle', 0.12); }
-      } else if (g === 'hurleur' && d < 60) { vise = Math.atan2(-dz, dx); allure = 0; vif = 4; crier(z, d, dt); }
-      else if (g === 'gonfle') allure = 0.5;
-      else if (R.reaction < 0 && d < -R.reaction * 35) { vise = Math.atan2(dz, -dx); allure = 2.6; vif = 8; }
-      if (R.reaction > 0 && d < R.reaction * 70) { vise = Math.atan2(-dz, dx); vif = 2; }
-      z.cap += Math.atan2(Math.sin(vise - z.cap), Math.cos(vise - z.cap)) * vers(vif, dt);
-      const pas = R.vitesseZombies * allure * dt;
-      z.x = borne(z.x + Math.cos(z.cap) * pas, -BORD, BORD); z.z = borne(z.z - Math.sin(z.cap) * pas, -BORD, BORD);
-      if (d < 90 && (i + tic) % 4 === 0) Blood.ecarter(z, 0.4); // chacun son tour
-      z.y = Math.max(sol(z.x, z.z, z.y), z.y - 9 * dt); // au bord d'une passerelle, il tombe
-      z.pousse = Math.min(1, z.pousse + dt); z.phase += dt * Math.min(22, 2 + R.vitesseZombies * allure * 2.5);
-      for (let i = 0, qui = Blood.contacts(z.x, z.y, z.z, 1.9 * hausse(z), ZOMBIES[g].large ?? 0.32); qui; i++, qui >>= 1) {
-        const v = voitures[i], h = qui & 1 && toucher(v, { x: z.x, y: borne(v.lieu.y, z.y, z.y + 1.9 * hausse(z)), z: z.z }, ZOMBIES[g].large ?? 0.32, true);
-        if (!h) continue;
-        const u = v.corps.velocity, vite = u.length();
-        if (g === 'kamikaze' || (g === 'porteur' && v === moi)) { faucher(z, u, v === moi || parMoi(v)); break; } // le moindre contact suffit
-        const contre = Math.max(0, u.x * h.x + u.z * h.z); // à quelle vitesse la voiture lui rentre dedans
-        if (g === 'traqueur' && contre < R.resisteTraqueur / 3.6) { // trop lent pour l'abattre : il tient bon, et il frappe
-          z.x += h.x * h.fond; z.z += h.z * h.fond; u.x -= h.x * contre * 0.5; u.z -= h.z * contre * 0.5; v.avantDV.copy(u);
-          if (z.repos <= 0 && !v.morte) cogner(z, v, h);
-          continue;
-        }
-        const ou = g === 'enrage' && v === moi && !moi.morte && !partie.finie && vite < R.lachePas / 3.6 && PRISES.find(k => !zombies.some(a => a.prise === k || a.bond?.ou === k));
-        if (ou) { agripper(z, ou); break; }
-        if (enrage && v === moi && vite < 4) abimer(R.morsure / 200 * dt); // la horde en furie tape sur la tôle
-        if (vite > R.vitesseRenverse / 3.6) {
-          faucher(z, u, v === moi || parMoi(v));
-          // la voiture encaisse le poids du corps, là où il a tapé
-          const k = Math.min(0.5, R.masseZombie * (g === 'traqueur' ? 6 : 1) / v.corps.mass), recul = new C.Vec3(-u.x * k * v.corps.mass, 0, -u.z * k * v.corps.mass);
-          v.corps.applyImpulse(recul, new C.Vec3((z.x - v.corps.position.x) * 0.5, 0.3, (z.z - v.corps.position.z) * 0.5));
-          v.avantDV.copy(u);
-          if (v === moi) { etat.secousse = Math.min(1, Math.max(etat.secousse, 0.15 + vite / 55)); }
-          break;
-        }
-        // trop lent pour l'éclater : il fait obstacle, on le pousse
-        z.x += h.x * h.fond; z.z += h.z * h.fond;
-        if (contre > 0) { const k = contre * Math.min(1, R.masseZombie / v.corps.mass * dt * 60); u.x -= h.x * k; u.z -= h.z * k; }
+      // ce qu'il veut et où il va : blood/foule.blood ; ici, ce qu'on en voit et ce qu'on en entend
+      const g = z.genre, furieux = g === 'enrage' || z.furie > monde.time, large = ZOMBIES[g].large ?? 0.32;
+      if (g === 'traqueur') Blood.actualiser(voitures);
+      const [signal, d, touche] = Blood.vivre(z, i, (i + tic) % 4 === 0, voitures, furieux, hausse(z), large, g === 'enrage' && !!prendre());
+      if (signal) signaler(z, signal, d, dt);
+      for (let i = 0, qui = touche; qui; i++, qui >>= 1) {
+        const v = voitures[i], h = qui & 1 && toucher(v, { x: z.x, y: borne(v.lieu.y, z.y, z.y + 1.9 * hausse(z)), z: z.z }, large, true);
+        if (h && rencontrer(z, v, h, furieux, dt)) break;
       }
     }
   });
   etat.brume = Math.max(0, etat.brume - dt);
   moi.mordue = zombies.reduce((k, z) => k + !!z.prise, 0);
+}
+const prendre = () => PRISES.find(k => !zombies.some(a => a.prise === k || a.bond?.ou === k)); // une place libre sur ma voiture
+function signaler(z, signal, d, dt) {
+  const S = Blood.SIGNAL;
+  if (signal & S.LOIN) lever(z);
+  else if (signal & S.SAUTE) { z.phase = 1.5 * Math.PI; z.bond = { ou: prendre(), t: 0, x: z.x, y: z.y, z: z.z }; hurler(d); }
+  if (signal & S.BIPE) note(1200, 0.05, 0.16 * (1.1 - d / 55), 'square');
+  if (signal & S.VU) { annoncer('Porteur de caisson !', 1); note(1568, 0.15, 0.15); note(2093, 0.2, 0.15, 'triangle', 0.12); }
+  if (signal & S.CRIE) crier(z, d, dt);
+  if (signal & S.REPERE) {
+    if (z.cible === moi || d < 80) { onde(z, '#ff5a2b'); const v = 0.5 / (1 + d / 40); note(70, 0.8, v, 'sawtooth'); note(93, 0.7, v, 'sawtooth', 0.05); note(52, 0.9, v, 'square', 0.1); }
+    if (z.cible === moi) annoncer('Un traqueur te chasse !', 1.1);
+  }
+  if (signal & S.PIETINE) { const v = 0.5 * (1.1 - Math.min(1, Math.hypot(moi.lieu.x - z.x, moi.lieu.z - z.z) / R.rayonTraque)); note(58, 0.16, v, 'sine'); note(46, 0.2, v, 'sine', 0.12); } // ses pas, de plus en plus près
+}
+function rencontrer(z, v, h, furieux, dt) { // une voiture le touche ; rend vrai s'il n'est plus debout
+  const S = Blood.SUITE, u = v.corps.velocity, ou = z.genre === 'enrage' && v === moi && prendre(), [suite, mord, e] = Blood.rencontrer(z, v, h, voitures, furieux, !!ou);
+  const [vx, vz, cx, cy, cz, px, py, pz] = e;
+  if (suite === S.ECLATE) { faucher(z, u, v === moi || parMoi(v)); return true; }
+  if (suite === S.AGRIPPE) { agripper(z, ou); return true; }
+  if (mord) abimer(R.morsure / 200 * dt); // la horde en furie tape sur la tôle
+  if (suite === S.FAUCHE) { // la voiture encaisse le poids du corps, là où il a tapé
+    const vite = u.length();
+    faucher(z, u, v === moi || parMoi(v));
+    v.corps.applyImpulse(new C.Vec3(cx, cy, cz), new C.Vec3(px, py, pz)); v.avantDV.copy(u);
+    if (v === moi) etat.secousse = Math.min(1, Math.max(etat.secousse, 0.15 + vite / 55));
+    return true;
+  }
+  u.x += vx; u.z += vz;
+  if (suite !== S.POUSSE) v.avantDV.copy(u); // le traqueur tient bon
+  if (suite === S.COGNE && !v.morte) cogner(z, v, h);
+  return false;
 }
 const hurler = d => { const v = 0.3 / (1 + d / 20); note(1180, 0.5, v, 'sawtooth'); note(1420, 0.35, v * 0.8, 'sawtooth', 0.07); note(760, 0.5, v * 0.7, 'square', 0.16); }; // le cri du grimpeur
 function bondir(z, dt) { // un saut d'une demi-seconde vers sa prise ; elle bouge, il la suit
@@ -958,25 +856,6 @@ function agripper(z, ou) {
 }
 // Accroché, il rampe : du pare-chocs vers le pare-brise, ou du bas de la portière vers le toit
 const lieuPrise = ([x, y, z, cap], monte) => { const k = Math.min(1, monte); return x ? [x + 0.25 - 0.95 * k, y - 0.25 + 0.6 * k, z, cap] : [x, y - 0.3 + 0.6 * k, z * (1.12 - 0.17 * k), cap]; };
-function traquer(z, d, dt, flaner, actif) { // il repère une voiture, gronde, puis ne la lâche plus tant qu'elle reste dans les parages
-  const rayon = R.rayonTraque, loin = v => Math.hypot(v.lieu.x - z.x, v.lieu.z - z.z), vite = Math.max(0.1, R.vitesseZombies), { cible } = z;
-  z.repos -= dt;
-  if (cible && (cible.morte || cible.absente || loin(cible) > rayon * 1.5 || (cible === moi && !actif))) { z.cible = null; z.course = 0; z.chezX = z.x; z.chezZ = z.z; }
-  if (!z.cible && z.repos <= 0 && !partie.finie) {
-    const proie = actif && d < rayon ? moi : rivaux.find(v => !v.morte && loin(v) < rayon * 0.4);
-    if (proie) {
-      z.cible = proie; z.repos = 0.7; z.course = 0;
-      if (proie === moi || d < 80) { onde(z, '#ff5a2b'); const v = 0.5 / (1 + d / 40); note(70, 0.8, v, 'sawtooth'); note(93, 0.7, v, 'sawtooth', 0.05); note(52, 0.9, v, 'square', 0.1); }
-      if (proie === moi) annoncer('Un traqueur te chasse !', 1.1);
-    }
-  }
-  const c = z.cible; if (!c) return [flaner, 0.8, 1];
-  const l = loin(c), t = Math.min(0.9, l / 30), u = c.corps.velocity, vise = Math.atan2(-(c.lieu.z + u.z * t - z.z), c.lieu.x + u.x * t - z.x);
-  if (c === moi && (z.bip = (z.bip ?? 0) - dt) < 0) { z.bip = 0.25 + l / 90; const v = 0.5 * (1.1 - Math.min(1, l / rayon)); note(58, 0.16, v, 'sine'); note(46, 0.2, v, 'sine', 0.12); } // ses pas, de plus en plus près
-  if (z.repos > 0) return [vise, 0, 6];
-  z.course = Math.min(1, z.course + dt / 1.4);
-  return [vise, R.vitesseTraqueur * (0.35 + 0.65 * z.course) / vite, 3.2]; // il tourne moins bien que toi
-}
 function cogner(z, v, h) { // le coup du traqueur : la voiture part de côté
   const u = v.corps.velocity, k = 8 / Math.sqrt(v.corps.mass / 1000); z.repos = 1.5; z.course = 0;
   u.x -= h.x * k; u.z -= h.z * k; u.y += 2.5; v.corps.angularVelocity.y += (Math.random() < 0.5 ? -1 : 1) * 2.2; v.avantDV.copy(u);
@@ -1066,8 +945,19 @@ function frapper(c, degats, mien) { // un coup de pare-chocs ou une explosion
   if (mien) { gagner('colosse', undefined, undefined, 'Colosse'); etat.lenteur = Math.max(etat.lenteur, 0.6 * R.ralenti); }
 }
 function renvoyer(c, attend) { c.etat = 'absent'; c.t = attend; c.y = -100; c.corps.position.set(0, -100, 0); c.corps.aabbNeedsUpdate = true; c.recu = null; }
+function pilonner(c) { // son coup touche le sol
+  const ici = new C.Vec3(c.x + Math.cos(c.cap) * PORTEE, 0, c.z - Math.sin(c.cap) * PORTEE), d = Math.hypot(corps.position.x - c.x, corps.position.z - c.z); ici.y = sol(ici.x, ici.z);
+  for (let k = 0; k < 40; k++) { const a = k / 40 * 2 * Math.PI; jeter(ici, [Math.cos(a) * 9, 2 + Math.random() * 4, Math.sin(a) * 9], k % 2 ? '#a89e90' : '#e6cb8f', 0.5, 0.7, 0.4, 1.5); }
+  const loin = d < 4 ? 0 : d; etat.secousse = Math.max(etat.secousse, 1 / (1 + (loin / 15) ** 2)); bruitDeChoc(1 / (1 + loin / 30), 1);
+  for (const v of voitures) {
+    const l = v.corps.position.vsub(ici);
+    if (v.morte || Math.abs(l.y) > 3.5 || Math.hypot(l.x, l.z) > ECRASE) continue;
+    v.corps.velocity.y += 5; v.avantDV.copy(v.corps.velocity);
+    if (v === moi) abimer(R.coupColosse / 100); else blesser(v, 999);
+  }
+}
 function animerColosses(dt) {
-  const p = corps.position, actif = !partie.edition && !partie.garage;
+  const actif = !partie.edition && !partie.garage;
   colosses.forEach((c, i) => {
     if (c.recu) { // il encaisse ; s'il cède, la voiture passe au travers
       const { v, force, u } = c.recu; c.recu = null; frapper(c, force, v === moi || parMoi(v));
@@ -1081,36 +971,11 @@ function animerColosses(dt) {
         Object.assign(c, { x: q.x + Math.sin(cap) * cote, z: q.z + Math.cos(cap) * cote, cap: cap + Math.PI, vie: 1, etat: 'marche', repos: 1, bras: 0 });
       }
     } else {
-      const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz), ecart = Math.atan2(-dz, dx) - c.cap, tour = Math.atan2(Math.sin(ecart), Math.cos(ecart)), haut = Math.abs(p.y - c.y) < 4;
-      if (d > 230) { renvoyer(c, 3); return; }
-      c.repos -= dt;
-      const tourne = (vite) => { c.cap += borne(tour, -vite * dt, vite * dt); };
-      if (c.etat === 'marche') {
-        if (d < 80 && !moi.morte) { tourne(1.6); if (d > 3.5) { c.x += Math.cos(c.cap) * 1.3 * dt; c.z -= Math.sin(c.cap) * 1.3 * dt; c.pas = (c.pas ?? 0) + dt * 3.5; } }
-        c.bras += (Math.sin((c.pas ?? 0)) * 0.12 + 0.25 - c.bras) * vers(6, dt);
-        if (d < 9 && haut && Math.abs(tour) < 0.6 && c.repos < 0 && !moi.morte && !partie.finie) { c.etat = 'arme'; c.t = 0; note(70, R.armeColosse, 0.35, 'sawtooth'); note(74, R.armeColosse, 0.3, 'sawtooth'); }
-      } else if (c.etat === 'arme') { // on a le temps de reculer
-        c.t += dt; if (c.t < R.armeColosse * 0.6) tourne(0.7);
-        c.bras += (2.8 - c.bras) * vers(5, dt);
-        if (c.t > R.armeColosse) { c.etat = 'frappe'; c.t = 0; }
-      } else {
-        const avantCoup = c.t < 0.12; c.t += dt;
-        c.bras += (0.75 - c.bras) * vers(30, dt);
-        if (avantCoup && c.t >= 0.12) {
-          const ici = new C.Vec3(c.x + Math.cos(c.cap) * PORTEE, 0, c.z - Math.sin(c.cap) * PORTEE); ici.y = sol(ici.x, ici.z);
-          for (let k = 0; k < 40; k++) { const a = k / 40 * 2 * Math.PI; jeter(ici, [Math.cos(a) * 9, 2 + Math.random() * 4, Math.sin(a) * 9], k % 2 ? '#a89e90' : '#e6cb8f', 0.5, 0.7, 0.4, 1.5); }
-          const loin = d < 4 ? 0 : d; etat.secousse = Math.max(etat.secousse, 1 / (1 + (loin / 15) ** 2)); bruitDeChoc(1 / (1 + loin / 30), 1);
-          for (const v of voitures) {
-            const l = v.corps.position.vsub(ici);
-            if (v.morte || Math.abs(l.y) > 3.5 || Math.hypot(l.x, l.z) > ECRASE) continue;
-            v.corps.velocity.y += 5; v.avantDV.copy(v.corps.velocity);
-            if (v === moi) abimer(R.coupColosse / 100); else blesser(v, 999);
-          }
-        }
-        if (c.t > 0.9) { c.etat = 'marche'; c.repos = 2.2; }
-      }
-      c.y = sol(c.x, c.z);
+      const signal = Blood.marcher(c, moi, partie.finie, R.armeColosse, dt); // blood/foule.blood
+      if (signal & Blood.SIGNAL.LOIN) { renvoyer(c, 3); return; }
+      if (signal & Blood.SIGNAL.LEVE) { note(70, R.armeColosse, 0.35, 'sawtooth'); note(74, R.armeColosse, 0.3, 'sawtooth'); }
       c.corps.position.set(c.x, c.y + 1.7, c.z); c.corps.quaternion.setFromAxisAngle(HAUT, c.cap); c.corps.aabbNeedsUpdate = true;
+      if (signal & Blood.SIGNAL.ECRASE) pilonner(c);
     }
   });
 }

@@ -4,16 +4,17 @@ const RIEN_PISTE: Piste = Piste { debut: 0, nombre: 0, x0: 0.0, x1: 0.0, z0: 0.0
 const RIEN_RAMPE: Rampe = Rampe { x: 0.0, z: 0.0, cosinus: 0.0, sinus: 0.0, long: 0.0, y: 0.0, pente: 0.0 }
 const RIEN_DALLE: Dalle = Dalle { x: 0.0, y: 0.0, z: 0.0, long: 0.0, pente: 0.0, rang: 0.0, cosinus: 0.0, sinus: 0.0 }
 
-priv fn vide() -> Terrain {
+pub fn vide() -> Terrain {
     Terrain {
         nb_route: 0, route: [0.0; 4000], nb_pistes: 0, pistes: [RIEN_PISTE; 24], nb_points: 0, points: [0.0; 8192],
         niveaux: [0.0; 25921], nb_dalles: 0, dalles: [RIEN_DALLE; 256], nb_rampes: 0, rampes: [RIEN_RAMPE; 64],
         nb_noeuds: 0, cases: [0; 10000], noeuds: [0; 8192], suivants: [0; 8192],
+        nb_passerelles: 0, passerelles: [Ligne { nombre: 0.0, de: 0.0, a: 0.0 }; 16], reperes: [0.0; 4096], dalles_de: [0; 256],
     }
 }
 
 /// Une boucle carrée, une passerelle sur un côté et sa piste dessous, sur un relief plat.
-priv fn carre() -> Terrain {
+pub fn carre() -> Terrain {
     let t = vide()
     tracer(mut t, [-200.0, -200.0, 0.0, -200.0, 200.0, -200.0, 200.0, 200.0, -200.0, 200.0])
     piste_sous(mut t, 20, 90, 1.0, 16.0)
