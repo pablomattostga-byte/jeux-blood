@@ -205,7 +205,7 @@ priv fn courser(mut j: Jeu, i: u64, points: f64) {
         j.autos[i].coureur = 2.0 // une seule annonce
         dire(mut j, P_DERNIER_TOUR, j.autos[i].f.nom, 0.0, 0.0, 1.4, true)
     }
-    if ici >= but {
+    if ici >= but && j.autos[i].coureur != 0.0 { // les autres roulent sans disputer la victoire
         classer(mut j)
         terminer(mut j, F_DEVANCE)
         note(mut j, 220.0, 0.5, 0.25, CARRE, 0.0)
@@ -291,17 +291,24 @@ priv fn debloquer(mut j: Jeu) {
             }
         }
     } else if j.partie.mission != AUCUN {
-        if j.progres.ouverts[n] == c && !dernier {
-            j.progres.ouverts[n] += 1.0
-            ouvre(mut j, O_CIRCUIT, c + 1.0, 0.0)
-            mener_a(mut j, c + 1.0, n.to_f64(), 0.0)
+        if !dernier {
+            if j.progres.ouverts[n] == c {
+                j.progres.ouverts[n] += 1.0
+                ouvre(mut j, O_CIRCUIT, c + 1.0, 0.0)
+            }
+            mener_a(mut j, c + 1.0, n.to_f64(), 0.0) // déjà ouvert ou non : on ne me repropose pas ce que je viens de gagner
         }
         if dernier && j.progres.couronnes[n] == 0.0 {
+            let premiere = true
+            for m in 0..4 { if j.progres.couronnes[m] != 0.0 { premiere = false } }
             j.progres.couronnes[n] = 1.0
-            j.progres.peintures[j.progres.voiture.to_u64()] = c
-            ouvre(mut j, O_PEINTURE, c, 0.0)
+            if premiere {
+                j.progres.peintures[j.progres.voiture.to_u64()] = c
+                ouvre(mut j, O_PEINTURE, c, 0.0)
+            }
         }
         if dernier && au_dessus && j.progres.ouverts[n + 1] >= 0.0 { mener_a(mut j, 0.0, n.to_f64() + 1.0, 0.0) }
+        if dernier && !au_dessus && repaire(j, j.progres.megas + 1.0) != AUCUN { mener_a(mut j, repaire(j, j.progres.megas + 1.0), n.to_f64(), 2.0) } // il ne reste que les méga-boss
     } else {
         if j.progres.courses[n] < c {
             j.progres.courses[n] = c

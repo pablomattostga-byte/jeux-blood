@@ -50,6 +50,7 @@ priv fn mettre_en_scene(mut j: Jeu, scene: u32, graine: u32) {
         31 => tenir_le_bouclier(mut j)
         32 => larguer_une_caisse(mut j)
         33 => remettre_ca(mut j)
+        34 => aller_ailleurs(mut j)
         _ => assert false
     }
 }
@@ -287,6 +288,8 @@ priv fn se_faire_devancer(mut j: Jeu) {
     for _ in 0..30 { courser(mut j, 4, 10.0) }
     assert j.partie.finie == 0.0
     j.partie.survie = 0.0
+    for _ in 0..40 { courser(mut j, 2, 10.0) } // celui qui ne court pas ne gagne pas à sa place
+    assert j.autos[2].parcours >= 3.0 && j.partie.finie == 0.0
     for _ in 0..11 { courser(mut j, 4, 10.0) }
     assert j.partie.finie > 0.0 && j.partie.titre == F_DEVANCE && j.partie.gagnee == 0.0
 }
@@ -896,6 +899,30 @@ priv fn remettre_ca(mut j: Jeu) {
             }
             assert coups == (if n < 2 { 1 } else { 2 })
             j.echo.nb = 0
+        }
+    }
+}
+
+test "une mission gagnée mène toujours ailleurs, même si tout est déjà ouvert" {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(34, 7) }
+}
+
+priv fn aller_ailleurs(mut j: Jeu) {
+    for tout in 0..2 {
+        for n in 0..4 {
+            for c in 0..CIRCUITS {
+                for m in 0..4 { j.progres.ouverts[m] = if tout == 1 { 4.0 } else { c.to_f64() } }
+                j.progres.megas = 0.0
+                j.progres.niveau = n.to_f64()
+                j.progres.circuit = c.to_f64()
+                j.carte = c
+                j.partie.nb_ouverts = 0
+                j.partie.mission = if c == ARENE { FINALE } else { MEUTE }
+                debloquer(mut j)
+                assert j.partie.nouveau != AUCUN && j.partie.nouveau != c.to_f64()
+            }
         }
     }
 }

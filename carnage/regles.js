@@ -4,7 +4,7 @@ import { Vector3, Quaternion, Matrix4 } from 'three';
 import { J, NOMS, MISSIONS, regler, appeler, demander, vider, hex, poserLigne, prime, prise, renommer, hauteur, sol, asseoir, surRoute as rangRoute } from './pont.js';
 import { REGLAGES } from './reglages.js';
 import { SURNOMS, cleDefi } from './carriere.js';
-import { PALIERS, NEUTRE, BUTS, PEINTURES, VEHICULES, CARACTERES, RIVAUX, TYPES, POUVOIRS, SPECIAUX, CONVOI, ZOMBIES, CIRCUITS, NIVEAUX } from './monde.js';
+import { ATELIER, PALIERS, NEUTRE, BUTS, PEINTURES, VEHICULES, CARACTERES, RIVAUX, TYPES, POUVOIRS, SPECIAUX, CONVOI, ZOMBIES, CIRCUITS, NIVEAUX } from './monde.js';
 
 const borne = (x, a, b) => Math.min(b, Math.max(a, x));
 const vers = (vitesse, dt) => 1 - Math.exp(-vitesse * dt); // rapprochement indépendant de la cadence
@@ -254,7 +254,7 @@ const defisDe = f => CIRCUITS.flatMap((_, c) => [0, 1, 2].map(k => f(cleDefi(c, 
 function confier() { // la progression, donnée aux règles
   const p = J.progres, g = progres, r = g.rival;
   Object.assign(p, { beta, credits: g.credits, rival: r ? NOMS.vehicules.indexOf(r.nom) : -1, force: r?.force, perdu: r?.perdu, circuit: g.circuit, niveau: g.niveau, survie: g.survie, mission: g.mission, megas: g.megas });
-  VEHICULES.forEach(({ nom }, v) => { p.voitures[v] = g.voitures.includes(nom); p.speciaux[v] = g.speciaux.includes(nom); p.peintures[v] = g.peintures[nom] ?? -1; PIECES.forEach((k, i) => { p.atelier[v * 3 + i] = g.atelier[nom]?.[k] ?? 0; }); });
+  VEHICULES.forEach(({ nom }, v) => { p.voitures[v] = g.voitures.includes(nom); p.speciaux[v] = g.speciaux.includes(nom); p.peintures[v] = g.peintures[nom] ?? -1; PIECES.forEach((k, i) => { p.atelier[v * 3 + i] = borne(g.atelier[nom]?.[k] | 0, 0, ATELIER[k].prix.length); }); });
   defisDe((cle, k) => { p.defis[k] = g.defis.includes(cle); }); NIVEAUX.forEach((_, n) => { p.couronnes[n] = g.couronnes.includes(n); p.ouverts[n] = g.ouverts[n]; p.courses[n] = g.courses[n]; });
   for (const k of CARRIERE) p.carriere[k] = g.carriere[k] ?? 0;
 }
@@ -273,8 +273,8 @@ let ajouts = [], retraits = []; // des lignes comme dans monde.js ; celles retir
 const cle = l => JSON.stringify(l.slice(0, 5)), cleMonde = k => 'carnage-monde' + (k || '');
 function confierRetouches(k) {
   let garde = null; try { garde = JSON.parse(memoire.lire(cleMonde(k))); } catch {}
-  const r = J.retouches[k], poser = (l, ou) => { const bonnes = (l ?? []).filter(([nom]) => nom in TYPES).slice(0, ou.length); bonnes.forEach((x, i) => poserLigne(ou[i], x)); return bonnes.length; };
-  r.nbAjouts = poser(garde?.ajouts, r.ajouts); r.nbRetraits = poser(garde?.retraits?.map(l => JSON.parse(l)), r.retraits);
+  const r = J.retouches[k], poser = (l, ou) => { const bonnes = (l ?? []).filter(x => x?.[0] in TYPES).slice(0, ou.length); bonnes.forEach((x, i) => poserLigne(ou[i], x)); return bonnes.length; };
+  r.nbAjouts = poser(garde?.ajouts, r.ajouts); r.nbRetraits = poser(garde?.retraits?.map(l => { try { return JSON.parse(l); } catch { return null; } }), r.retraits);
 }
 function relireRetouches(k) { const r = J.retouches[k]; ajouts = r.ajouts.slice(0, r.nbAjouts).map(lireLigne); retraits = r.retraits.slice(0, r.nbRetraits).map(l => cle(lireLigne(l))); }
 function garderMonde() { relireRetouches(J.carte); memoire.ecrire(cleMonde(J.carte), JSON.stringify({ ajouts, retraits })); }

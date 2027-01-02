@@ -341,6 +341,8 @@ for (const [titre, groupe] of Object.entries(REGLAGES)) {
   }
 }
 $('ouvrir').onclick = e => { $('panneau').hidden = !$('panneau').hidden; e.currentTarget.textContent = $('panneau').hidden ? '☰' : '✕'; e.currentTarget.blur(); };
+// Un appel, une autre application : la partie attend, au lieu de repartir sans prévenir au retour
+document.addEventListener('visibilitychange', () => { if (document.hidden && $('panneau').hidden && !partie.garage && !partie.finie) $('ouvrir').click(); });
 $('defaut').onclick = () => { Object.assign(R, origine); Object.values(curseurs).forEach(f => f()); noter(); };
 async function copier(b, texte) {
   const nom = b.textContent;
