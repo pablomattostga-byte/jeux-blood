@@ -2,7 +2,7 @@
 export const REGLAGES = {
   Image: { // en dernier, si besoin : le nom à afficher pour chaque valeur
     qualite: [2, 0, 3, 1, 'Qualité', ['basse', 'légère', 'moyenne', 'haute']],
-    ambiance: [0, 0, 7, 1, 'Ambiance', ['celle du circuit', 'désert doré', 'plein jour', 'crépuscule', 'ville couverte', 'neige', 'nuit', 'orage']],
+    ambiance: [0, 0, 9, 1, 'Ambiance', ['celle du circuit', 'désert doré', 'plein jour', 'crépuscule', 'ville couverte', 'neige', 'nuit', 'arène', 'orage', 'moisson']],
     luminosite: [1, 0.5, 2, 0.05, 'Luminosité'],
     cinema: [1, 0, 1, 0.1, 'Couleurs de cinéma'],
     reflets: [1, 0, 2, 0.1, 'Reflets sur les carrosseries'],
@@ -77,6 +77,7 @@ export const REGLAGES = {
     creditScore: [5, 0, 50, 1, 'Crédits pour 100 points'],
     creditVictoire: [1000, 0, 5000, 100, 'Crédits pour une course gagnée'],
     creditMission: [1500, 0, 5000, 100, 'Crédits pour une mission réussie'],
+    creditBoss: [6000, 0, 20000, 500, 'Crédits pour un méga-boss abattu'],
     creditDefi: [800, 0, 5000, 100, 'Crédits pour un défi réussi'],
     primeRival: [1, 0, 5, 0.1, 'Prime de ton rival attitré (×)'],
   },
@@ -106,6 +107,9 @@ export const REGLAGES = {
     vieColosse: [50, 5, 200, 5, 'Solidité des colosses'],
     armeColosse: [1.8, 0.4, 5, 0.1, 'Temps avant que son coup tombe (s)'],
     coupColosse: [100, 0, 100, 5, 'Dégâts de son coup (%)'],
+    vieBoss: [1, 0.3, 4, 0.1, 'Solidité des méga-boss (×)'],
+    allureBoss: [1, 0.4, 2, 0.05, 'Vitesse des méga-boss (×)'],
+    coupBoss: [100, 0, 200, 10, 'Dégâts des méga-boss (%)'],
     gonfles: [4, 0, 10, 1, 'Gonflés, qui éclatent (nombre)'],
     brouillard: [2.5, 0, 8, 0.5, 'Durée du nuage vert sur l’écran (s)'],
     hurleurs: [1, 0, 5, 1, 'Hurleurs, qui enragent la horde (nombre)'],

@@ -12,6 +12,7 @@ import {
 import { gene } from './pont.js';
 import { scene, rendu, etage, caches, eclairer, rendre as composer } from './image.js';
 import { grener, plan, terrain, eau, onduler } from './matieres.js';
+import { dessinerBoss } from './megaboss.js';
 import { eclats, jeter, teinte, animerParticules } from './particules.js';
 
 const decors = new Map(); let decor = []; // par circuit : son sol et ses passerelles, gardés pour que revenir soit immédiat
@@ -408,7 +409,7 @@ function dessinerMorceaux() { // la chair est ronde, le bois et la tôle ont des
 }
 
 // ---------- Objets ----------
-const modeles = {}, NET = { immeuble: [36, 15], tour: [55, 26], boutique: [45, 15], garee: [30, 3], pavillon: [42, 9], feuillu: [30, 5], muret: [35, 3], rocher: [45, 3.5], conteneur: [40, 5.5], gradin: [70, 16], projecteur: [60, 18], hangar: [80, 17], rampe: [60, 14], camion: [45, 6] };
+const modeles = {}, NET = { immeuble: [36, 15], tour: [55, 26], boutique: [45, 15], garee: [30, 3], pavillon: [42, 9], feuillu: [30, 5], muret: [35, 3], rocher: [45, 3.5], conteneur: [40, 5.5], gradin: [70, 16], projecteur: [60, 18], hangar: [80, 17], bocage: [60, 16], falaise: [60, 20], palissade: [70, 16], botte: [40, 2.5], rampe: [60, 14], camion: [45, 6] };
 const FORMES = { ...OBJETS, tremplin: OBJETS.rampe, envol: OBJETS.rampe, bus: livreur, garee, arbre: PLANTES.cactus };
 for (const [nom, t] of Object.entries(TYPES)) {
   const f = FORMES[nom] ?? (() => [[0, 0, 0, 0, 0, 0, '#000']]), [net, rayon] = NET[nom] ?? (nom === 'tremplin' || nom === 'envol' ? NET.rampe : nom === 'bus' ? NET.camion : nom === 'sablier' ? [25, 60] : [32, nom === 'arbre' ? 5 : 1.6]);
@@ -417,7 +418,7 @@ for (const [nom, t] of Object.entries(TYPES)) {
 const FACADES = ['#ffffff', '#d9a58c', '#c9c0a8', '#a9b7c4', '#e6d3b0', '#b9a3a0'].map(c => new THREE.Color(c)); for (const nom of ['immeuble', 'tour', 'boutique']) modeles[nom].teintes = FACADES;
 modeles.pavillon.teintes = ['#f4efe2', '#b4cad6', '#ecca8c', '#b7c995', '#e0a68c', '#c3b2c9'].map(c => new THREE.Color(c)); modeles.conteneur.teintes = ['#a8492f', '#3f6a8c', '#5d7a4a', '#c0761f', '#26394d', '#7a4f74'].map(c => new THREE.Color(c));
 modeles.garee.teintes = ['#b04a3a', '#4f7f9c', '#d8d2c4', '#5f7a55', '#c9a24f', '#55535c'].map(c => new THREE.Color(c));
-for (const m of [modeles.pavillon, modeles.conteneur, modeles.gradin, modeles.rocher, modeles.immeuble, modeles.tour, modeles.boutique, modeles.hangar, modeles.tremplin, modeles.envol]) m.simple.castShadow = true;
+for (const m of [modeles.pavillon, modeles.conteneur, modeles.gradin, modeles.rocher, modeles.immeuble, modeles.tour, modeles.boutique, modeles.hangar, modeles.tremplin, modeles.envol, modeles.bocage, modeles.falaise, modeles.palissade]) m.simple.castShadow = true;
 const TEMPS = new THREE.Color('#fff'), SOIN = new THREE.Color(0.22, 1, 1.1); modeles.sablier.teintes = [TEMPS]; // l'or du sablier passe au vert en Survie, où il répare
 modeles.sablier.pres.castShadow = modeles.caisson.pres.castShadow = false;
 
@@ -535,7 +536,7 @@ function dessiner(dt, reel) { // dt : temps du jeu, ralenti par les gros chocs ;
   modeles.sablier.teintes[0] = partie.survie ? SOIN : TEMPS;
   for (const nom in modeles) modeles[nom].trier(); trainer();
   heure += dt; marteler(dt); gresiller(dt); for (const v of voitures) actionner(v, dt); rouler(dt); onduler(heure, moi);
-  dessinerZombies(dt); dessinerColosses(); dessinerMorceaux(); viserPorte(); cadrer(reel); eclairer(regard, reel, rhabiller); animerParticules(dt, camera);
+  dessinerZombies(dt); dessinerColosses(); dessinerBoss(dt, camera, { modele, troupeau, sec }); dessinerMorceaux(); viserPorte(); cadrer(reel); eclairer(regard, reel, rhabiller); animerParticules(dt, camera);
 }
 const rendre = () => composer(camera);
 

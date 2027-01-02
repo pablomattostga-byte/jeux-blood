@@ -42,7 +42,7 @@ export const J = vue('regles.Jeu', ADRESSE);
 
 // ---------- Le livre : les tables de monde.js, en nombres ----------
 export const NOMS = { objets: Object.keys(TYPES), zombies: Object.keys(ZOMBIES), pouvoirs: [...Object.keys(POUVOIRS), ...Object.keys(SPECIAUX)], caracteres: Object.keys(CARACTERES), pieces: Object.keys(ATELIER), vehicules: VEHICULES.map(v => v.nom) };
-const MISSIONS = ['fuite', 'depots', 'meute', 'chef', 'finale'], PATES = 'TBCMP';
+const MISSIONS = ['fuite', 'depots', 'meute', 'chef', 'finale', 'boss'], PATES = 'TBCMP';
 const couleur = c => c ? parseInt(c.slice(1), 16) : 0, teintes = {};
 export const hex = n => teintes[n] ??= '#' + n.toString(16).padStart(6, '0');
 const ranger = (v, l) => N.set(l, v.ou >> 3); // une ligne de nombres, à la place d'une structure qui n'a que ça
@@ -69,7 +69,7 @@ function poserModele(v, t) {
   remplir(v.blocs, t.blocs, poserPiece); remplir(v.eclats, t.eclats, poserPiece);
 }
 function poserCircuit(v, c) {
-  Object.assign(v, { graine: c.graine, relief: c.relief, allure: c.allure, ville: !!c.ville, arene: c.arene, tours: c.but.tour, zombies: c.but.zombie, invites: c.invites, mission: MISSIONS.indexOf(c.mission.type), temps: c.mission.temps, combien: c.mission.combien,
+  Object.assign(v, { graine: c.graine, relief: c.relief, allure: c.allure, ville: !!c.ville, arene: c.arene, boss: c.boss, tours: c.but.tour, zombies: c.but.zombie, invites: c.invites, mission: MISSIONS.indexOf(c.mission.type), temps: c.mission.temps, combien: c.mission.combien,
     proie: NOMS.vehicules.indexOf(c.mission.proie), ensemble: c.mission.ensemble, nbDefis: c.defis.length, nbObstacles: c.obstacles.length, nbRoute: c.route.length * 2, nbChemins: c.chemins.length, nbPonts: c.passerelles.length, nbObjets: c.objets.length, nbDebris: c.debris?.length ?? 0, nbBassins: c.bassins.length });
   v.obstacles.set(c.obstacles.map(o => NOMS.objets.indexOf(o))); v.route.set(c.route.flat());
   if (c.ville) { v.mailles.set(c.mailles); v.plan.set([...c.ville.join('')].map(q => PATES.indexOf(q))); }

@@ -326,6 +326,7 @@ priv fn foudroyer(mut j: Jeu, i: u64, dt: f64) {
         foudre(mut j, i, vec(z.x, z.y + 1.0, z.z))
         faucher(mut j, k, dx / l * 16.0, dz / l * 16.0, true)
     }
+    atteindre_boss(mut j, p, 6.5, 25.0 * dt)
     for k in 0..GEANTS {
         if geant_a(j, k, p) >= 6.5 { continue }
         let c = geant_la(j, k)
@@ -416,6 +417,7 @@ priv fn moissonner(mut j: Jeu, i: u64, dt: f64) {
             jeter(mut j, sortie, v, teinte(0xe9ddbf), 0.2, 1.1, 0.5, 1.0)
         }
     }
+    atteindre_boss(mut j, g.bouche, 7.0, 70.0 * dt)
     for k in 0..GEANTS { if prise_a(g, geant_la(j, k)) < 5.0 { frapper_colosse(mut j, k, 70.0 * dt, true) } }
     j.autos[i].abri = j.heure + 0.2
 }
@@ -466,6 +468,7 @@ priv fn piquer(mut j: Jeu, i: u64, dt: f64) {
         j.autos[i].pique = 0.34
         j.autos[i].seme = 0.45
     }
+    if atteindre_boss(mut j, p, 9.0, j.r.vie_colosse * 0.4) { j.autos[i].seme = 0.6 }
     for k in 0..GEANTS {
         if geant_a(j, k, p) >= 9.0 || std.f64.abs(j.colosses[k].b.y - p.y) >= 6.0 { continue }
         frapper_colosse(mut j, k, j.r.vie_colosse * 0.4, true)
@@ -512,6 +515,7 @@ priv fn trancher(mut j: Jeu, i: u64, dt: f64) {
         note(mut j, 2637.0, 0.35, 0.14, TRIANGLE, 0.0)
         note(mut j, 1976.0, 0.35, 0.14, TRIANGLE, 0.04)
     }
+    atteindre_boss(mut j, p, 5.0, j.r.vie_colosse * 2.0 * dt)
     for k in 0..GEANTS { if geant_a(j, k, p) < 5.0 && std.f64.abs(j.colosses[k].b.y - p.y) < 6.0 { abattre(mut j, i, k) } }
 }
 
@@ -549,6 +553,7 @@ priv fn pietiner(mut j: Jeu, i: u64, dt: f64) {
         j.m.corps[c].v.y = std.f64.max(j.m.corps[c].v.y, 3.5)
         j.autos[i].c.prevue = elan(j, i)
     }
+    atteindre_boss(mut j, p, 4.5, j.r.vie_colosse * 2.0 * dt)
     for k in 0..GEANTS { if geant_a(j, k, p) < 4.5 && std.f64.abs(j.colosses[k].b.y - p.y) < 6.0 { abattre(mut j, i, k) } }
 }
 
@@ -599,6 +604,7 @@ priv fn tourbillonner(mut j: Jeu, i: u64, dt: f64) {
         let l = longueur(dx, dz)
         if j.zombies[k].vol == 0.0 && l < 4.6 && std.f64.abs(z.y - p.y) < 4.0 { faucher(mut j, k, dx / l * 15.0 - dz / l * 9.0, dz / l * 15.0 + dx / l * 9.0, true) }
     }
+    atteindre_boss(mut j, p, 5.5, 60.0 * dt)
     for k in 0..GEANTS { if geant_a(j, k, p) < 5.5 { frapper_colosse(mut j, k, 60.0 * dt, true) } }
 }
 
@@ -653,6 +659,7 @@ priv fn balayer(mut j: Jeu, i: u64, dt: f64) {
         j.m.corps[o.corps.to_u64()].v.z -= f.z * 45.0 * dt
         j.m.corps[o.corps.to_u64()].v.y += 12.0 * dt
     }
+    if au_vent(p, f, faible_du_boss(j)) < 15.0 { atteindre_boss(mut j, p, 15.0, 40.0 * dt) }
     for k in 0..GEANTS { if au_vent(p, f, geant_la(j, k)) < 15.0 { frapper_colosse(mut j, k, 40.0 * dt, true) } }
 }
 
@@ -738,6 +745,7 @@ priv fn tournoyer(mut j: Jeu, i: u64, dt: f64) {
         }
     }
     if !mien { return }
+    atteindre_boss(mut j, q, 3.4, j.r.vie_colosse * 1.5 * dt)
     for k in 0..GEANTS {
         if !(j.heure > j.colosses[k].boule) || geant_a(j, k, q) >= 3.4 { continue }
         j.colosses[k].boule = j.heure + 0.6

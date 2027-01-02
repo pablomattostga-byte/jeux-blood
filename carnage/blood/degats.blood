@@ -454,6 +454,7 @@ priv fn souffler(mut j: Jeu, p: solides.Vec3, mien: bool, taille: f64) {
         let c = j.colosses[k].b
         if std.f64.hypot(c.x - p.x, c.z - p.z) < 9.0 * large && std.f64.abs(c.y - p.y) < 6.0 { frapper_colosse(mut j, k, 30.0 * taille, mien) }
     }
+    atteindre_boss(mut j, p, 9.0 * large, 30.0 * taille)
     for k in 0..j.nb_objets {
         let o = j.objets[k]
         if j.livre.modeles[o.nom.to_u64()].casse == 0.0 || o.casse != 0.0 || o.meche != 0.0 { continue }

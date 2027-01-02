@@ -11,7 +11,7 @@ const bobine = []; // les dernières images : { t, v: place, rotation et vie de 
 const vise = new C.Vec3();
 let prise = null, film = null, cadre = 0; // le plus beau crash jusqu'ici ; ce qui passe à l'écran
 function filmer(v, force) {
-  if (partie.garage || !R.film || force < 16 || v.lieu.distanceTo(moi.lieu) > 45 || prise && force <= prise.force) return;
+  if (partie.garage || !R.film || partie.mission?.type === 'boss' || force < 16 || v.lieu.distanceTo(moi.lieu) > 45 || prise && force <= prise.force) return;
   prise = { force, v, t: monde.time, cap: Math.atan2(moi.corps.velocity.z, moi.corps.velocity.x), images: null };
 }
 function noter() { // à chaque image du jeu

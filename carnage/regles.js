@@ -85,6 +85,13 @@ class Colosse {
 }
 relayer(Colosse, c => c.b, ['x', 'y', 'z', 'cap', 'pas', 'bras', 't']); relayer(Colosse, c => c.c, ['vie']);
 
+class Boss { // le méga-boss du circuit, s'il y en a un (blood/megaboss.blood) ; lieu, tourne et tourelle : là où on le voit, entre deux pas
+  constructor() { const [corps, outil] = [17, 18].map(k => J.m.corps[k]); Object.assign(this, { b: J.boss, lieu: corps.vuP, tourne: corps.vuQ, tourelle: outil.vuQ, rocs: J.boss.rocs }); }
+  get la() { return this.b.genre > 0; }
+  get debout() { return this.b.genre > 0 && this.b.etat !== 9; }
+}
+relayer(Boss, x => x.b, ['genre', 'etat', 't', 'vie', 'y', 'allure', 'vire', 'chaleur', 'outil', 'rouleau', 'elan', 'bras', 'coupe']);
+
 class Morceau {
   constructor(k) { const e = J.eclats[k]; Object.assign(this, { e, p: e.m.p, q: e.m.q, dim: e.dim }); }
   get age() { return this.e.m.age; }
@@ -110,7 +117,7 @@ function ajuster(liste, n, creer) {
   if (liste.length > n) liste.length = n;
   while (liste.length < n) liste.push(r[liste.length]);
 }
-const zombies = [], colosses = J.colosses.map((_, k) => new Colosse(k)), objets = [], flammes = [], morceaux = [], eclats = J.eclats.map((_, k) => new Morceau(k));
+const zombies = [], colosses = J.colosses.map((_, k) => new Colosse(k)), boss = new Boss(), ble = J.ble, objets = [], flammes = [], morceaux = [], eclats = J.eclats.map((_, k) => new Morceau(k));
 const pouvoirs = {}; // ceux en cours : secondes restantes
 function relever() { // ce qui a pu changer de nombre pendant un appel
   ajuster(zombies, J.nbZombies, k => new Zombie(k)); ajuster(objets, J.nbObjets, k => new Objet(k)); ajuster(flammes, J.nbFlammes, k => J.flammes[k]);
@@ -215,8 +222,8 @@ const progres = {};
 let beta = false, cleProgres = '', voiture = 0;
 function lireProgres() { // en bêta, tout est ouvert, dans une sauvegarde à part : la vraie progression ne bouge pas ; « carnage-progres » garde celle d'avant la remise à zéro
   beta = !!R.beta; cleProgres = beta ? 'carnage-progres-beta' : 'carnage-progres-2';
-  const dernier = CIRCUITS.length - 1, tout = { credits: 999999, voitures: VEHICULES.map(v => v.nom), ouverts: NIVEAUX.map(() => dernier) };
-  Object.assign(progres, { credits: 0, atelier: {}, speciaux: [], voitures: [VEHICULES[0].nom], rival: null, defis: [], peintures: null, couronnes: [], carriere: {}, appris: null, ouvert: 0, ouverts: null, circuit: 0, niveau: 0, survie: false, mission: false, courses: null });
+  const dernier = CIRCUITS.findIndex(c => c.boss) - 1, tout = { credits: 999999, voitures: VEHICULES.map(v => v.nom), ouverts: NIVEAUX.map(() => dernier) };
+  Object.assign(progres, { credits: 0, atelier: {}, speciaux: [], voitures: [VEHICULES[0].nom], rival: null, defis: [], peintures: null, couronnes: [], carriere: {}, appris: null, megas: 0, ouvert: 0, ouverts: null, circuit: 0, niveau: 0, survie: false, mission: false, courses: null });
   try { Object.assign(progres, JSON.parse(memoire.lire(cleProgres))); } catch {}
   Object.assign(progres, beta && tout);
   progres.ouverts ??= [progres.ouvert, progres.ouvert - 1]; // une sauvegarde d'avant les niveaux : ce qu'elle avait gagné ouvre « Normal »
@@ -227,13 +234,13 @@ function lireProgres() { // en bêta, tout est ouvert, dans une sauvegarde à pa
   progres.peintures ??= progres.peinture >= 0 ? Object.fromEntries(VEHICULES.map(v => [v.nom, progres.peinture])) : {}; delete progres.peinture; // avant, une seule pour toutes les voitures
   delete progres.ouvert; // par niveau, le dernier circuit ouvert (−1 : aucun)
   progres.niveau = borne(progres.niveau | 0, 0, NIVEAUX.length - 1); if (progres.ouverts[progres.niveau] < 0) progres.niveau = 0;
-  progres.circuit = borne(progres.circuit | 0, 0, progres.ouverts[progres.niveau]);
-  confier();
+  progres.circuit = borne(progres.circuit | 0, 0, CIRCUITS.length - 1); confier();
+  if (progres.circuit > dernier ? !missionOuverte(progres.circuit, progres.niveau) : progres.circuit > progres.ouverts[progres.niveau]) J.progres.circuit = progres.circuit = Math.max(0, progres.ouverts[progres.niveau]);
 }
 const defisDe = f => CIRCUITS.flatMap((_, c) => [0, 1, 2].map(k => f(cleDefi(c, k), c * 3 + k))), CARRIERE = ['parties', 'victoires', 'temps', 'record', 'primes', 'epaves', 'zombies', 'tours', 'coupees', 'caissons'];
 function confier() { // la progression, donnée aux règles
   const p = J.progres, g = progres, r = g.rival;
-  Object.assign(p, { beta, credits: g.credits, rival: r ? NOMS.vehicules.indexOf(r.nom) : -1, force: r?.force, perdu: r?.perdu, circuit: g.circuit, niveau: g.niveau, survie: g.survie, mission: g.mission });
+  Object.assign(p, { beta, credits: g.credits, rival: r ? NOMS.vehicules.indexOf(r.nom) : -1, force: r?.force, perdu: r?.perdu, circuit: g.circuit, niveau: g.niveau, survie: g.survie, mission: g.mission, megas: g.megas });
   VEHICULES.forEach(({ nom }, v) => { p.voitures[v] = g.voitures.includes(nom); p.speciaux[v] = g.speciaux.includes(nom); p.peintures[v] = g.peintures[nom] ?? -1; PIECES.forEach((k, i) => { p.atelier[v * 3 + i] = g.atelier[nom]?.[k] ?? 0; }); });
   defisDe((cle, k) => { p.defis[k] = g.defis.includes(cle); }); NIVEAUX.forEach((_, n) => { p.couronnes[n] = g.couronnes.includes(n); p.ouverts[n] = g.ouverts[n]; p.courses[n] = g.courses[n]; });
   for (const k of CARRIERE) p.carriere[k] = g.carriere[k] ?? 0;
@@ -241,7 +248,7 @@ function confier() { // la progression, donnée aux règles
 function relireProgres() { // et relue, telle que les règles l'ont faite
   const p = J.progres, g = progres, possede = l => VEHICULES.filter((_, v) => l[v]).map(v => v.nom);
   voiture = p.voiture;
-  Object.assign(g, { credits: p.credits, circuit: p.circuit, niveau: p.niveau, survie: !!p.survie, mission: !!p.mission, rival: p.rival < 0 ? null : { nom: nomme(p.rival), force: p.force, perdu: p.perdu } });
+  Object.assign(g, { credits: p.credits, circuit: p.circuit, niveau: p.niveau, survie: !!p.survie, mission: !!p.mission, megas: p.megas, rival: p.rival < 0 ? null : { nom: nomme(p.rival), force: p.force, perdu: p.perdu } });
   g.voitures = possede(p.voitures); g.speciaux = possede(p.speciaux); g.peintures = Object.fromEntries(VEHICULES.map(({ nom }, v) => [nom, p.peintures[v]]).filter(([, k]) => k >= 0)); g.defis = defisDe((cle, k) => p.defis[k] ? cle : null).filter(Boolean); g.couronnes = [...p.couronnes.keys()].filter(n => p.couronnes[n]); g.ouverts = [...p.ouverts]; g.courses = [...p.courses];
   VEHICULES.forEach(({ nom }, v) => { const l = p.atelier.subarray(v * 3, v * 3 + 3); if (l.some(n => n) || g.atelier[nom]) g.atelier[nom] = Object.fromEntries(PIECES.map((k, i) => [k, l[i]]).filter(([, n]) => n)); });
   if (p.carriere.parties) for (const k of CARRIERE) g.carriere[k] = p.carriere[k];
@@ -303,7 +310,7 @@ agir('naitre');
 
 export {
   brancher, borne, vers, hasard, flamber, memoire, R, origine, base, pouvoirs, pesanteur, etat, monde, CASE, N, DEMI, carte, route, surRoute, capRoute, pointRoute, niveaux, hauteur, nature, dalle, LARGEUR, EPAISSEUR, REBORD, pistes, portes, passerelles, tablier, sol,
-  RAYON, NEUTRE, moi, chef, rivaux, voitures, troupe, remettre, PALIERS, TAILLE, MILIEU, TROUPE, zombies, hausse, lieuPrise, GEANT, PORTEE, ECRASE, colosses, MORCEAUX, morceaux, flammes,
+  RAYON, NEUTRE, moi, chef, rivaux, voitures, troupe, remettre, PALIERS, TAILLE, MILIEU, TROUPE, zombies, hausse, lieuPrise, GEANT, PORTEE, ECRASE, colosses, boss, ble, MORCEAUX, morceaux, flammes,
   objets, charger, asseoir, batir, ajouts, retraits, poserObjet, oterObjet, partie, progres, beta, garderProgres, BUTS, viser3, tousFaits, primeRival, peinturePermise, peindre, missionOuverte, depotProche, commencer, agir,
   prixReparation, reparable, payerReparation, cloturer, aMoi, niveau, niveauSuivant, essayer, voiture, choisirVoiture, acheter, prixPiece, ameliorable, ameliorer, auMaximum, aSpecial, specialAchetable, acheterSpecial, chargee, utiliser, changerMode, changerStade, rentrer, pas,
 };

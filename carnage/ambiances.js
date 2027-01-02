@@ -62,4 +62,10 @@ export const AMBIANCES = {
     phares: 0.7, pluie: 1,
     image: [1.4, 1, 0.96, [0.9, 1, 1.06], [1.05, 1.01, 0.92]],
   },
+  moisson: {
+    nom: 'Soir de moisson',
+    soleil: { cap: 205, hauteur: 27, couleur: '#ffc873', force: 4.8 }, voute: { haut: '#4b7fae', horizon: '#f3cf8f', sol: '#8f7440', halo: 0.7 },
+    jour: ['#c3cfdc', '#a5854a', 2.4], lointain: ['#7f8a52', 0.07, 0.1], nuages: [0.4, '#fff0d2', '#c7a184'], brume: 270, etoiles: 0,
+    image: [1.1, 0.97, 1.08, [0.94, 0.99, 1.08], [1.05, 1.01, 0.92]],
+  },
 };

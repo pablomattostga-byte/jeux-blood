@@ -150,8 +150,9 @@ pub fn ameliorer(mut j: Jeu, piece: u64) {
 
 // ---------- Le circuit et le mode ----------
 
-/// La course ouvre sa mission ; l'arène n'a que la sienne.
+/// La course ouvre sa mission ; l'arène et les méga-boss n'ont que la leur.
 pub fn mission_ouverte(j: Jeu, circuit: u64, n: u64) -> bool {
+    if circuit > ARENE { return j.progres.beta != 0.0 || j.progres.ouverts[3] >= 0.0 && (circuit - ARENE - 1).to_f64() <= j.progres.megas } // avec le dernier niveau, puis l'un après l'autre
     circuit.to_f64() <= (if j.livre.circuits[circuit].arene > 0.0 { j.progres.ouverts[n] } else { j.progres.courses[n] })
 }
 

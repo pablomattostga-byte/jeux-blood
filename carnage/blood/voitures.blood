@@ -206,7 +206,8 @@ priv fn recruter(mut j: Jeu) {
     let mien = j.autos[MOI].f.nom
     let trophee = j.autos[MOI].f.trophee
     let rival = if mission == AUCUN && j.partie.essai == 0.0 { j.progres.rival } else { AUCUN }
-    let arene = j.livre.circuits[j.carte].arene > 0.0
+    let boss = j.livre.circuits[j.carte].boss > 0.0 // un méga-boss se bat seul
+    let arene = !boss && j.livre.circuits[j.carte].arene > 0.0
     let p = palier(j)
     let rang = p.to_u64()
     j.agressivite = j.livre.durete[rang]
@@ -237,11 +238,11 @@ priv fn recruter(mut j: Jeu) {
             jouer(mut j, i, 0.0, origine(j, i))
         }
         let des = if i != CHEF { j.autos[i].f.des } else if mission == TETE { 0.0 } else { j.livre.chef_des }
-        let absente = if arene { k == AUCUN } else { j.autos[i].rival == 0.0 && p < des || j.autos[i].f.nom == mien }
+        let absente = if boss { true } else if arene { k == AUCUN } else { j.autos[i].rival == 0.0 && p < des || j.autos[i].f.nom == mien }
         presenter(mut j, i, !absente)
     }
     j.partie.nb_renforts = 0
-    if arene {
+    if boss { } else if arene {
         let ensemble = j.livre.circuits[j.carte].ensemble.to_u64()
         for k in ensemble..CHEFS { en_renfort(mut j, if k == 0 { CHEF } else { TROUPE - 4 + k }) }
     } else if mission == AUCUN { // pour garnir la grille, quelques-uns d'un palier plus haut

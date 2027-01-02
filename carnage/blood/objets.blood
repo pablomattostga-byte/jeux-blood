@@ -65,7 +65,7 @@ pub fn batir(mut j: Jeu) {
     j.nb_objets = 0
     j.s.nb_blocs = 0
     terrain.sans_rampes(mut j.terrains[t])
-    let compte = [AUCUN; 21]
+    let compte = [AUCUN; 25]
     for k in 0..j.batis[t].nb_semees { poser(mut j, mut compte, j.batis[t].semees[k]) }
     for k in 0..j.livre.circuits[t].nb_objets { poser(mut j, mut compte, j.livre.circuits[t].objets[k]) }
     for k in 0..j.batis[t].nb_ponts {

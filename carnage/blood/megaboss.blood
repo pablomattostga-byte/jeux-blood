@@ -1,0 +1,735 @@
+/// Les trois méga-boss : des engins de chantier ou des champs, à leur vraie taille. Chacun tue d'un côté et cache de l'autre un point faible,
+/// que rien ne dit : on le lit à ce qui fume, à ce qui grince, à ce qu'il découvre. Le frapper ailleurs ne lui fait rien, et coûte.
+/// Devant lui, c'est x ; à sa droite, z ; le sol, y = 0.
+namespace regles
+
+pub const MOISSONNEUSE: f64 = 1.0
+pub const EXCAVATRICE: f64 = 2.0
+pub const TRACTOPELLE: f64 = 3.0
+
+// Ce qu'il est en train de faire.
+pub const B_CHASSE: f64 = 0.0
+pub const B_ARME: f64 = 1.0
+pub const B_CHARGE: f64 = 2.0
+pub const B_FUME: f64 = 3.0
+pub const B_LEVE: f64 = 4.0
+pub const B_ABAT: f64 = 5.0
+pub const B_COINCE: f64 = 6.0
+pub const B_MORT: f64 = 9.0
+
+/// Son corps, et son outil : la tourelle de l'excavatrice, le godet du tractopelle.
+const CORPS_BOSS: u64 = 17
+const CORPS_OUTIL: u64 = 18
+/// Un bon coup, à 90 km/h en plein dedans, lui prend cette part de sa vie.
+const ENTAILLE: f64 = 0.2
+const BLE_COTE: u64 = 100
+const BLE_PAS: f64 = 3.0
+
+priv fn ici_boss(j: Jeu) -> bool { j.boss.genre != 0.0 && j.boss.etat != B_MORT && j.partie.garage == 0.0 }
+
+priv fn creer_boss(mut j: Jeu) {
+    for c in CORPS_BOSS..CORPS_OUTIL + 1 {
+        corps_neuf(mut j, c, 0.0, 0.01, 0.01)
+        j.m.corps[c].genre = solides.MENE
+        j.m.corps[c].peut_dormir = 0.0 // sinon il s'endort pendant le décompte, et plus rien ne le mène
+        boite(mut j, c, vec(0.5, 0.5, 0.5), vec(0.0, 0.0, 0.0), droit(), 1.0, -1.0)
+        finir_corps(mut j, c)
+        j.m.corps[c].p = vec(0.0, -200.0, 0.0)
+        entrer(mut j, c)
+    }
+}
+
+priv fn refaire_corps(mut j: Jeu, c: u64) {
+    j.m.corps[c].nb_formes = 0.0
+    j.m.corps[c].v = vec(0.0, 0.0, 0.0)
+    j.m.corps[c].w = vec(0.0, 0.0, 0.0)
+    j.m.corps[c].p = vec(0.0, -200.0, 0.0)
+    j.m.corps[c].perime = 1.0
+}
+
+/// Au début de chaque partie : celui du circuit entre en scène, entier ; ailleurs, aucun.
+priv fn appeler_boss(mut j: Jeu) {
+    let genre = j.livre.circuits[j.carte].boss
+    let zero = vec(0.0, 0.0, 0.0)
+    j.boss = Boss {
+        genre, etat: B_CHASSE, t: 0.0, repos: 4.0, vie: 1.0, x: 0.0, y: 0.0, z: 0.0, cap: 0.0, allure: 0.0, vire: 0.0, chaleur: 0.0, outil: 0.0, rouleau: 0.0, elan: 0.0, tour: 0.0, bras: 0.0, ouvert: 0.0, vu_x: 0.0, vu_z: 0.0,
+        coup: -9.0, cogne: -9.0, recu: 0.0, force: 0.0, juste: 0.0, lieu: zero, coupe: j.boss.coupe + 1.0, rocs: j.boss.rocs.clone(),
+    }
+    for k in 0..8 { j.boss.rocs[k].t = 0.0 }
+    refaire_corps(mut j, CORPS_BOSS)
+    refaire_corps(mut j, CORPS_OUTIL)
+    for k in 0..BLE_COTE * BLE_COTE { j.ble[k] = 0 }
+    if genre == 0.0 { return }
+    former_boss(mut j)
+    let p = lieu(j, MOI)
+    j.boss.vu_x = p.x
+    j.boss.vu_z = p.z
+    if genre != EXCAVATRICE { // de l'autre côté du champ
+        let l = longueur(p.x, p.z)
+        j.boss.x = -p.x / l * 45.0
+        j.boss.z = -p.z / l * 45.0
+    }
+    j.boss.y = sol_plat(j, j.boss.x, j.boss.z)
+    j.boss.cap = std.f64.atan2(-(p.z - j.boss.z), p.x - j.boss.x)
+    j.boss.tour = j.boss.cap
+    if genre == MOISSONNEUSE { semer_ble(mut j) }
+    poser_boss(mut j)
+}
+
+priv fn bloc_boss(mut j: Jeu, c: u64, l: f64, h: f64, e: f64, x: f64, y: f64, z: f64) { boite(mut j, c, vec(l / 2.0, h / 2.0, e / 2.0), vec(x, y, z), droit(), 1.0, -1.0) }
+
+/// Combien de contrepoids tiennent encore.
+pub fn contrepoids(vie: f64) -> u64 { std.f64.ceil(calcul.borner(vie, 0.0, 1.0) * 3.0 - 0.001).to_u64() }
+
+/// Ses formes, pour tout ce qui lui rentre dedans.
+priv fn former_boss(mut j: Jeu) {
+    j.m.corps[CORPS_BOSS].nb_formes = 0.0
+    j.m.corps[CORPS_OUTIL].nb_formes = 0.0
+    if j.boss.genre == MOISSONNEUSE {
+        bloc_boss(mut j, CORPS_BOSS, 13.0, 6.2, 6.6, -1.5, 3.5, 0.0)
+        bloc_boss(mut j, CORPS_BOSS, 3.4, 3.0, 3.8, 4.4, 7.6, 0.0)
+        bloc_boss(mut j, CORPS_BOSS, 2.4, 2.4, 3.4, 5.8, 1.6, 0.0)
+        bloc_boss(mut j, CORPS_BOSS, 3.2, 2.6, 18.0, 8.4, 1.4, 0.0)
+        bloc_boss(mut j, CORPS_OUTIL, 0.1, 0.1, 0.1, 0.0, 9.0, 0.0)
+    } else if j.boss.genre == EXCAVATRICE {
+        for k in 0..2 { bloc_boss(mut j, CORPS_BOSS, 15.0, 3.2, 4.0, 0.0, 1.6, if k == 0 { -5.5 } else { 5.5 }) }
+        bloc_boss(mut j, CORPS_BOSS, 10.0, 7.4, 8.0, 0.0, 3.9, 0.0)
+        bloc_boss(mut j, CORPS_OUTIL, 9.0, 9.0, 7.0, 0.0, 12.0, 0.0)
+        bloc_boss(mut j, CORPS_OUTIL, 16.0, 2.4, 2.4, 11.0, 12.0, 0.0)
+        bloc_boss(mut j, CORPS_OUTIL, 9.0, 9.0, 3.2, 21.5, 6.0, 0.0)
+        bloc_boss(mut j, CORPS_OUTIL, 13.0, 1.6, 4.0, -10.5, 10.6, 0.0)
+        for k in 0..contrepoids(j.boss.vie) { bloc_boss(mut j, CORPS_OUTIL, 4.0, 5.6, 3.7, -16.0, 6.0, (k.to_f64() - 1.0) * 4.0) }
+    } else {
+        bloc_boss(mut j, CORPS_BOSS, 9.4, 4.8, 5.2, -1.5, 2.9, 0.0)
+        bloc_boss(mut j, CORPS_BOSS, 3.2, 3.0, 3.6, -0.6, 6.6, 0.0)
+        bloc_boss(mut j, CORPS_BOSS, 2.2, 5.2, 1.8, -7.2, 3.6, 0.0)
+        bloc_boss(mut j, CORPS_OUTIL, 3.2, 3.2, 9.2, 0.0, 0.0, 0.0)
+    }
+    finir_corps(mut j, CORPS_BOSS)
+    finir_corps(mut j, CORPS_OUTIL)
+}
+
+/// Met ses corps là où il est ; la physique les mène jusqu'au prochain instant.
+priv fn poser_boss(mut j: Jeu) {
+    let b = j.boss.clone()
+    let axe = vec(0.0, 1.0, 0.0)
+    let p = vec(b.x, b.y, b.z)
+    let u = vec(std.f64.cos(b.cap) * b.allure, 0.0, -std.f64.sin(b.cap) * b.allure)
+    j.m.corps[CORPS_BOSS].p = p
+    j.m.corps[CORPS_BOSS].q = pivot(axe, b.cap)
+    j.m.corps[CORPS_BOSS].v = u
+    j.m.corps[CORPS_BOSS].w = vec(0.0, b.vire, 0.0)
+    j.m.corps[CORPS_BOSS].perime = 1.0
+    j.m.corps[CORPS_OUTIL].perime = 1.0
+    if b.genre == EXCAVATRICE {
+        j.m.corps[CORPS_OUTIL].p = p
+        j.m.corps[CORPS_OUTIL].q = pivot(axe, b.tour)
+        j.m.corps[CORPS_OUTIL].w = vec(0.0, b.vire, 0.0)
+        j.m.corps[CORPS_BOSS].w = vec(0.0, 0.0, 0.0)
+    } else if b.genre == TRACTOPELLE {
+        j.m.corps[CORPS_OUTIL].p = monde_du_boss(j, hauteur_godet(b.outil))
+        j.m.corps[CORPS_OUTIL].q = pivot(axe, b.cap)
+        j.m.corps[CORPS_OUTIL].v = u
+    }
+}
+
+/// Le milieu du godet : il monte en reculant un peu.
+priv fn hauteur_godet(outil: f64) -> solides.Vec3 { vec(6.6 - 0.8 * outil, 1.7 + 6.0 * outil, 0.0) }
+
+/// Un point de sa partie qui tourne : toute la machine, ou la tourelle de l'excavatrice.
+priv fn axe_du_boss(j: Jeu) -> f64 { if j.boss.genre == EXCAVATRICE { j.boss.tour } else { j.boss.cap } }
+priv fn monde_du_boss(j: Jeu, l: solides.Vec3) -> solides.Vec3 {
+    let c = std.f64.cos(axe_du_boss(j))
+    let s = std.f64.sin(axe_du_boss(j))
+    vec(j.boss.x + l.x * c + l.z * s, j.boss.y + l.y, j.boss.z - l.x * s + l.z * c)
+}
+priv fn vu_du_boss(j: Jeu, p: solides.Vec3) -> solides.Vec3 {
+    let c = std.f64.cos(axe_du_boss(j))
+    let s = std.f64.sin(axe_du_boss(j))
+    let x = p.x - j.boss.x
+    let z = p.z - j.boss.z
+    vec(x * c - z * s, p.y - j.boss.y, x * s + z * c)
+}
+
+/// Le talon d'Achille : le moteur à l'arrière, les contrepoids pendus, les vérins sous le godet levé.
+priv fn faible_du_boss(j: Jeu) -> solides.Vec3 {
+    monde_du_boss(j, if j.boss.genre == MOISSONNEUSE { vec(-8.0, 2.5, 0.0) } else if j.boss.genre == EXCAVATRICE { vec(-16.0, 5.0, 0.0) } else { vec(3.4, 2.5, 0.0) })
+}
+pub fn au_bon_endroit(genre: f64, l: solides.Vec3) -> bool {
+    if genre == MOISSONNEUSE { l.x < -6.4 && std.f64.abs(l.z) < 3.8 } else if genre == EXCAVATRICE { l.x < -13.0 && l.y > 2.6 && l.y < 9.5 } else { l.x > 2.2 && l.x < 5.0 && std.f64.abs(l.z) < 3.0 }
+}
+
+// ---------- Le frapper ----------
+
+/// Une voiture vient de le toucher, ou c'est lui qui la touche.
+priv fn apprendre_boss(mut j: Jeu, contact: u64, autre: u64) {
+    if autre != corps_de(MOI) || j.boss.genre == 0.0 || j.boss.etat == B_MORT { return }
+    let c = j.m.contacts[contact]
+    let force = std.f64.abs(solides.impact(j.m, contact))
+    let p = plus(j.m.corps[c.i.to_u64()].p, c.ri)
+    let juste = au_bon_endroit(j.boss.genre, vu_du_boss(j, p))
+    if juste && j.boss.ouvert != 0.0 && force > 3.0 { j.autos[MOI].abri = std.f64.max(j.autos[MOI].abri, j.heure + 0.9) } // bien visé : la voiture n'en souffre pas
+    if force < 5.0 || j.heure - j.boss.coup < 0.7 { return }
+    j.boss.coup = j.heure
+    j.boss.recu = 1.0
+    j.boss.force = force * std.f64.sqrt(j.autos[MOI].f.profil.masse * j.autos[MOI].f.coup)
+    j.boss.juste = calcul.vrai(juste)
+    j.boss.lieu = p
+}
+
+priv fn encaisser_boss(mut j: Jeu) {
+    j.boss.recu = 0.0
+    let p = j.boss.lieu
+    let force = j.boss.force
+    if j.boss.juste != 0.0 && j.boss.ouvert != 0.0 {
+        blesser_boss(mut j, ENTAILLE * calcul.borner(force / 24.0, 0.4, 1.6) * if j.boss.genre == EXCAVATRICE { 2.1 } else { 1.0 }) // il faut sauter : un beau saut décroche un contrepoids
+        choc(mut j, force * 0.8, 0.0, true)
+        flamber(mut j, p, 0.5)
+        gagner(mut j, G_COUP, 0.0, 250.0, T_PULVERISEE, 0.0, 0.0)
+        j.lenteur = std.f64.max(j.lenteur, 0.25 * j.r.ralenti)
+        return
+    }
+    for i in 0..18 { // de la tôle épaisse : des étincelles, et rien d'autre
+        jeter(mut j, p, vec(hasard(mut j, 9.0), 2.0 + tirage(mut j) * 5.0, hasard(mut j, 9.0)), teinte(if i % 2 != 0 { ETINCELLE_VIVE } else { 0xfff3c0 }), 0.16, 0.5, 1.0, 0.0)
+    }
+    bruit_de_choc(mut j, 0.9, 0.3, true)
+    note(mut j, 180.0, 0.5, 0.2, CARRE, 0.0)
+    if j.boss.juste == 0.0 { abimer(mut j, 0.12 * j.r.coup_boss / 100.0) }
+}
+
+/// Il perd cette part de sa vie.
+priv fn blesser_boss(mut j: Jeu, part: f64) {
+    if !ici_boss(j) || j.partie.finie != 0.0 || part <= 0.0 { return }
+    let avant = contrepoids(j.boss.vie)
+    j.boss.vie -= part / std.f64.max(0.1, j.r.vie_boss * (1.0 + 0.15 * j.progres.niveau))
+    if j.boss.vie <= 0.0 {
+        tuer_boss(mut j)
+        return
+    }
+    if j.boss.genre != EXCAVATRICE || contrepoids(j.boss.vie) == avant { return }
+    let p = monde_du_boss(j, vec(-16.0, 6.0, (avant.to_f64() - 2.0) * 4.0)) // un contrepoids se décroche
+    former_boss(mut j)
+    eclater_boss(mut j, p, 7)
+    bruit_d_explosion(mut j, 0.9, ecart(p, lieu(j, MOI)))
+    j.secousse = 1.0
+}
+
+/// De loin : explosions, pouvoirs, boule. Ils ne lui font quelque chose que s'ils atteignent son point faible à découvert.
+/// `degats` se compte comme pour un colosse. Rend vrai s'il l'a senti.
+priv fn atteindre_boss(mut j: Jeu, p: solides.Vec3, rayon: f64, degats: f64) -> bool {
+    if !ici_boss(j) || j.boss.ouvert == 0.0 || ecart(faible_du_boss(j), p) > rayon + 2.5 { return false }
+    blesser_boss(mut j, degats / j.r.vie_colosse * 0.12)
+    true
+}
+
+priv fn tuer_boss(mut j: Jeu) {
+    j.boss.vie = 0.0
+    j.boss.etat = B_MORT
+    j.boss.t = 0.0
+    j.boss.allure = 0.0
+    j.boss.vire = 0.0
+    j.boss.ouvert = 0.0
+    former_boss(mut j)
+    poser_boss(mut j)
+    gagner(mut j, G_EXPLOSION, 0.0, 5000.0, SANS_TITRE, 0.0, 0.0)
+    vaincre(mut j, F_MISSION)
+    j.lenteur = 1.6
+}
+
+/// Des tôles de toutes tailles.
+priv fn eclater_boss(mut j: Jeu, p: solides.Vec3, n: u64) {
+    let couleur = teinte(if j.boss.genre == MOISSONNEUSE { 0x9c2a1c } else if j.boss.genre == EXCAVATRICE { 0x8f9499 } else { 0xd99a1c })
+    for i in 0..n {
+        let taille = 0.5 + tirage(mut j) * 1.3
+        let m = morceau(plus(p, vec(hasard(mut j, 2.0), hasard(mut j, 1.5), hasard(mut j, 2.0))), vec(hasard(mut j, 11.0), 5.0 + tirage(mut j) * 9.0, hasard(mut j, 11.0)), droit(), unitaire(vec(hasard(mut j, 1.0), 0.3, hasard(mut j, 1.0))), 4.0 + tirage(mut j) * 6.0, taille * 0.5, 0.15)
+        m.tombe = 1.0
+        ajouter(mut j, Eclat { m, roue: 0.0, mou: 0.0, dim: vec(taille * 1.6, 0.25, taille), couleur: if i % 3 == 0 { teinte(0x2b2827) } else { couleur } })
+    }
+}
+
+// ---------- Chaque instant ----------
+
+priv fn animer_boss(mut j: Jeu, dt: f64) {
+    if j.boss.genre == 0.0 { return }
+    if j.boss.etat == B_MORT {
+        agoniser(mut j, dt)
+        return
+    }
+    let q = j.m.corps[CORPS_BOSS].q // la physique vient de le mener
+    let p = j.m.corps[CORPS_BOSS].p
+    let d = tourner(q, vec(1.0, 0.0, 0.0))
+    j.boss.x = p.x
+    j.boss.z = p.z
+    j.boss.cap = std.f64.atan2(-d.z, d.x)
+    if j.boss.genre == EXCAVATRICE {
+        let a = tourner(j.m.corps[CORPS_OUTIL].q, vec(1.0, 0.0, 0.0))
+        j.boss.tour = std.f64.atan2(-a.z, a.x)
+    }
+    if j.partie.garage != 0.0 || j.partie.edition != 0.0 || j.partie.lancee == 0.0 || j.partie.finie != 0.0 {
+        j.boss.allure = 0.0
+        j.boss.vire = 0.0
+        j.boss.elan *= 1.0 - calcul.vers(1.0, dt)
+        j.boss.recu = 0.0
+        poser_boss(mut j)
+        return
+    }
+    if j.boss.recu != 0.0 { encaisser_boss(mut j) }
+    if j.boss.etat == B_MORT { return }
+    j.boss.t += dt
+    j.boss.repos -= dt
+    regarder_ou_je_suis(mut j)
+    if j.boss.genre == MOISSONNEUSE { rouler_la_moissonneuse(mut j, dt) } else if j.boss.genre == EXCAVATRICE { creuser_la_carriere(mut j, dt) } else { terrasser_le_chantier(mut j, dt) }
+    border_boss(mut j)
+    j.boss.rouleau = (j.boss.rouleau + j.boss.elan * dt) % (2.0 * PI)
+    poser_boss(mut j)
+    ecraser_tout(mut j)
+    animer_rocs(mut j, dt)
+}
+
+/// Le blé debout me cache, sauf de tout près.
+priv fn regarder_ou_je_suis(mut j: Jeu) {
+    let p = lieu(j, MOI)
+    if std.f64.hypot(p.x - j.boss.x, p.z - j.boss.z) > 26.0 && cache_dans_le_ble(j, p.x, p.z) {
+        if std.f64.hypot(j.boss.vu_x - j.boss.x, j.boss.vu_z - j.boss.z) < 14.0 { // personne : il cherche plus loin
+            let a = tirage(mut j) * 2.0 * PI
+            let r = 30.0 + tirage(mut j) * (j.livre.circuits[j.carte].arene - 70.0)
+            j.boss.vu_x = std.f64.cos(a) * r
+            j.boss.vu_z = std.f64.sin(a) * r
+        }
+        return
+    }
+    j.boss.vu_x = p.x
+    j.boss.vu_z = p.z
+}
+
+/// L'angle qui lui reste à tourner pour regarder ce point.
+priv fn vers_lui(j: Jeu, x: f64, z: f64) -> f64 { calcul.replier(std.f64.atan2(-(z - j.boss.z), x - j.boss.x) - axe_du_boss(j)) }
+
+priv fn passer_a(mut j: Jeu, etat: f64) {
+    j.boss.etat = etat
+    j.boss.t = 0.0
+}
+
+/// Plus il souffre, plus il va vite.
+priv fn rage_du_boss(j: Jeu) -> f64 { j.r.allure_boss * (1.0 + 0.3 * (1.0 - j.boss.vie)) }
+
+/// Il ne sort pas de son terrain.
+priv fn border_boss(mut j: Jeu) {
+    let bord = j.livre.circuits[j.carte].arene - 17.0
+    let r = std.f64.hypot(j.boss.x, j.boss.z)
+    if r <= bord { return }
+    j.boss.x *= bord / r
+    j.boss.z *= bord / r
+    let dehors = j.boss.x * std.f64.cos(j.boss.cap) - j.boss.z * std.f64.sin(j.boss.cap) > 0.0
+    if !dehors { return }
+    if j.boss.etat == B_CHARGE { // lancé, il s'encastre dans la clôture
+        j.boss.chaleur = 1.0
+        passer_a(mut j, B_FUME)
+        let p = lieu(j, MOI)
+        choc(mut j, 14.0, std.f64.hypot(p.x - j.boss.x, p.z - j.boss.z), true)
+        j.secousse = std.f64.max(j.secousse, 0.6)
+    }
+    j.boss.allure = std.f64.min(j.boss.allure, 2.0)
+}
+
+/// Un point à plat sous sa masse ou dans ses lames ?
+priv fn sous_le_boss(j: Jeu, p: solides.Vec3) -> bool {
+    let l = vu_du_boss(j, p)
+    if j.boss.genre == MOISSONNEUSE { return l.x > -8.5 && l.x < 11.5 && std.f64.abs(l.z) < (if l.x > 6.0 { 10.0 } else { 4.0 }) && l.y < 7.0 }
+    if j.boss.genre == TRACTOPELLE { return l.x > -8.5 && l.x < 9.0 && std.f64.abs(l.z) < (if l.x > 4.5 { 5.2 } else { 3.4 }) && l.y < 6.0 }
+    std.f64.abs(l.x - 21.5) < 7.0 && std.f64.abs(l.z) < 3.0 && l.y < 9.0
+}
+
+/// Zombies, caisses, murets : rien ne l'arrête.
+priv fn ecraser_tout(mut j: Jeu) {
+    let c = std.f64.cos(j.boss.cap)
+    let s = std.f64.sin(j.boss.cap)
+    for k in 0..j.nb_zombies {
+        let b = zombie_la(j, k)
+        if j.zombies[k].vol == 0.0 && a_plat(b, vec(j.boss.x, 0.0, j.boss.z)) < 31.0 && sous_le_boss(j, b) { faucher(mut j, k, c * (j.boss.allure + 9.0) + hasard(mut j, 7.0), -s * (j.boss.allure + 9.0) + hasard(mut j, 7.0), false) }
+    }
+    for k in 0..j.nb_objets {
+        let o = j.objets[k]
+        if o.corps == AUCUN || o.casse != 0.0 || o.meche != 0.0 || std.f64.hypot(o.x - j.boss.x, o.z - j.boss.z) > 31.0 { continue }
+        if j.livre.modeles[o.nom.to_u64()].casse == 0.0 && o.nom != MURET && o.nom != CONTENEUR && o.nom != ROCHER || !sous_le_boss(j, j.m.corps[o.corps.to_u64()].p) { continue }
+        j.objets[k].meche = PAS
+        j.objets[k].mien = 0.0
+        j.objets[k].lance = 1.0
+        j.objets[k].elan = vec(c * (j.boss.allure + 4.0), 0.0, -s * (j.boss.allure + 4.0))
+    }
+}
+
+/// Je suis pris dans ce qui broie : ça coûte cher, et ça me recrache.
+priv fn broyer_moi(mut j: Jeu, coute: f64, v: solides.Vec3) {
+    if j.heure - j.boss.cogne < 1.2 || j.autos[MOI].morte != 0.0 { return }
+    j.boss.cogne = j.heure
+    let p = lieu(j, MOI)
+    for i in 0..26 {
+        jeter(mut j, p, vec(v.x * 0.5 + hasard(mut j, 9.0), 3.0 + tirage(mut j) * 7.0, v.z * 0.5 + hasard(mut j, 9.0)), if i % 3 == 0 { peinture(j, MOI) } else { teinte(ETINCELLE_VIVE) }, 0.25, 0.8, 1.0, 0.0)
+    }
+    bosseler(mut j, MOI, plus(p, vec(-v.x * 0.05, 0.6, -v.z * 0.05)), 22.0)
+    bruit_de_choc(mut j, 1.0, 0.8, true)
+    j.secousse = 1.0
+    projeter(mut j, MOI, v)
+    abimer(mut j, coute * j.r.coup_boss / 100.0)
+}
+
+// ---------- La moissonneuse-batteuse ----------
+
+priv fn rouler_la_moissonneuse(mut j: Jeu, dt: f64) {
+    let etat = j.boss.etat
+    let k = rage_du_boss(j)
+    let a = vers_lui(j, j.boss.vu_x, j.boss.vu_z)
+    let d = std.f64.hypot(j.boss.vu_x - j.boss.x, j.boss.vu_z - j.boss.z)
+    let allure: f64 = 0.0
+    let vire: f64 = 0.0
+    let elan: f64 = 9.0
+    if etat == B_CHASSE {
+        allure = 12.0 * k
+        vire = calcul.borner(a * 2.0, -0.6, 0.6) * k
+        if d < 24.0 && std.f64.abs(a) > 1.2 { allure *= 0.5 } // elle se retourne
+        j.boss.chaleur = std.f64.max(0.0, j.boss.chaleur - dt * 0.25)
+        if j.boss.repos <= 0.0 && std.f64.abs(a) < 0.3 && d > 16.0 || j.boss.repos < -4.0 { // qui lui colle au train ne l'arrête pas : elle s'arrache tout droit
+            passer_a(mut j, B_ARME)
+            voix(mut j, C_COLOSSE, d)
+            fanfare(mut j, [98.0, 93.0], 0.7, SCIE, 0.05)
+        }
+    } else if etat == B_ARME { // le régime monte : elle va charger
+        allure = 3.0
+        vire = calcul.borner(a * 3.0, -0.9, 0.9) * k
+        elan = 9.0 + 20.0 * j.boss.t
+        j.boss.chaleur = std.f64.max(j.boss.chaleur, 0.25 * j.boss.t)
+        if j.boss.t > 1.1 / k { passer_a(mut j, B_CHARGE) }
+    } else if etat == B_CHARGE {
+        allure = 35.0 * k
+        vire = calcul.borner(a, -0.16, 0.16) * k
+        elan = 30.0
+        j.boss.chaleur = std.f64.min(1.0, j.boss.chaleur + dt * 0.3)
+        if j.boss.t > 3.3 || j.boss.chaleur >= 1.0 { passer_a(mut j, B_FUME) }
+    } else { // à bout de souffle : plus rien ne tourne, le capot arrière rougeoie
+        elan = 0.0
+        j.boss.chaleur = 1.0 - 0.45 * j.boss.t / 5.5
+        vire = 0.12 * std.f64.sin(j.boss.t * 2.0)
+        if j.boss.t > 5.5 || j.boss.t > 0.5 && j.heure - j.boss.coup < 0.1 && j.boss.juste != 0.0 { // un bon coup la réveille
+            passer_a(mut j, B_CHASSE)
+            j.boss.repos = 3.5 / k
+            j.boss.chaleur = 0.4
+        }
+    }
+    j.boss.ouvert = calcul.vrai(j.boss.etat == B_FUME)
+    j.boss.allure += (allure - j.boss.allure) * calcul.vers(if j.boss.etat == B_FUME { 1.6 } else { 2.2 }, dt)
+    j.boss.vire += (vire - j.boss.vire) * calcul.vers(4.0, dt)
+    j.boss.elan += (elan - j.boss.elan) * calcul.vers(3.0, dt)
+    faucher_le_ble(mut j)
+    fumer(mut j, vec(-8.6, 5.2, 0.0), dt)
+    let p = lieu(j, MOI)
+    let l = vu_du_boss(j, p)
+    if j.boss.elan < 4.0 || l.x < 6.2 || l.x > 12.0 || std.f64.abs(l.z) > 9.8 || l.y > 3.4 { return }
+    let c = std.f64.cos(j.boss.cap)
+    let s = std.f64.sin(j.boss.cap)
+    let f = j.boss.allure + 13.0
+    let cote = calcul.signe(l.z) * 7.0
+    broyer_moi(mut j, if j.boss.etat == B_CHARGE { 0.6 } else { 0.4 }, vec(c * f + s * cote, 9.0, -s * f + c * cote))
+}
+
+/// Ce qui chauffe fume, et rougeoie par l'arrière.
+priv fn fumer(mut j: Jeu, l: solides.Vec3, dt: f64) {
+    let k = j.boss.chaleur
+    if k < 0.2 || !chance(mut j, dt * 70.0 * k) { return }
+    let p = monde_du_boss(j, plus(l, vec(0.0, hasard(mut j, 1.2), hasard(mut j, 2.4))))
+    let noir = tirage(mut j) < 0.3 + 0.5 * k
+    jeter(mut j, p, vec(hasard(mut j, 1.5), 4.0 + tirage(mut j) * 4.0, hasard(mut j, 1.5)), teinte(if noir { 0x2b2827 } else { 0x8a847c }), 1.1, 1.6, 0.0, 2.6)
+    if k > 0.6 && chance(mut j, 0.45) { jeter(mut j, p, vec(hasard(mut j, 4.0), 3.0, hasard(mut j, 4.0)), teinte(0xff5a1f), 0.4, 0.6, 0.4, 0.6) }
+}
+
+// ---------- Le blé ----------
+
+/// Le carré où tombe ce point, ou `RIEN`.
+pub fn carre_de_ble(x: f64, z: f64) -> u64 {
+    let i = std.f64.floor(x / BLE_PAS) + 50.0
+    let k = std.f64.floor(z / BLE_PAS) + 50.0
+    if i < 0.0 || k < 0.0 || i >= 100.0 || k >= 100.0 { HORS_CHAMP } else { (i * 100.0 + k).to_u64() }
+}
+pub const HORS_CHAMP: u64 = 99999
+
+/// Partout, sauf sur le chemin et au pied de la clôture.
+priv fn semer_ble(mut j: Jeu) {
+    let bord = j.livre.circuits[j.carte].arene - 12.0
+    for i in 0..BLE_COTE {
+        for k in 0..BLE_COTE {
+            let x = (i.to_f64() - 49.5) * BLE_PAS
+            let z = (k.to_f64() - 49.5) * BLE_PAS
+            if std.f64.hypot(x, z) < bord && loin_route(j, x, z) > LARGE + 2.0 && terrain.eau(j.terrains[j.carte], x, z) <= 0.0 && std.f64.hypot(x - j.boss.x, z - j.boss.z) > 13.0 { j.ble[i * BLE_COTE + k] = 1 }
+        }
+    }
+}
+
+priv fn debout(j: Jeu, x: f64, z: f64) -> bool {
+    let k = carre_de_ble(x, z)
+    k != HORS_CHAMP && j.ble[k] == 1
+}
+
+/// Assez d'épis tout autour pour qu'on ne me voie pas de loin.
+priv fn cache_dans_le_ble(j: Jeu, x: f64, z: f64) -> bool {
+    if j.boss.genre != MOISSONNEUSE { return false }
+    let n: u64 = 0
+    for i in 0..8 {
+        let a = i.to_f64() * PI / 4.0
+        if debout(j, x + std.f64.cos(a) * 4.5, z + std.f64.sin(a) * 4.5) { n += 1 }
+    }
+    n >= 5
+}
+
+priv fn abattre_le_ble(mut j: Jeu, x: f64, z: f64, reste: u32) -> bool {
+    let k = carre_de_ble(x, z)
+    if k == HORS_CHAMP || j.ble[k] == reste || j.ble[k] == 0 { return false }
+    j.ble[k] = reste
+    j.boss.coupe += 1.0
+    true
+}
+
+/// Ses lames ne laissent que du chaume ; mes roues couchent ce qu'elles traversent.
+priv fn faucher_le_ble(mut j: Jeu) {
+    if j.boss.elan > 3.0 {
+        for i in 0..15 {
+            let l = (i.to_f64() - 7.0) * 1.35
+            for n in 0..2 {
+                let p = monde_du_boss(j, vec(9.5 - n.to_f64() * 2.0, 1.2, l))
+                if abattre_le_ble(mut j, p.x, p.z, 0) && chance(mut j, 0.7) {
+                    jeter(mut j, p, vec(hasard(mut j, 5.0), 4.0 + tirage(mut j) * 4.0, hasard(mut j, 5.0)), teinte(0xe3bf62), 0.35, 0.8, 0.5, 0.8)
+                }
+            }
+        }
+        if chance(mut j, 0.5) { // la paille ressort par l'arrière
+            let p = monde_du_boss(j, vec(-8.5, 2.6, hasard(mut j, 2.0)))
+            jeter(mut j, p, vec(hasard(mut j, 4.0) - std.f64.cos(j.boss.cap) * 6.0, 2.0, hasard(mut j, 4.0) + std.f64.sin(j.boss.cap) * 6.0), teinte(0xd8b457), 0.4, 1.1, 0.7, 1.0)
+        }
+    }
+    let p = lieu(j, MOI)
+    if p.y - j.boss.y > 2.0 { return }
+    let a = j.autos[MOI].c.avant
+    let d = j.autos[MOI].c.droite
+    for n in 0..6 {
+        let x = if n % 2 == 0 { 1.1 } else { -1.1 }
+        let y = (n / 2).to_f64() * 1.6 - 1.2
+        if !abattre_le_ble(mut j, p.x + a.x * y + d.x * x, p.z + a.z * y + d.z * x, 2) { continue }
+        for _ in 0..3 { jeter(mut j, plus(p, fois(a, 2.0)), plus(fois(elan(j, MOI), 0.5), vec(hasard(mut j, 4.0), 3.0 + tirage(mut j) * 3.0, hasard(mut j, 4.0))), teinte(0xe3bf62), 0.2, 0.6, 0.6, 0.4) }
+    }
+}
+
+// ---------- L'excavatrice ----------
+
+const RAYON_ROC: f64 = 5.0
+
+/// Elle ne bouge pas : elle tourne, et de sa roue elle balaie le sol ou lance ce qu'elle arrache.
+priv fn creuser_la_carriere(mut j: Jeu, dt: f64) {
+    let k = rage_du_boss(j)
+    let a = vers_lui(j, j.boss.vu_x, j.boss.vu_z)
+    let p = lieu(j, MOI)
+    let d = std.f64.hypot(p.x - j.boss.x, p.z - j.boss.z)
+    let vire: f64 = 0.0
+    let elan: f64 = 3.0
+    j.boss.ouvert = 1.0
+    if j.boss.etat == B_CHASSE {
+        if j.boss.repos < 1.4 { vire = calcul.borner(a * 1.5, -0.26, 0.26) * k } // elle souffle d'abord, sans se tourner
+        if j.boss.repos <= 0.0 { passer_a(mut j, if d < 34.0 && tirage(mut j) < 0.6 { B_ARME } else { B_LEVE }) }
+    } else if j.boss.etat == B_ARME { // la tourelle grince et recule : elle va balayer
+        vire = -0.25 * calcul.signe(j.boss.bras)
+        elan = 9.0
+        if j.boss.t < dt * 1.5 {
+            j.boss.bras = if a < 0.0 { -1.0 } else { 1.0 }
+            fanfare(mut j, [87.0, 82.0, 78.0], 0.5, SCIE, 0.25)
+        }
+        if j.boss.t > 1.0 { passer_a(mut j, B_CHARGE) }
+    } else if j.boss.etat == B_CHARGE {
+        vire = 1.5 * k * j.boss.bras
+        elan = 12.0
+        if j.boss.t > 4.2 / k {
+            passer_a(mut j, B_CHASSE)
+            j.boss.repos = 3.0 / k
+        }
+    } else { // elle arrache des rochers et les jette là où je vais
+        elan = 11.0
+        vire = calcul.borner(a * 1.5, -0.1, 0.1) * k
+        let n = 3.0 + std.f64.floor((1.0 - j.boss.vie) * 4.0)
+        let rang = std.f64.floor((j.boss.t - 0.7) / 0.45)
+        if rang >= 0.0 && rang < n && std.f64.floor((j.boss.t - dt - 0.7) / 0.45) < rang { lancer_roc(mut j, rang) }
+        if j.boss.t > 0.7 + n * 0.45 {
+            passer_a(mut j, B_CHASSE)
+            j.boss.repos = 2.6 / k
+        }
+    }
+    j.boss.vire += (vire - j.boss.vire) * calcul.vers(2.5, dt)
+    j.boss.elan += (elan - j.boss.elan) * calcul.vers(2.0, dt)
+    if chance(mut j, dt * 40.0) { // la terre vole sous la roue
+        let q = monde_du_boss(j, vec(21.5 + hasard(mut j, 4.0), 0.3, hasard(mut j, 1.5)))
+        jeter(mut j, q, vec(hasard(mut j, 3.0), 3.0 + tirage(mut j) * 4.0, hasard(mut j, 3.0)), teinte(0xb9a184), 0.9, 0.9, 0.4, 2.0)
+    }
+    if chance(mut j, dt * (2.0 + 9.0 * std.f64.abs(j.boss.vire))) { // de la rouille tombe des chaînes des contrepoids
+        let q = monde_du_boss(j, vec(-16.0 + hasard(mut j, 2.0), 9.5, hasard(mut j, 5.0)))
+        jeter(mut j, q, vec(hasard(mut j, 1.0), 0.0, hasard(mut j, 1.0)), teinte(if tirage(mut j) < 0.5 { 0x8a4a26 } else { ETINCELLE_VIVE }), 0.22, 1.0, 1.0, 0.0)
+    }
+    let l = vu_du_boss(j, p)
+    if std.f64.abs(l.x - 21.5) > 7.2 || std.f64.abs(l.z) > 3.4 || l.y > 9.0 { return }
+    let sens = if j.boss.vire < 0.0 { 1.0 } else { -1.0 } // tourner vers la gauche emporte vers -z
+    let c = std.f64.cos(j.boss.tour)
+    let s = std.f64.sin(j.boss.tour)
+    broyer_moi(mut j, if j.boss.etat == B_CHARGE { 0.55 } else { 0.4 }, vec(c * 10.0 + s * sens * 15.0, 10.0, -s * 10.0 + c * sens * 15.0))
+}
+
+priv fn lancer_roc(mut j: Jeu, rang: f64) {
+    for k in 0..8 {
+        if j.boss.rocs[k].t > 0.0 { continue }
+        let vol = 1.7
+        let p = lieu(j, MOI)
+        let u = elan(j, MOI)
+        let part = tirage(mut j) * 1.1 // parfois là où je suis, parfois là où je serai
+        let x = p.x + u.x * vol * part + hasard(mut j, 4.0 + rang)
+        let z = p.z + u.z * vol * part + hasard(mut j, 4.0 + rang)
+        let r = std.f64.hypot(x, z)
+        let garde = std.f64.min(1.0, (j.livre.circuits[j.carte].arene - 10.0) / std.f64.max(r, 1.0))
+        let but = vec(x * garde, sol_plat(j, x * garde, z * garde), z * garde)
+        let de = monde_du_boss(j, vec(21.5, 12.0, 0.0))
+        j.boss.rocs[k] = Roc { t: vol, vol, p: de, v: vec((but.x - de.x) / vol, (but.y - de.y) / vol + 0.5 * j.r.gravite * vol, (but.z - de.z) / vol), but }
+        bouffee(mut j, 0.4, 150.0, 0.3)
+        return
+    }
+}
+
+priv fn animer_rocs(mut j: Jeu, dt: f64) {
+    for k in 0..8 {
+        if j.boss.rocs[k].t <= 0.0 { continue }
+        j.boss.rocs[k].t -= dt
+        j.boss.rocs[k].p = plus(j.boss.rocs[k].p, fois(j.boss.rocs[k].v, dt))
+        j.boss.rocs[k].v.y -= j.r.gravite * dt
+        if j.boss.rocs[k].t <= 0.0 { frapper_le_sol(mut j, j.boss.rocs[k].but, RAYON_ROC, 0.35) }
+    }
+}
+
+/// Un rocher ou un godet tombe : ce qui est dessous le sent passer.
+priv fn frapper_le_sol(mut j: Jeu, ici: solides.Vec3, rayon: f64, coute: f64) {
+    let p = lieu(j, MOI)
+    let d = a_plat(p, ici)
+    for i in 0..36 {
+        let a = i.to_f64() / 36.0 * 2.0 * PI
+        jeter(mut j, ici, vec(std.f64.cos(a) * rayon * 2.0, 2.0 + tirage(mut j) * 5.0, std.f64.sin(a) * rayon * 2.0), teinte(if i % 2 != 0 { 0xa89e90 } else { SABLE }), 0.7, 0.8, 0.4, 1.6)
+    }
+    let l = d / 18.0
+    j.secousse = std.f64.max(j.secousse, 1.0 / (1.0 + l * l))
+    bruit_d_explosion(mut j, 0.7, d)
+    for k in 0..j.nb_zombies {
+        let b = zombie_la(j, k)
+        let n = longueur(b.x - ici.x, b.z - ici.z)
+        if j.zombies[k].vol == 0.0 && n < rayon { faucher(mut j, k, (b.x - ici.x) / n * 14.0, (b.z - ici.z) / n * 14.0, false) }
+    }
+    if d > rayon || p.y - ici.y > 3.5 || j.autos[MOI].morte != 0.0 { return }
+    let n = longueur(p.x - ici.x, p.z - ici.z)
+    let u = elan(j, MOI)
+    broyer_moi(mut j, coute, vec(u.x * 0.5 + (p.x - ici.x) / n * 8.0, 7.0, u.z * 0.5 + (p.z - ici.z) / n * 8.0))
+}
+
+// ---------- Le tractopelle ----------
+
+/// Godet baissé, il est à l'abri derrière ; il le lève pour m'écraser, et pendant ce temps ses vérins sont nus.
+priv fn terrasser_le_chantier(mut j: Jeu, dt: f64) {
+    let k = rage_du_boss(j)
+    let a = vers_lui(j, j.boss.vu_x, j.boss.vu_z)
+    let p = lieu(j, MOI)
+    let d = std.f64.hypot(p.x - j.boss.x, p.z - j.boss.z)
+    let allure: f64 = 0.0
+    let vire: f64 = 0.0
+    let outil: f64 = 0.0
+    if j.boss.etat == B_CHASSE {
+        allure = (if d > 45.0 { 21.0 } else { 14.0 }) * k
+        vire = calcul.borner(a * 2.4, -0.9, 0.9) * k
+        if d < 20.0 && std.f64.abs(a) > 1.3 { allure *= 0.4 }
+        if j.boss.repos <= 0.0 && d < 38.0 && std.f64.abs(a) < 0.5 {
+            passer_a(mut j, B_LEVE)
+            fanfare(mut j, [196.0, 233.0, 277.0], 0.4, SCIE, 0.3) // les vérins sifflent
+        }
+    } else if j.boss.etat == B_LEVE {
+        outil = 1.0
+        allure = 9.0 * k
+        vire = calcul.borner(a * 1.6, -0.45, 0.45) * k
+        let touche = j.heure - j.boss.coup < 0.1 && j.boss.juste != 0.0
+        if j.boss.t > 3.0 / k || j.boss.t > 1.0 && d < 13.0 && j.boss.t > 2.0 / k || touche && j.boss.t > 0.5 {
+            passer_a(mut j, if touche { B_COINCE } else { B_ABAT })
+        }
+    } else if j.boss.etat == B_ABAT {
+        if j.boss.outil < 0.05 {
+            frapper_le_sol(mut j, monde_du_boss(j, vec(7.5, 0.0, 0.0)), 7.5, 0.55)
+            passer_a(mut j, B_COINCE)
+        }
+    } else if j.boss.t > 1.4 / k { // le godet planté dans le sol, il lui faut un moment
+        passer_a(mut j, B_CHASSE)
+        j.boss.repos = 2.2 / k
+    }
+    let vif = if j.boss.etat == B_ABAT { 1.0 } else { calcul.vers(3.5, dt) }
+    j.boss.outil = if j.boss.etat == B_ABAT { std.f64.max(0.0, j.boss.outil - dt * 4.5) } else { j.boss.outil + (outil - j.boss.outil) * vif }
+    j.boss.ouvert = calcul.vrai(j.boss.outil > 0.55)
+    j.boss.chaleur = 1.0 - j.boss.vie
+    j.boss.allure += (allure - j.boss.allure) * calcul.vers(if j.boss.etat == B_COINCE { 6.0 } else { 1.8 }, dt)
+    j.boss.vire += (vire - j.boss.vire) * calcul.vers(4.0, dt)
+    j.boss.elan = j.boss.allure
+    fumer(mut j, vec(-2.0, 8.6, 1.4), dt)
+    if j.boss.outil > 0.3 && chance(mut j, dt * 30.0) { // l'huile perle sur les tiges
+        let q = monde_du_boss(j, vec(3.8, 2.6 + hasard(mut j, 1.0), if tirage(mut j) < 0.5 { -1.9 } else { 1.9 }))
+        jeter(mut j, q, vec(hasard(mut j, 1.5), 1.0, hasard(mut j, 1.5)), teinte(0x3a2a12), 0.2, 0.7, 1.0, 0.0)
+    }
+    let l = vu_du_boss(j, p)
+    let c = std.f64.cos(j.boss.cap)
+    let s = std.f64.sin(j.boss.cap)
+    if j.boss.etat == B_CHASSE && j.boss.allure > 7.0 && j.boss.outil < 0.3 && l.x > 6.5 && l.x < 10.0 && std.f64.abs(l.z) < 5.0 && l.y < 3.5 { // poussé par la lame
+        let f = j.boss.allure + 12.0
+        broyer_moi(mut j, 0.3, vec(c * f, 6.0, -s * f))
+    }
+    j.boss.bras -= j.boss.bras * calcul.vers(2.0, dt)
+    if l.x > -7.0 || l.x < -16.0 || std.f64.abs(l.z) > 6.0 || l.y > 5.0 || j.heure - j.boss.cogne < 1.6 { return }
+    j.boss.bras = 1.0 // qui le suit de trop près prend le bras arrière
+    broyer_moi(mut j, 0.25, vec(-c * 16.0 + s * calcul.signe(l.z) * 5.0, 8.0, s * 16.0 + c * calcul.signe(l.z) * 5.0))
+}
+
+// ---------- La fin ----------
+
+/// Il explose de partout, l'un après l'autre, puis reste là à fumer.
+priv fn agoniser(mut j: Jeu, dt: f64) {
+    let avant = std.f64.floor(j.boss.t / 0.3)
+    j.boss.t += dt
+    j.boss.elan *= 1.0 - calcul.vers(1.5, dt)
+    j.boss.rouleau = (j.boss.rouleau + j.boss.elan * dt) % (2.0 * PI)
+    j.boss.chaleur = 1.0
+    fumer(mut j, vec(0.0, 6.0, 0.0), dt)
+    if j.boss.t > 4.5 || std.f64.floor(j.boss.t / 0.3) == avant { return }
+    let p = monde_du_boss(j, vec(hasard(mut j, 7.5), 2.0 + tirage(mut j) * 5.0, hasard(mut j, 3.5)))
+    flamber(mut j, p, 1.3)
+    eclater_boss(mut j, p, 5)
+    bruit_d_explosion(mut j, 1.2, ecart(p, lieu(j, MOI)))
+    j.secousse = std.f64.max(j.secousse, 0.5)
+}
+
+/// Où renaître : sur le chemin, au plus loin de lui.
+priv fn loin_du_boss(j: Jeu) -> f64 {
+    let choix: f64 = 0.0
+    let mieux: f64 = -1.0
+    let n = j.terrains[j.carte].nb_route
+    let i: u64 = 0
+    while i < n {
+        let q = point_route(j, i.to_f64())
+        let d = std.f64.hypot(q.x - j.boss.x, q.z - j.boss.z)
+        if d > mieux {
+            mieux = d
+            choix = i.to_f64()
+        }
+        i += 5
+    }
+    choix
+}
+
+/// Y a-t-il de sa tôle à cet endroit ? La caméra n'y entre pas.
+pub fn dans_le_boss(j: Jeu, p: solides.Vec3) -> bool {
+    if j.boss.genre == 0.0 { return false }
+    let l = vu_du_boss(j, p)
+    if j.boss.genre == MOISSONNEUSE { return l.x > -8.5 && l.x < 6.5 && std.f64.abs(l.z) < 3.9 && l.y < 9.3 || l.x >= 6.5 && l.x < 10.4 && std.f64.abs(l.z) < 9.5 && l.y < 3.2 }
+    if j.boss.genre == TRACTOPELLE { return l.x > -6.6 && l.x < 3.6 && std.f64.abs(l.z) < 3.1 && l.y < 8.3 }
+    std.f64.abs(l.x) < 7.0 && std.f64.abs(l.z) < 7.5 && l.y < 17.0
+}

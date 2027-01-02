@@ -1,5 +1,5 @@
 // Tous les sons : de vraies prises (sons/, libres de droits, voir sons/SOURCES.md), et quelques notes fabriquées sur place. Ils répondent à ce que les règles annoncent.
-import { brancher, borne, R, moi, chef, rivaux, zombies, colosses, partie, pouvoirs, carte, nature, dalle, tablier } from './regles.js';
+import { brancher, borne, R, moi, chef, rivaux, zombies, colosses, boss, partie, pouvoirs, carte, nature, dalle, tablier } from './regles.js';
 import { BRUITS } from './bruits.js';
 
 let son, prises = null; // prises : tous les bruits, dans un seul fichier
@@ -123,6 +123,11 @@ function rouler(t) {
   regler(rondes.terre, t, auSol && !calme && !dur ? muet * (0.25 * vif + 1.1 * patine) : 0, (sol === 'eau' ? 1.7 : 0.8) + 0.4 * vif); // dans l'eau, ça file plus clair
   let lui = null, d = 45; // un rival tout près s'entend aussi
   if (!calme) for (const v of rivaux) if (!v.morte && !v.absente) { const q = v.corps.position, e = Math.hypot(q.x - p.x, q.z - p.z); if (e < d) { d = e; lui = v; } }
+  if (boss.debout && !calme) { // un gros diesel, qu'on entend de loin et qui s'emballe avant de charger
+    const e = Math.hypot(boss.lieu.x - p.x, boss.lieu.z - p.z), force = borne(boss.elan / 20 + Math.abs(boss.allure) / 50, 0, 1);
+    regler(rondes.lui, t, muet * 1.7 / (1 + e / 35), 0.3 + 0.35 * force, 500 + 1600 * force);
+    if (rondes.loin.pan) rondes.loin.pan.setTargetAtTime(cote(boss.lieu.x, boss.lieu.z), t, 0.1); return;
+  }
   regler(rondes.lui, t, lui ? muet * 1.1 / (1 + d / 8) * (1 - d / 45) : 0, lui ? (0.55 + regimeDe(lui, 1) * 1.05) * lui.profil.masse ** -0.3 : 1);
   if (lui && rondes.loin.pan) rondes.loin.pan.setTargetAtTime(cote(lui.corps.position.x, lui.corps.position.z), t, 0.1);
 }
@@ -136,6 +141,7 @@ function pression() { // de 0 à 1 ; négatif : au calme, au garage ou à la fin
   if (chef && !chef.absente && !chef.morte && !chef.vaincu && pres(chef.corps.position, 45)) k += 0.4;
   if (rivaux.some(v => v !== chef && v.attaque && !v.morte && pres(v.corps.position, 45))) k += 0.3;
   if (moi.mordue || zombies.some(z => z.cible === moi) || colosses.some(c => c.etat !== 'absent' && pres(c, 30))) k += 0.35;
+  if (boss.debout) k += pres(boss.lieu, 45) ? 0.45 : 0.2;
   if (!partie.survie && R.depart && partie.chrono < 20 || moi.vie < 0.3) k += 0.3;
   if (pouvoirs[moi.profil.special]) k += 0.5;
   return Math.min(1, k);

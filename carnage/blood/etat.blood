@@ -17,7 +17,9 @@ pub const MOI: u64 = 0
 pub const CHEF: u64 = 1
 pub const GEANTS: u64 = 4
 pub const PORTES: u64 = 10
-pub const CIRCUITS: u64 = 5
+pub const CIRCUITS: u64 = 8
+/// Le dernier circuit où l'on court ; après lui, un champ de bataille par méga-boss.
+pub const ARENE: u64 = 4
 /// Combien de voitures de chef : une par circuit, l'arène exceptée.
 pub const CHEFS: u64 = 4
 /// Les peintures : les cinq premières se gagnent.
@@ -75,6 +77,7 @@ pub const DEPOTS: f64 = 1.0
 pub const MEUTE: f64 = 2.0
 pub const TETE: f64 = 3.0
 pub const FINALE: f64 = 4.0
+pub const BOSS: f64 = 5.0
 
 /// Ce qui rapporte, dans l'ordre de `Partie.comptes`.
 pub const G_ZOMBIE: u64 = 0
@@ -144,6 +147,7 @@ pub struct Reglages {
     pub credit_score: f64
     pub credit_victoire: f64
     pub credit_mission: f64
+    pub credit_boss: f64
     pub credit_defi: f64
     pub prime_rival: f64
     pub nombre: f64
@@ -169,6 +173,9 @@ pub struct Reglages {
     pub vie_colosse: f64
     pub arme_colosse: f64
     pub coup_colosse: f64
+    pub vie_boss: f64
+    pub allure_boss: f64
+    pub coup_boss: f64
     pub gonfles: f64
     pub brouillard: f64
     pub hurleurs: f64
@@ -366,6 +373,8 @@ pub struct Circuit {
     pub ville: f64
     /// Le rayon de l'arène, ou 0.
     pub arene: f64
+    /// Le méga-boss qui l'occupe : 1 moissonneuse, 2 excavatrice, 3 tractopelle ; 0 : aucun.
+    pub boss: f64
     pub tours: f64
     pub zombies: f64
     pub invites: f64
@@ -399,7 +408,7 @@ pub struct Circuit {
 pub struct Livre {
     pub vehicules: [Fiche; 14]
     pub rivaux: [Fiche; 10]
-    pub modeles: [Modele; 21]
+    pub modeles: [Modele; 25]
     pub genres: [Genre; 8]
     pub caracteres: [pilotes.Caractere; 8]
     pub primes: [f64; 8]
@@ -422,7 +431,7 @@ pub struct Livre {
     pub survie: [f64; 2]
     pub saut: Chemin
     pub butin: Chemin
-    pub circuits: [Circuit; 5]
+    pub circuits: [Circuit; 8]
 }
 
 // ---------- Les circuits une fois bâtis ----------
@@ -581,6 +590,58 @@ pub struct Zombie {
     pub spectre: f64
     pub furie: f64
     pub cri: f64
+}
+
+/// Un rocher lancé par un méga-boss, et où il va tomber.
+@repr(C)
+pub struct Roc {
+    /// Le temps qu'il lui reste à voler ; 0 : il n'y en a pas.
+    pub t: f64
+    pub vol: f64
+    pub p: solides.Vec3
+    pub v: solides.Vec3
+    pub but: solides.Vec3
+}
+
+@repr(C)
+pub struct Boss {
+    /// Lequel : 1 moissonneuse, 2 excavatrice, 3 tractopelle ; 0 : aucun.
+    pub genre: f64
+    pub etat: f64
+    /// Depuis combien de temps il est dans cet état, et avant quand il ne recommencera pas.
+    pub t: f64
+    pub repos: f64
+    pub vie: f64
+    pub x: f64
+    pub y: f64
+    pub z: f64
+    pub cap: f64
+    pub allure: f64
+    pub vire: f64
+    /// Son moteur, de 0 à 1 ; 1 : il fume.
+    pub chaleur: f64
+    /// La hauteur de son outil, de 0 (au sol) à 1 ; combien a tourné ce qui broie, et à quelle vitesse.
+    pub outil: f64
+    pub rouleau: f64
+    pub elan: f64
+    /// La tourelle de l'excavatrice, le bras arrière du tractopelle.
+    pub tour: f64
+    pub bras: f64
+    /// Son point faible est à découvert.
+    pub ouvert: f64
+    /// Là où il m'a vu pour la dernière fois.
+    pub vu_x: f64
+    pub vu_z: f64
+    /// Le dernier coup reçu et le dernier donné ; ce qu'il encaissera à l'instant suivant : force, et au bon endroit ou non.
+    pub coup: f64
+    pub cogne: f64
+    pub recu: f64
+    pub force: f64
+    pub juste: f64
+    pub lieu: solides.Vec3
+    /// Change chaque fois qu'un carré de blé tombe.
+    pub coupe: f64
+    pub rocs: [Roc; 8]
 }
 
 @repr(C)
@@ -795,13 +856,15 @@ pub struct Progres {
     pub force: f64
     pub perdu: f64
     /// Les défis gagnés, trois par circuit ; la finale gagnée, par niveau.
-    pub defis: [f64; 15]
+    pub defis: [f64; 24]
     pub couronnes: [f64; 4]
     /// Par voiture, sa peinture dans la liste ; -1 : celle d'origine.
     pub peintures: [f64; 14]
     /// Par niveau, le dernier circuit ouvert et la dernière course gagnée ; -1 : aucun.
     pub ouverts: [f64; 4]
     pub courses: [f64; 4]
+    /// Combien de méga-boss sont tombés : chacun ouvre le suivant.
+    pub megas: f64
     pub circuit: f64
     pub niveau: f64
     pub survie: f64
@@ -881,6 +944,9 @@ pub struct Jeu {
     pub nb_zombies: u64
     pub zombies: [Zombie; 150]
     pub colosses: [Colosse; 4]
+    pub boss: Boss
+    /// Le champ de blé, par carrés de 3 m : 0 rien, 1 debout, 2 couché ; il change de `coupe` à chaque carré.
+    pub ble: [u32; 10000]
     pub nb_flammes: u64
     pub flammes: [Flamme; 161]
     pub nb_petards: u64
@@ -902,12 +968,12 @@ pub struct Jeu {
     pub habitants: [u32; 2048]
     pub noms: f64
     /// Ce que le joueur a changé à chaque circuit.
-    pub retouches: [Retouches; 5]
+    pub retouches: [Retouches; 8]
     pub partie: Partie
     pub progres: Progres
     pub livre: Livre
-    pub batis: [Bati; 5]
-    pub terrains: [terrain.Terrain; 5]
+    pub batis: [Bati; 8]
+    pub terrains: [terrain.Terrain; 8]
     pub s: solides.Scene
     pub m: solides.Monde
     pub echo: Echo

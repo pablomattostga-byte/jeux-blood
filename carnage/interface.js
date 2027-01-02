@@ -3,7 +3,7 @@ import { REGLAGES } from './reglages.js';
 import { CONSEILS, DUREE_CONSEIL, SURNOMS, conseiller, cleDefi } from './carriere.js';
 import { VEHICULES, CARACTERES, TYPES, POUVOIRS, SPECIAUX, CIRCUITS, ATELIER, NIVEAUX, CHEF_DES, CHEFS, PEINTURES, ZOMBIES } from './monde.js';
 import {
-  brancher, borne, memoire, R, origine, base, pouvoirs, etat, capRoute, hauteur, NEUTRE, moi, chef, rivaux, remettre, objets, asseoir, ajouts, retraits, poserObjet, oterObjet,
+  brancher, borne, memoire, R, origine, base, pouvoirs, etat, capRoute, hauteur, NEUTRE, moi, chef, rivaux, boss, remettre, objets, asseoir, ajouts, retraits, poserObjet, oterObjet,
   partie, progres, beta, BUTS, viser3, tousFaits, primeRival, peinturePermise, peindre, garderProgres, missionOuverte, depotProche, commencer, prixReparation, reparable, payerReparation, cloturer, aMoi, niveau, niveauSuivant, essayer, voiture, choisirVoiture, acheter, prixPiece,
   ameliorable, ameliorer, auMaximum, aSpecial, specialAchetable, acheterSpecial, chargee, utiliser, changerMode, changerStade, rentrer,
 } from './regles.js';
@@ -43,7 +43,7 @@ function tableau() {
   const jauge = Math.round(borne(moi.vie, 0, 1) * 100); // la jauge n'apparaît qu'entamée
   if (ecrits.vie !== jauge) { ecrits.vie = jauge; $('etat').hidden = jauge > 99; $('vie').style.width = jauge + '%'; $('vie').style.background = jauge < 35 ? '#ff3b1f' : jauge < 65 ? '#ffb02e' : '#8fd14a'; }
   const etatDe = v => `${v.type.surnom ?? v.type.nom} ${v.vaincu ? 'hors jeu' : Math.ceil(v.vie * 100) + ' %'}`, m = p.mission, r = rivaux.find(v => v.rival);
-  ecrire('buts', m?.type === 'finale' ? [`Chefs : ${p.restants + p.renforts.length} restant${p.restants + p.renforts.length > 1 ? 's' : ''}`, ...rivaux.filter(v => !v.vaincu).map(etatDe)].join('\n') : m ? `${m.nom}\n${m.type === 'depots' ? `Dépôts ${p.sautes}/${m.combien}` : p.proie ? etatDe(p.proie) : 'Reste en vie'}`
+  ecrire('buts', m?.type === 'boss' ? `${m.nom}\n${Math.ceil(boss.vie * 100)} %` : m?.type === 'finale' ? [`Chefs : ${p.restants + p.renforts.length} restant${p.restants + p.renforts.length > 1 ? 's' : ''}`, ...rivaux.filter(v => !v.vaincu).map(etatDe)].join('\n') : m ? `${m.nom}\n${m.type === 'depots' ? `Dépôts ${p.sautes}/${m.combien}` : p.proie ? etatDe(p.proie) : 'Reste en vie'}`
     : [...p.meneur ? [`Course\u00a0: ${p.place > 1 ? `${p.place}e, ${p.meneur.type.nom} au tour ${Math.min(viser3('tour'), Math.floor(Math.max(0, p.meneur.parcours)) + 1)}/${viser3('tour')}` : 'en tête'}`] : [], `Rivaux\u00a0: ${p.restants} restant${p.restants > 1 ? 's' : ''}`, ...Object.keys(BUTS).map(k => `${BUTS[k][0]} ${p[k]}/${viser3(k)}` + (k === 'tour' ? `, check-points ${p.arceaux}/${R.arceaux}` : '')), ...chef.absente ? [] : [etatDe(chef)], ...r ? [etatDe(r)] : []].join('\n'));
   const film = enFilm(); document.body.classList.toggle('cinema', film); // d'abord son plus beau crash, puis le bilan, un peu après pour ne pas le toucher par erreur
   if (p.finie) { if (!film && p.finie > 1.2 && $('fin').hidden) { if (!projete) { projete = true; if (projeter()) return; } bilan(); } return; }
@@ -72,6 +72,7 @@ function bilan() {
   $('bilan-detail').textContent = faits.filter(Boolean).join(', ');
   if (p.suite) $('bilan-detail').textContent = `${p.suite} ` + $('bilan-detail').textContent;
   if (p.mission?.type === 'finale' && p.gagnee) { $('bilan-titre').textContent = `Roi du carnage, en ${NIVEAUX[progres.niveau].nom}`; $('bilan-detail').textContent = `Les quatre chefs sont à terre et l’arène est à toi. ${carriere()}`; }
+  if (p.mission?.type === 'boss' && p.gagnee) $('bilan-titre').textContent = `${p.mission.nom} est à terre`;
   $('fin').hidden = false;
 }
 function carriere() { // tout ce que le joueur a fait depuis que la carrière se compte
@@ -122,9 +123,11 @@ function afficher() { // à chaque image
   const vol = moi.tempsAir > 0.2 && !partie.garage; if (vol !== enVol) { enVol = vol; $('direction').classList.toggle('vol', vol); placerPouce(); }
   ecrire('vitesse', Math.round(moi.corps.velocity.length() * 3.6));
   const m = partie.mission, v = partie.proie ?? rivaux.filter(v => !v.morte).sort((a, b) => a.lieu.distanceTo(moi.lieu) - b.lieu.distanceTo(moi.lieu))[0];
+  const gros = m?.type === 'boss' && boss.debout;
   viser('porte', m ? m.type === 'depots' && depotProche() : porte);
-  viser('rival', v?.lieu, v ? (v.type.surnom ?? `${v.type.nom}, ${CARACTERES[v.type.caractere].nom.toLowerCase()}`) + (v.attaque ? '\u00a0! ' : ' ') : '');
-  if (v) { $('jauge').style.width = v.vie * 100 + '%'; $('jauge').style.background = $('rival').firstElementChild.firstElementChild.style.fill = v.rival ? '#ff3b2f' : v.type.couleur; }
+  viser('rival', gros ? boss.lieu : v?.lieu, gros ? `${m.nom} ` : v ? (v.type.surnom ?? `${v.type.nom}, ${CARACTERES[v.type.caractere].nom.toLowerCase()}`) + (v.attaque ? '\u00a0! ' : ' ') : '');
+  if (gros) { $('jauge').style.width = boss.vie * 100 + '%'; $('jauge').style.background = $('rival').firstElementChild.firstElementChild.style.fill = '#ff3b2f'; }
+  else if (v) { $('jauge').style.width = v.vie * 100 + '%'; $('jauge').style.background = $('rival').firstElementChild.firstElementChild.style.fill = v.rival ? '#ff3b2f' : v.type.couleur; }
   editer();
 }
 const enPause = () => !$('panneau').hidden;
@@ -148,9 +151,10 @@ function prendre(k, vue = null) {
   afficherChoix();
 }
 let vu = progres.circuit, vuN = progres.niveau; // le circuit et le niveau montrés ; fermés, ils se regardent mais ne se jouent pas
-const enMission = () => progres.mission || !!CIRCUITS[vu].arene; // dans l'arène, il n'y a que la finale
+const enMission = () => progres.mission || !!CIRCUITS[vu].arene; // dans l'arène, il n'y a que la finale ; chez un méga-boss, que lui
 const sansCourse = () => enMission() && !missionOuverte(vu, vuN); // la mission s'ouvre en gagnant la course
-const estFerme = () => vu > progres.ouverts[vuN] || sansCourse();
+const pasOuvert = () => !CIRCUITS[vu].boss && vu > progres.ouverts[vuN];
+const estFerme = () => pasOuvert() || sansCourse();
 const nouveautes = p => Object.values(ZOMBIES).filter(z => z.pluriel && z.des === p).map(z => z.pluriel); // ceux qui arrivent à ce palier
 const gain = n => n ? ` Crédits ×${String(NIVEAUX[n].gain).replace('.', ',')}.` : '';
 function afficherChoix() {
@@ -160,9 +164,9 @@ function afficherChoix() {
   $('circuit').textContent = `${vu + 1}. ${c.nom}`;
   $('niveau').textContent = NIVEAUX[vuN].nom;
   const s = SPECIAUX[v.special];
-  $('but').textContent = ATELIER[apercu] ? effet(v, apercu) : etabli ? `${s.nom} : ${s.mot}` : vu > progres.ouverts[vuN] ? `Fermé : gagne d'abord ${vuN ? `${c.nom} en ${NIVEAUX[vuN - 1].nom}` : `la mission « ${CIRCUITS[vu - 1].mission.nom} »`}.` : ferme ? `Mission fermée : gagne d'abord ce circuit contre la montre ou en survie.` : enMission() ? `${c.mission.mot}${gain(vuN)}` : `Pour gagner : ${viser3('tour', c)} tours, ou tous les rivaux détruits, ou ${viser3('zombie', c)} zombies.${arrivent.length ? ` Nouveau : ${arrivent.join(', ')}.` : ''}${gain(vuN)}`;
+  $('but').textContent = ATELIER[apercu] ? effet(v, apercu) : etabli ? `${s.nom} : ${s.mot}` : c.boss && ferme ? `Fermé : ${CIRCUITS[vu - 1].boss && progres.ouverts[NIVEAUX.length - 1] >= 0 ? `abats d'abord « ${CIRCUITS[vu - 1].mission.nom} »` : `débloque d'abord la difficulté « ${NIVEAUX.at(-1).nom} »`}.` : pasOuvert() ? `Fermé : gagne d'abord ${vuN ? `${c.nom} en ${NIVEAUX[vuN - 1].nom}` : `la mission « ${CIRCUITS[vu - 1].mission.nom} »`}.` : ferme ? `Mission fermée : gagne d'abord ce circuit contre la montre ou en survie.` : enMission() ? `${c.mission.mot}${gain(vuN)}` : `Pour gagner : ${viser3('tour', c)} tours, ou tous les rivaux détruits, ou ${viser3('zombie', c)} zombies.${arrivent.length ? ` Nouveau : ${arrivent.join(', ')}.` : ''}${gain(vuN)}`;
   const trophee = !aMoi(v) && v.trophee !== undefined;
-  $('partir').textContent = trophee ? `Chef : ${CIRCUITS[v.trophee].nom}` : ferme ? enMission() && vu <= progres.ouverts[vuN] ? 'Mission fermée' : 'Circuit fermé' : aMoi(v) ? 'Partir' : progres.credits >= v.prix ? `Acheter, ${v.prix} crédits` : `Il faut ${v.prix} crédits`;
+  $('partir').textContent = trophee ? `Chef : ${CIRCUITS[v.trophee].nom}` : ferme ? enMission() && !c.boss && !pasOuvert() ? 'Mission fermée' : 'Circuit fermé' : aMoi(v) ? 'Partir' : progres.credits >= v.prix ? `Acheter, ${v.prix} crédits` : `Il faut ${v.prix} crédits`;
   $('partir').classList.toggle('non', trophee || ferme || (!aMoi(v) && progres.credits < v.prix));
   if (trophee) $('mot').textContent = `Pas à vendre. Détruis son pilote dans ${c === CIRCUITS[v.trophee] ? 'ce circuit' : `« ${CIRCUITS[v.trophee].nom} »`}${v.trophee < CHEF_DES ? ', à partir de Normal,' : ''} et ce véhicule est à toi.`;
   $('atelier').textContent = apercu ? 'Annuler' : etabli ? 'Retour' : 'Atelier'; $('atelier').disabled = !aMoi(v);

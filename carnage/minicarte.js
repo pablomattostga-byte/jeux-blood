@@ -1,5 +1,5 @@
 // La minicarte : les routes et les adversaires autour de moi, le haut de la carte dans le sens où l'on regarde.
-import { R, carte, route, pistes, moi, rivaux, partie } from './regles.js';
+import { R, carte, route, pistes, moi, rivaux, boss, partie } from './regles.js';
 import { regard } from './dessin.js';
 
 const toile = document.getElementById('minicarte'), t = toile.getContext('2d');
@@ -36,6 +36,10 @@ export function situer() { // une vingtaine de fois par seconde suffit
     const m = tete ? Math.min(1, bord / loin) * k : k; // celui qui mène la course reste au bord de la carte, même loin
     t.beginPath(); t.arc(r + (dx * c - dz * s) * m, r + (dx * s + dz * c) * m, cote * (tete ? 0.05 : 0.04), 0, 7);
     t.fillStyle = v.type.couleur; t.fill(); t.lineWidth = cote * (tete ? 0.028 : 0.016); t.strokeStyle = tete ? '#ffd23e' : '#1c1a19'; t.stroke();
+  }
+  if (boss.debout) { // énorme, et toujours montré
+    const dx = boss.lieu.x - x, dz = boss.lieu.z - z, loin = Math.hypot(dx, dz) * k, m = Math.min(1, r * 0.88 / loin) * k;
+    t.beginPath(); t.arc(r + (dx * c - dz * s) * m, r + (dx * s + dz * c) * m, cote * 0.085, 0, 7); t.fillStyle = '#e0301e'; t.fill(); t.lineWidth = cote * 0.025; t.strokeStyle = '#1c1a19'; t.stroke();
   }
   const a = cote * 0.075; t.beginPath(); t.moveTo(r, r - a * 1.3); t.lineTo(r + a, r + a); t.lineTo(r, r + a * 0.5); t.lineTo(r - a, r + a); t.closePath();
   t.fillStyle = '#ff5a2b'; t.fill(); t.lineWidth = cote * 0.016; t.strokeStyle = '#1c1a19'; t.stroke();

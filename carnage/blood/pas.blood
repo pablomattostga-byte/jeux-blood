@@ -3,8 +3,8 @@ namespace regles
 
 /// Une fois pour toutes, quand la page a donné le livre, les réglages et la progression.
 pub fn naitre(mut j: Jeu) {
-    for k in 0..2031 { j.libres[k] = (2047 - k).to_u32() } // les dix-sept premières places sont prises : le vide, les voitures, les colosses
-    j.nb_libres = 2031
+    for k in 0..2029 { j.libres[k] = (2047 - k).to_u32() } // les dix-neuf premières places sont prises : le vide, les voitures, les colosses, le méga-boss et son outil
+    j.nb_libres = 2029
     for k in 0..MAX_MORCEAUX { j.morceaux[k] = k.to_u32() }
     j.elle = AUCUN
     j.partie.mission = AUCUN
@@ -12,6 +12,7 @@ pub fn naitre(mut j: Jeu) {
     j.partie.proie = AUCUN
     creer_voitures(mut j)
     creer_colosses(mut j)
+    creer_boss(mut j)
 }
 
 /// Le sol sous mes roues, une fois par image ; un toit ou un tremplin roule comme la route.
@@ -93,7 +94,7 @@ priv fn tremper(mut j: Jeu) {
 priv fn trier(mut j: Jeu) {
     for n in 0..j.m.nb {
         let k = j.m.ordre[n].to_u64()
-        let pres = j.m.corps[k].relief != 0.0
+        let pres = j.m.corps[k].relief != 0.0 || j.boss.genre != 0.0 && (k == CORPS_BOSS || k == CORPS_OUTIL) // trop long pour se fier à son milieu
         for v in 0..j.nb_voitures {
             if pres { break }
             let p = lieu(j, j.voitures[v].to_u64())
@@ -172,7 +173,7 @@ pub fn avancer(mut j: Jeu) -> bool {
 /// Le corps `c` vient de toucher `autre`.
 priv fn apprendre(mut j: Jeu, c: u64, contact: u64, autre: u64) {
     if c == 0 { return }
-    if c <= TROUPE { apprendre_choc(mut j, c - 1, contact, autre) } else if c <= TROUPE + GEANTS { apprendre_coup(mut j, c - TROUPE - 1, contact, autre) } else if j.habitants[c] != 0 { apprendre_casse(mut j, j.habitants[c].to_u64() - 1, autre) }
+    if c <= TROUPE { apprendre_choc(mut j, c - 1, contact, autre) } else if c <= TROUPE + GEANTS { apprendre_coup(mut j, c - TROUPE - 1, contact, autre) } else if c == CORPS_BOSS || c == CORPS_OUTIL { apprendre_boss(mut j, contact, autre) } else if j.habitants[c] != 0 { apprendre_casse(mut j, j.habitants[c].to_u64() - 1, autre) }
 }
 
 priv fn conduire_tous(mut j: Jeu) {
@@ -200,6 +201,7 @@ pub fn finir_instant(mut j: Jeu, reel: f64, dt: f64) {
     animer_objets(mut j, dt)
     animer_zombies(mut j, dt)
     animer_colosses(mut j, dt)
+    animer_boss(mut j, dt)
     animer_atouts(mut j, dt)
     animer_morceaux(mut j, dt)
     animer_course(mut j)

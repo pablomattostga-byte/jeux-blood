@@ -27,7 +27,7 @@ Moche, mais pas mou : caméra, secousses et son des chocs existent en version si
 
 **Épaves définitives, à sa demande :** un rival détruit ne revient plus ; quand il en reste moins de quatre, ils se rapprochent et attaquent davantage. Zombies, murs et autres voitures les affaiblissent, mais **seul le joueur les achève** (`achever`) : sous 15 % de vie, ils fument et se traînent.
 
-**Tout le monde part de la grille, à sa demande :** personne n'arrive en cours de route, sauf un boss (les chefs de l'Arène, `renforcer`). Un rival semé n'est pas ramené d'un coup : il attend, accélère, ou fait demi-tour pour venir à la rencontre du joueur (`SEMEE` dans `pilotes.blood`) ; coincé, il est remis à côté (`decoincer`).
+**Tout le monde part de la grille, à sa demande :** personne n'arrive en cours de route, sauf un boss (les chefs de l'Arène, `renforcer`). Un rival semé n’est pas ramené d’un coup : il attend ou accélère, toujours dans le sens de la course (le joueur s’est plaint d’adversaires arrivant en face) ; une épave relancée repart loin derrière le joueur (`renaitre_loin`) ; coincé, il est remis à côté (`decoincer`).
 
 **Une vraie course, à sa demande :** contre la montre, trois rivaux (`coureurs`) courent pour gagner. Le premier au bout de ses tours l'emporte, « … a fini avant toi » ; le détruire l'arrête. Un tour vaut pour eux ce qu'il vaut pour le joueur (7 check-points sur 10). Ils forcent quand ils sont derrière et lèvent un peu le pied loin devant (`allureCourse`). Pensé aussi pour un multijoueur possible : `parcours`, `place`, `meneur`.
 
@@ -64,6 +64,11 @@ Moche, mais pas mou : caméra, secousses et son des chocs existent en version si
 **Défis, à sa demande :** trois par circuit (`DEFIS` dans `monde.js`), des crédits chacun (`creditDefi`) ; les trois donnent une peinture (`PEINTURES`). Bouton « Défis » au garage.
 
 **L'Arène, à sa demande :** cinquième circuit, ouvert par la mission de la Cité. Un seul mode, la finale : les quatre chefs, deux à la fois, chacun avec son pouvoir. Gagnée : feu d'artifice, bilan de carrière, peinture « Nuit royale ».
+
+**Trois méga-boss, à sa demande :** à l'échelle du monde réel, seuls face au joueur, un par circuit (6 à 8 dans `CIRCUITS`), ouverts avec le niveau Enfer puis l'un après l'autre (`megas`). Règles dans `megaboss.blood`, formes dans `engins.js`, dessin dans `megaboss.js`. Le jeu ne dit jamais leur point faible : il se voit, et se tromper d'endroit coûte cher.
+- La Moissonneuse, champ de blé : l'avant broie tout ; après une charge, son moteur arrière rougeoie et s'ouvre. Le blé cache, et elle le fauche.
+- L'Excavatrice, carrière : elle ne se déplace pas, elle balaie et lance des rochers (cercles rouges) ; les rampes mènent à ses trois contrepoids.
+- Le Tractopelle, chantier : le godet est un bouclier ; quand il le lève pour frapper, ses vérins sont à découvert.
 
 **Bassins, à sa demande :** un par circuit (`bassins` dans `CIRCUITS`), creusé dans le relief (`creuser` dans `terrain.blood`), avec caissons, sablier, caisses, barils ou horde. L'eau freine chaque voiture selon sa fiche (`eau` dans `monde.js` ; réglage `eau`), sauf l'Anguille, deux fois plus rapide, dont les éclairs frappent tout ce qui trempe ; la Bourrasque n'y perd rien. Barre « Eau » au garage.
 

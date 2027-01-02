@@ -252,6 +252,7 @@ priv fn compter_rivaux(mut j: Jeu, i: u64) {
     j.partie.restants = restants
     let mission = j.partie.mission
     if mission != AUCUN && mission != FINALE {
+        if mission == BOSS { return }
         if i.to_f64() == j.partie.proie || mission == MEUTE && restants == 0.0 { vaincre(mut j, F_MISSION) }
         return
     }
@@ -275,10 +276,19 @@ priv fn mener_a(mut j: Jeu, circuit: f64, niveau: f64, mission: bool) {
 priv fn debloquer(mut j: Jeu) {
     let c = j.progres.circuit
     let n = j.progres.niveau.to_u64()
-    let dernier = c == (CIRCUITS - 1).to_f64()
+    let dernier = c == ARENE.to_f64()
     let au_dessus = n + 1 < 4
     j.partie.nouveau = AUCUN
-    if j.partie.mission != AUCUN {
+    if j.partie.mission == BOSS {
+        let k = c - ARENE.to_f64()
+        if j.progres.megas < k {
+            j.progres.megas = k
+            if k < (CIRCUITS - 1 - ARENE).to_f64() {
+                ouvre(mut j, O_CIRCUIT, c + 1.0, 0.0)
+                mener_a(mut j, c + 1.0, n.to_f64(), false)
+            }
+        }
+    } else if j.partie.mission != AUCUN {
         if j.progres.ouverts[n] == c && !dernier {
             j.progres.ouverts[n] += 1.0
             ouvre(mut j, O_CIRCUIT, c + 1.0, 0.0)
@@ -297,6 +307,7 @@ priv fn debloquer(mut j: Jeu) {
             mener_a(mut j, c, n.to_f64(), true)
         }
         if au_dessus && j.progres.ouverts[n + 1] < c {
+            if n == 2 && j.progres.ouverts[3] < 0.0 { ouvre(mut j, O_CIRCUIT, ARENE.to_f64() + 1.0, 0.0) } // avec le dernier niveau, le premier méga-boss
             j.progres.ouverts[n + 1] = c
             ouvre(mut j, O_NIVEAU, c, n.to_f64() + 1.0)
         }
@@ -446,6 +457,7 @@ pub fn commencer(mut j: Jeu) {
     let lignes = (rivaux + 3) / 3
     let ici = lignes / 2 * 3 + 1
     sur_la_route(mut j, MOI, rangee(lignes, ici), file(ici))
+    appeler_boss(mut j)
     for i in 0..rivaux {
         let v = j.voitures[i + 1].to_u64()
         let g = if i < ici { i } else { i + 1 }
@@ -570,7 +582,7 @@ priv fn rebours(mut j: Jeu, dt: f64) {
 
 /// Le score de la partie devient des crédits, une seule fois. Rend ce qui a été versé.
 pub fn encaisser_credits(mut j: Jeu) -> f64 {
-    let prime = if j.partie.gagnee == 0.0 { 0.0 } else if j.partie.mission != AUCUN { j.r.credit_mission } else { j.r.credit_victoire }
+    let prime = if j.partie.gagnee == 0.0 { 0.0 } else if j.partie.mission == BOSS { j.r.credit_boss } else if j.partie.mission != AUCUN { j.r.credit_mission } else { j.r.credit_victoire }
     let gain = arrondi((j.partie.score * j.r.credit_score / 100.0 + prime) * gain_du_niveau(j)) - j.partie.verse
     if gain > 0.0 {
         j.partie.verse += gain

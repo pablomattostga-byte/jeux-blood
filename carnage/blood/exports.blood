@@ -179,5 +179,5 @@ pub fn carnage_flamber(mut j: regles.Jeu, x: f64, y: f64, z: f64, taille: f64) {
 @export("carnage_gene")
 pub fn carnage_gene(j: regles.Jeu, x: f64, y: f64, z: f64, r: f64) -> u32 {
     let p = solides.Vec3 { x, y, z }
-    oui(solides.degager(j.s, mut p, r))
+    oui(regles.dans_le_boss(j, p) || solides.degager(j.s, mut p, r))
 }

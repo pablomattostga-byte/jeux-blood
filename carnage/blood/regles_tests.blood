@@ -38,6 +38,9 @@ priv fn mettre_en_scene(mut j: Jeu, scene: u32, graine: u32) {
         19 => se_nourrir(mut j)
         20 => patienter(mut j)
         21 => piler(mut j)
+        22 => s_acharner(mut j)
+        23 => enchainer_les_megas(mut j)
+        24 => patienter_au_depart(mut j)
         _ => assert false
     }
 }
@@ -81,12 +84,18 @@ priv fn preparer(mut j: Jeu, graine: u32) {
         j.progres.ouverts[k] = AUCUN
         j.progres.courses[k] = AUCUN
     }
-    for k in 0..5 {
+    for k in 0..CIRCUITS {
         j.livre.circuits[k].nb_defis = if k < 4 { 3.0 } else { 0.0 }
         j.livre.circuits[k].tours = 2.0
         j.livre.circuits[k].zombies = 40.0
     }
-    j.livre.circuits[4].arene = 90.0
+    for k in ARENE..CIRCUITS { j.livre.circuits[k].arene = 90.0 }
+    for k in ARENE + 1..CIRCUITS {
+        j.livre.circuits[k].boss = (k - ARENE).to_f64()
+        j.livre.circuits[k].mission = BOSS
+    }
+    j.r.vie_boss = 1.0
+    j.r.vie_colosse = 50.0
     j.livre.survie = [2.0, 1.5]
     j.progres.ouverts[0] = 0.0
     for v in 0..14 { j.progres.peintures[v] = AUCUN }
@@ -316,14 +325,14 @@ priv fn ouvrir_la_suite(mut j: Jeu) {
         j.progres.niveau = n.to_f64()
         j.progres.circuit = parmi(mut j, avant.ouverts[n] + 1.0).to_f64()
         let c = j.progres.circuit.to_u64()
-        let arene = c == CIRCUITS - 1
+        let arene = c == ARENE
         let en_mission = arene || mission_ouverte(j, c, n) && chance(mut j, 0.5)
         j.partie.mission = if en_mission { FUITE } else { AUCUN }
         j.partie.finie = 0.0
         j.partie.nb_ouverts = 0
         vaincre(mut j, F_MISSION)
         for k in 0..4 {
-            assert j.progres.ouverts[k] >= avant.ouverts[k] && j.progres.ouverts[k] <= (CIRCUITS - 1).to_f64()
+            assert j.progres.ouverts[k] >= avant.ouverts[k] && j.progres.ouverts[k] <= ARENE.to_f64()
             assert j.progres.courses[k] >= avant.courses[k] && j.progres.courses[k] <= j.progres.ouverts[k]
             assert j.progres.couronnes[k] >= avant.couronnes[k]
         }
@@ -722,4 +731,100 @@ priv fn piler(mut j: Jeu) {
     assert compter_les_coups(mut j, 25.0, 1.0, 6.0) == 1 // tenir le frein n'en donne pas un deuxième
     conduire_la(mut j, RAGE)
     assert compter_les_coups(mut j, 25.0, 1.0, 3.0) == 0
+}
+
+// ---------- Les méga-boss ----------
+
+test "un méga-boss ne perd de vie qu'à son point faible, et seulement à découvert ; il ne meurt qu'une fois" (seed: u64, mut random: std.Tape) {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(22, au_hasard(mut random)) }
+}
+
+priv fn s_acharner(mut j: Jeu) {
+    let genre = 1.0 + parmi(mut j, 3.0).to_f64()
+    j.carte = ARENE + genre.to_u64()
+    j.progres.circuit = j.carte.to_f64()
+    j.partie.mission = BOSS
+    j.boss.genre = genre
+    j.boss.vie = 1.0
+    for _ in 0..400 {
+        let avant = j.boss.vie
+        let poids = contrepoids(avant)
+        j.boss.ouvert = calcul.vrai(chance(mut j, 0.5))
+        j.boss.tour = hasard(mut j, 3.0)
+        j.boss.cap = hasard(mut j, 3.0)
+        let ici = plus(faible_du_boss(j), vec(hasard(mut j, 30.0), 0.0, hasard(mut j, 30.0)))
+        if chance(mut j, 0.5) {
+            let pres = ecart(faible_du_boss(j), ici) <= 9.5 && j.boss.ouvert != 0.0 && avant > 0.0
+            assert atteindre_boss(mut j, ici, 7.0, 20.0) == pres
+            assert (j.boss.vie < avant) == pres
+        } else if avant > 0.0 {
+            j.boss.juste = calcul.vrai(chance(mut j, 0.5))
+            j.boss.force = tirage(mut j) * 60.0
+            let bon = j.boss.juste != 0.0 && j.boss.ouvert != 0.0
+            encaisser_boss(mut j)
+            assert (j.boss.vie < avant) == bon
+        }
+        assert j.boss.vie >= 0.0 && j.boss.vie <= avant && contrepoids(j.boss.vie) <= poids
+        assert (j.boss.vie == 0.0) == (j.boss.etat == B_MORT) && (j.boss.etat == B_MORT) == (j.partie.gagnee != 0.0)
+        j.echo.nb = 0
+    }
+}
+
+test "le point faible est toujours là où l'on vise : devant personne n'y est, et chaque contrepoids compte pour un tiers" {
+    assert !au_bon_endroit(MOISSONNEUSE, vec(9.0, 1.0, 0.0)) && au_bon_endroit(MOISSONNEUSE, vec(-8.0, 1.0, 2.0)) && !au_bon_endroit(MOISSONNEUSE, vec(0.0, 1.0, 3.4))
+    assert !au_bon_endroit(EXCAVATRICE, vec(-16.0, 1.0, 0.0)) && au_bon_endroit(EXCAVATRICE, vec(-15.0, 4.0, 3.0)) && !au_bon_endroit(EXCAVATRICE, vec(21.0, 4.0, 0.0))
+    assert !au_bon_endroit(TRACTOPELLE, vec(7.0, 1.0, 0.0)) && au_bon_endroit(TRACTOPELLE, vec(3.4, 1.0, 1.0)) && !au_bon_endroit(TRACTOPELLE, vec(-6.0, 1.0, 0.0))
+    assert contrepoids(1.0) == 3 && contrepoids(0.66) == 2 && contrepoids(0.3) == 1 && contrepoids(0.0) == 0
+}
+
+test "un méga-boss immobile pendant le décompte part quand même" {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(24, 7) }
+}
+
+priv fn patienter_au_depart(mut j: Jeu) {
+    creer_boss(mut j)
+    for n in 0..360 { solides.bercer(mut j.m, n.to_f64() / 60.0) }
+    j.boss.genre = MOISSONNEUSE
+    j.boss.allure = 12.0
+    poser_boss(mut j)
+    solides.avancer(mut j.m, solides.Milieu { pesanteur: 0.0, frottement: 0.0, rebond: 0.0, dt: PAS })
+    assert j.m.corps[CORPS_BOSS].p.x > 0.05
+}
+
+test "chaque point du champ tombe dans un seul carré de blé, et aucun au-dehors" (seed: u64, mut random: std.Tape) {
+    let x = random.pick(40000).to_f64() / 100.0 - 200.0
+    let z = random.pick(40000).to_f64() / 100.0 - 200.0
+    let k = carre_de_ble(x, z)
+    let dedans = x >= -150.0 && x < 150.0 && z >= -150.0 && z < 150.0
+    assert (k != HORS_CHAMP) == dedans
+    if dedans { assert k < 10000 && std.f64.abs(((k / 100).to_f64() - 49.5) * 3.0 - x) <= 1.5001 && std.f64.abs(((k % 100).to_f64() - 49.5) * 3.0 - z) <= 1.5001 }
+}
+
+test "les méga-boss s'ouvrent avec le dernier niveau, puis l'un après l'autre, et aucun ne se referme" {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(23, 5) }
+}
+
+priv fn enchainer_les_megas(mut j: Jeu) {
+    for k in ARENE + 1..CIRCUITS { assert !mission_ouverte(j, k, 0) }
+    j.progres.ouverts[3] = 0.0
+    assert mission_ouverte(j, 5, 3) && !mission_ouverte(j, 6, 3) && !mission_ouverte(j, 7, 3)
+    for tour in 0..2 {
+        for k in ARENE + 1..CIRCUITS {
+            assert mission_ouverte(j, k, 0)
+            j.progres.circuit = k.to_f64()
+            j.partie.mission = BOSS
+            j.partie.finie = 0.0
+            j.partie.nb_ouverts = 0
+            vaincre(mut j, F_MISSION)
+            assert j.progres.megas == (if tour == 0 { (k - ARENE).to_f64() } else { 3.0 })
+            assert (j.partie.nouveau == k.to_f64() + 1.0) == (tour == 0 && k + 1 < CIRCUITS)
+            assert j.progres.ouverts[0] == 0.0 && j.progres.ouverts[1] == AUCUN && j.progres.courses[0] == AUCUN
+        }
+    }
 }
