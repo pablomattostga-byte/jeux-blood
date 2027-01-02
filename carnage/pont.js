@@ -3,7 +3,7 @@
 import { Color } from 'three';
 import NOYAU, { RANGS } from './noyau.js';
 import { Vecteur, Rotation } from './physique.js';
-import { ATELIER, BUTIN, BUTS, CARACTERES, CHEF_DES, CIRCUITS, DURETE, NEUTRE, NIVEAUX, PALIERS, PEINTURES, POUVOIRS, RIVAUX, SAUT, SPECIAUX, TYPES, VEHICULES, ZOMBIES } from './monde.js';
+import { ATELIER, BUTIN, BUTS, CARACTERES, CHEF_DES, CIRCUITS, CONVOI, DURETE, NEUTRE, NIVEAUX, PALIERS, PEINTURES, POUVOIRS, RIVAUX, SAUT, SPECIAUX, TYPES, VEHICULES, ZOMBIES } from './monde.js';
 
 const module = await WebAssembly.compile(Uint8Array.from(atob(NOYAU), c => c.charCodeAt(0)));
 const B = (await WebAssembly.instantiate(module)).exports;
@@ -41,7 +41,7 @@ export function renommer(type, noms) { // d'autres noms pour les mêmes champs
 export const J = vue('regles.Jeu', ADRESSE);
 
 // ---------- Le livre : les tables de monde.js, en nombres ----------
-export const NOMS = { objets: Object.keys(TYPES), zombies: Object.keys(ZOMBIES), pouvoirs: [...Object.keys(POUVOIRS), ...Object.keys(SPECIAUX)], caracteres: Object.keys(CARACTERES), pieces: Object.keys(ATELIER), vehicules: VEHICULES.map(v => v.nom) };
+export const NOMS = { objets: Object.keys(TYPES), zombies: Object.keys(ZOMBIES), pouvoirs: [...Object.keys(POUVOIRS), ...Object.keys(SPECIAUX), ...Object.keys(CONVOI)], caracteres: Object.keys(CARACTERES), pieces: Object.keys(ATELIER), vehicules: VEHICULES.map(v => v.nom) };
 export const MISSIONS = ['fuite', 'depots', 'meute', 'chef', 'finale', 'boss'], PATES = 'TBCMP';
 const couleur = c => c ? parseInt(c.slice(1), 16) : 0, teintes = {};
 export const hex = n => teintes[n] ??= '#' + n.toString(16).padStart(6, '0');
@@ -72,13 +72,14 @@ function poserCircuit(v, c) {
   Object.assign(v, { graine: c.graine, relief: c.relief, allure: c.allure, ville: !!c.ville, arene: c.arene, tours: c.but.tour, zombies: c.but.zombie, invites: c.invites, mission: MISSIONS.indexOf(c.mission.type), temps: c.mission.temps, combien: c.mission.combien,
     proie: NOMS.vehicules.indexOf(c.mission.proie), ensemble: c.mission.ensemble, nbDefis: c.defis.length, nbObstacles: c.obstacles.length, nbRoute: c.route.length * 2, nbChemins: c.chemins.length, nbPonts: c.passerelles.length, nbObjets: c.objets.length, nbDebris: c.debris?.length ?? 0, nbBassins: c.bassins.length });
   if (c.lieu) { const { boss, x, z, r, fond, mission, cloture } = c.lieu; Object.assign(v.lieu, { genre: boss, x, z, r, fond, temps: mission.temps, nbCloture: cloture.length }); remplir(v.lieu.cloture, cloture, poserLigne); }
+  if (c.dedans) { const { ronde, largages } = c.dedans; v.nbRonde = ronde.length * 2; v.ronde.set(ronde.flat()); v.nbLargages = largages.length * 2; v.largages.set(largages.flat()); }
   v.obstacles.set(c.obstacles.map(o => NOMS.objets.indexOf(o))); v.route.set(c.route.flat());
   if (c.ville) { v.mailles.set(c.mailles); v.plan.set([...c.ville.join('')].map(q => PATES.indexOf(q))); }
   remplir(v.chemins, c.chemins, poserChemin); remplir(v.objets, c.objets, poserLigne); remplir(v.debris, c.debris ?? [], poserPiece); remplir(v.bassins, c.bassins, (b, l) => Object.assign(b, { x: l.x, z: l.z, r: l.r, fond: l.fond, rive: l.rive, onde: l.onde }));
   remplir(v.ponts, c.passerelles, (p, l) => { Object.assign(p, { de: l.de, a: l.a, cote: l.cote, trou: l.trou, elan: l.elan ?? 0.7, lance: l.lance ?? 0, pose: l.pose ?? 0, nbBonus: l.bonus.length }); remplir(p.bonus, l.bonus, poserButin); });
 }
 {
-  const L = J.livre, pouvoirs = { ...POUVOIRS, ...SPECIAUX };
+  const L = J.livre, pouvoirs = { ...POUVOIRS, ...SPECIAUX, ...CONVOI };
   remplir(L.vehicules, VEHICULES, poserFiche); remplir(L.rivaux, RIVAUX, poserFiche); remplir(L.modeles, Object.values(TYPES), poserModele); remplir(L.genres, Object.values(ZOMBIES), poserGenre); remplir(L.circuits, CIRCUITS, poserCircuit);
   remplir(L.caracteres, Object.values(CARACTERES), (v, c) => Object.assign(v, { portee: c.portee, hargne: c.hargne, calme: c.calme }));
   L.primes.set(Object.values(CARACTERES).map(c => c.prime ?? 1)); L.gains.set(NIVEAUX.map(n => n.gain)); L.durete.set(['agressivite', 'allure', 'solidite', 'brutalite', 'degats'].flatMap(k => DURETE[k])); L.chefDes = CHEF_DES;

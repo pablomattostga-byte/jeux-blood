@@ -6,9 +6,10 @@ namespace regles
 priv fn abimer(mut j: Jeu, k: f64) {
     if j.autos[MOI].morte != 0.0 || j.partie.finie != 0.0 || j.partie.edition != 0.0 || j.partie.garage != 0.0 || j.heure < j.autos[MOI].abri { return }
     let avant = j.autos[MOI].vie
+    let passe = bouclier(mut j, MOI)
     let meute = j.partie.mission == MEUTE
     let survie = j.partie.survie != 0.0
-    j.autos[MOI].vie -= k * (if actif(j, RAGE) { 1.0 - j.r.armure_rage / 100.0 } else { 1.0 }) * j.autos[MOI].f.degats * j.degats * (if meute { 0.6 } else { 1.0 }) * (if survie { 1.0 + j.partie.duree / 300.0 * j.r.durcissement } else { 1.0 }) // en Survie, ça se corse
+    j.autos[MOI].vie -= k * passe * (if actif(j, RAGE) { 1.0 - j.r.armure_rage / 100.0 } else { 1.0 }) * j.autos[MOI].f.degats * j.degats * (if meute { 0.6 } else { 1.0 }) * (if survie { 1.0 + j.partie.duree / 300.0 * j.r.durcissement } else { 1.0 }) // en Survie, ça se corse
     casser(mut j, MOI, avant, .None)
     if j.autos[MOI].vie > 0.0 { return }
     let c = corps_de(MOI)
@@ -182,7 +183,9 @@ priv fn animer_colosses(mut j: Jeu, dt: f64) {
     let actifs = if j.partie.edition != 0.0 || j.partie.garage != 0.0 { 0.0 } else { combien(j, j.r.colosses, j.livre.genres[GENRE_GEANT].des) }
     for k in 0..GEANTS {
         if j.colosses[k].recu != 0.0 { encaisser_coup(mut j, k) }
-        if k.to_f64() >= actifs {
+        if k == GEANTS - 1 && monter_la_garde(mut j, k, dt) && j.colosses[k].absent != 0.0 { continue }
+        let garde = k == GEANTS - 1 && j.colosses[k].absent == 0.0 && nid_en_vue(j) != AUCUN
+        if k.to_f64() >= actifs && !garde {
             if j.colosses[k].absent == 0.0 { renvoyer(mut j, k, 5.0) }
         } else if j.colosses[k].absent != 0.0 {
             if j.partie.lancee == 0.0 { continue }

@@ -54,7 +54,7 @@ priv fn secouer(mut j: Jeu, ici: solides.Vec3, rayon: f64, fort: f64, couleur: f
         let l = longueur(dx, dz)
         if j.zombies[k].vol == 0.0 && l < rayon { faucher(mut j, k, dx / l * 20.0, dz / l * 20.0, true) }
     }
-    atteindre_boss(mut j, ici, rayon, j.r.vie_colosse * 0.6)
+    atteindre(mut j, ici, rayon, j.r.vie_colosse * 0.6)
     for k in 0..GEANTS { if geant_a(j, k, ici) < rayon { frapper_colosse(mut j, k, j.r.vie_colosse * 0.6, true) } }
 }
 
@@ -93,7 +93,7 @@ priv fn eteindre(mut j: Jeu, k: u64) {
 }
 
 priv fn animer_pouvoirs(mut j: Jeu, dt: f64) {
-    for k in 0..21 {
+    for k in 0..24 {
         if j.pouvoirs[k] == 0.0 { continue }
         j.pouvoirs[k] -= dt
         if j.pouvoirs[k] > 0.0 { continue }

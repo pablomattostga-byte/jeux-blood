@@ -10,7 +10,7 @@ const engins = new Map(); let engin = null, reflets = null; // par sorte : gard�
 const FROID = new THREE.Color('#1c100c'), CHAUD = new THREE.Color(3.2, 0.75, 0.12), ETEINT = new THREE.Color('#8a8270'), ALLUME = new THREE.Color(3.4, 3, 2.1);
 const POIDS = [-4, 0, 4]; // les contrepoids de l'excavatrice, dans l'ordre où ils sont comptés
 
-const tole = () => Object.assign(grener(etage.reflets ? new THREE.MeshStandardMaterial({ vertexColors: true }) : new THREE.MeshLambertMaterial({ vertexColors: true }), { echelle: 0.16, force: 0.9, bosse: 0.012, tole: true }), { side: THREE.DoubleSide });
+export const tole = () => Object.assign(grener(etage.reflets ? new THREE.MeshStandardMaterial({ vertexColors: true }) : new THREE.MeshLambertMaterial({ vertexColors: true }), { echelle: 0.16, force: 0.9, bosse: 0.012, tole: true }), { side: THREE.DoubleSide });
 function construire(genre, modele) {
   const e = ENGINS[genre](), tout = new THREE.Group(), tourelle = new THREE.Group(), toles = []; tout.add(tourelle);
   const ajouter = (pieces, dans = tout, ou = [0, 0, 0]) => { const m = new THREE.Mesh(modele(pieces.flat(9), true), undefined); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.position.set(...ou); dans.add(m); toles.push(m); return m; };
@@ -42,7 +42,7 @@ function preparerRocs() {
   for (let i = 0; i < 8; i++) { const r = new THREE.Mesh(forme, pierre), c = rouge(); r.castShadow = true; r.visible = c.visible = false; scene.add(r, c); rocs.push(r); cibles.push(c); }
   cible = rouge(); cible.visible = false; scene.add(cible);
 }
-function viserSol(c, x, z, rayon, part) { c.position.set(x, sol(x, z) + 0.25, z); c.scale.setScalar(rayon * (0.3 + 0.7 * part)); c.material.opacity = 0.18 + 0.4 * part; }
+export function viserSol(c, x, z, rayon, part) { c.position.set(x, sol(x, z) + 0.25, z); c.scale.setScalar(rayon * (0.3 + 0.7 * part)); c.material.opacity = 0.18 + 0.4 * part; }
 
 // ---------- Le blé ----------
 const COTE = 100, PAS = 3, MILIEU = 49.5, PRES = 27, LOIN = 150; let champ = null, su = '', vuX = 0, vuZ = 0, vuCap = 0;

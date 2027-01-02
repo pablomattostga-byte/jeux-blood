@@ -61,6 +61,10 @@ pub const P_DEFI: f64 = 21.0
 pub const P_DEPOT: f64 = 22.0
 pub const P_SERRE: f64 = 23.0
 pub const P_DERNIER_TOUR: f64 = 24.0
+pub const P_CONVOI_PRIS: f64 = 25.0
+pub const P_LARGUEE: f64 = 26.0
+pub const P_CAISSE_PRISE: f64 = 27.0
+pub const P_VU: f64 = 28.0
 
 // Les titres d'un gain.
 pub const SANS_TITRE: f64 = 0.0
@@ -84,6 +88,9 @@ pub const T_CHECK: f64 = 17.0
 pub const T_RACCOURCI: f64 = 18.0
 pub const T_REPAREE: f64 = 19.0
 pub const T_VIE: f64 = 20.0
+pub const T_CONVOI: f64 = 21.0
+pub const T_NID: f64 = 22.0
+pub const T_PASSAGE: f64 = 23.0
 
 /// Ce qui ne fait que passer à l'écran s'arrête avant le reste : une annonce n'est jamais perdue pour une étincelle.
 const DECOR: u64 = 50000

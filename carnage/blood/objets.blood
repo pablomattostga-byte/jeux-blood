@@ -65,7 +65,7 @@ pub fn batir(mut j: Jeu) {
     j.nb_objets = 0
     j.s.nb_blocs = 0
     terrain.sans_rampes(mut j.terrains[t])
-    let compte = [AUCUN; 26]
+    let compte = [AUCUN; 28]
     for k in 0..j.batis[t].nb_semees { poser(mut j, mut compte, j.batis[t].semees[k]) }
     for k in 0..j.livre.circuits[t].nb_objets { poser(mut j, mut compte, j.livre.circuits[t].objets[k]) }
     if j.partie.mission == BOSS { for k in 0..j.livre.circuits[t].lieu.nb_cloture { poser(mut j, mut compte, j.livre.circuits[t].lieu.cloture[k]) } }
@@ -179,6 +179,7 @@ priv fn apprendre_casse(mut j: Jeu, k: u64, autre: u64) {
         percer(mut j)
         casse = 0.1
     }
+    if j.objets[k].nom == NID && autre == corps_de(MOI) && norme(u) >= casse && j.objets[k].meche == 0.0 { percer(mut j) } // elle passe au travers
     let w = j.m.corps[j.objets[k].corps.to_u64()].v
     if norme(moins(u, w)) < casse || j.objets[k].meche != 0.0 { return }
     let i = if autre >= 1 && autre <= TROUPE && j.autos[autre - 1].absente == 0.0 { autre - 1 } else { TROUPE }
@@ -210,8 +211,10 @@ priv fn briser(mut j: Jeu, k: u64) {
         let l = j.livre.modeles[sorte].eclats
         eparpiller(mut j, l[0..j.livre.modeles[sorte].nb_eclats], d)
     }
-    if mien { gagner(mut j, G_CASSE, j.livre.modeles[sorte].secondes * j.r.gain_casse, j.livre.modeles[sorte].points, SANS_TITRE, 0.0, 0.0) }
+    if mien && j.objets[k].nom < NID { gagner(mut j, G_CASSE, j.livre.modeles[sorte].secondes * j.r.gain_casse, j.livre.modeles[sorte].points, SANS_TITRE, 0.0, 0.0) }
     if mien && atout(j, MACHOIRES) && (broyable(j, k) || j.objets[k].nom == CAISSE) { soigner(mut j, 0.03) }
+    if mien && j.objets[k].nom == NID { raser(mut j) }
+    if mien && j.objets[k].nom == BARRAGE { gagner(mut j, G_CASSE, j.r.gain_passage, 150.0, T_PASSAGE, 0.0, 0.0) }
     let explose = j.livre.modeles[sorte].explose
     if explose != 0.0 {
         j.barile = 1.0

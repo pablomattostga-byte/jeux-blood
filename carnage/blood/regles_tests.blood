@@ -45,6 +45,10 @@ priv fn mettre_en_scene(mut j: Jeu, scene: u32, graine: u32) {
         26 => tourner_autour(mut j)
         27 => peser_contre_lui(mut j)
         28 => s_essouffler(mut j)
+        29 => gagner_le_convoi(mut j)
+        30 => faire_la_ronde(mut j)
+        31 => tenir_le_bouclier(mut j)
+        32 => larguer_une_caisse(mut j)
         _ => assert false
     }
 }
@@ -943,5 +947,127 @@ priv fn tourner_autour(mut j: Jeu) {
         let c = cap_route(j, i)
         let l = std.f64.hypot(q.x - p.x, q.z - p.z)
         assert l < 2.8 && (q.x - p.x) * std.f64.cos(c) - (q.z - p.z) * std.f64.sin(c) > l * 0.99 // le cap suit l'anneau
+    }
+}
+
+// ---------- L'intérieur de la carte ----------
+
+test "le dernier à frapper le convoi gagne un des trois pouvoirs, moi ou un rival" (seed: u64, mut random: std.Tape) {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(29, au_hasard(mut random)) }
+}
+
+/// De quoi jouer au milieu de la carte : trois voitures sur un sol plat.
+priv fn peupler_la_carte(mut j: Jeu) {
+    j.r.vie_convoi = 100.0
+    j.r.allure_convoi = 10.0
+    j.r.credit_convoi = 300.0
+    j.r.duree_pouvoir = 1.0
+    j.r.temps_largage = 20.0
+    j.livre.durees[ESCORTE] = 20.0
+    j.livre.durees[AIMANT] = 12.0
+    for k in 0..3 { j.livre.durees[k] = 8.0 }
+    j.nb_voitures = 3
+    for k in 0..3 {
+        j.voitures[k] = k.to_u32()
+        j.autos[k].vie = 1.0
+        j.autos[k].c.avant = vec(1.0, 0.0, 0.0)
+        j.m.corps[corps_de(k)].p = vec(200.0 + 40.0 * k.to_f64(), 1.0, 200.0)
+    }
+    j.partie.mission = AUCUN
+    let coins: [f64; 8] = [-60.0, -40.0, 70.0, -50.0, 60.0, 60.0, -50.0, 50.0]
+    for k in 0..8 { j.livre.circuits[j.carte].ronde[k] = coins[k] }
+    j.livre.circuits[j.carte].nb_ronde = 8
+    preparer_interieur(mut j)
+}
+
+priv fn gagner_le_convoi(mut j: Jeu) {
+    peupler_la_carte(mut j)
+    assert j.dedans.convoi == C_ROULE
+    let credits = j.progres.credits
+    let qui = parmi(mut j, 3.0)
+    let coups: u64 = 0
+    while j.dedans.convoi == C_ROULE && coups < 100 {
+        let avant = j.dedans.vie
+        blesser_convoi(mut j, 5.0 + tirage(mut j) * 30.0, if tirage(mut j) < 0.5 { AUCUN } else { qui.to_f64() })
+        assert j.dedans.vie < avant
+        coups += 1
+    }
+    assert j.dedans.convoi == C_DETRUIT && j.dedans.vie == 0.0 && j.m.corps[CORPS_CONVOI].p.y < -100.0
+    let eu = calcul.vrai(j.dedans.escorte != AUCUN) + calcul.vrai(j.dedans.aimant != AUCUN) + calcul.vrai(j.dedans.obus[0].t > 0.0)
+    assert eu == (if j.dedans.frappeur == AUCUN { 0.0 } else { 1.0 })
+    assert j.progres.credits == credits + (if j.dedans.frappeur == MOI.to_f64() { 300.0 } else { 0.0 })
+    for k in 0..3 { if j.dedans.obus[k].t > 0.0 { assert j.dedans.obus[k].cible != j.dedans.frappeur } } // jamais sur celui qui tire
+    blesser_convoi(mut j, 50.0, MOI.to_f64())
+    assert j.dedans.vie == 0.0
+}
+
+test "le convoi repasse par chaque point de sa ronde sans jamais s'en écarter" {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(30, 5) }
+}
+
+priv fn faire_la_ronde(mut j: Jeu) {
+    peupler_la_carte(mut j)
+    let passages: f64 = 0.0
+    let rang = j.dedans.rang
+    for _ in 0..1500 {
+        rouler_le_convoi(mut j, 0.05)
+        if j.dedans.rang != rang { passages += 1.0 }
+        rang = j.dedans.rang
+        assert std.f64.abs(j.dedans.x) < 85.0 && std.f64.abs(j.dedans.z) < 75.0
+    }
+    assert passages >= 5.0
+}
+
+test "l'aimant encaisse les trois quarts des coups tant qu'il lui reste une pièce" {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(31, 9) }
+}
+
+priv fn tenir_le_bouclier(mut j: Jeu) {
+    peupler_la_carte(mut j)
+    j.autos[2].vaincu = 1.0
+    donner(mut j, 1, AIMANT)
+    assert bouclier(mut j, 1) == 1.0
+    j.dedans.pieces[0] = PieceAimant { objet: AUCUN, auto: 2.0, angle: 0.0 }
+    j.dedans.nb_pieces = 1
+    j.heure += 10.0
+    assert bouclier(mut j, 0) == 1.0 && bouclier(mut j, 1) == 0.25
+    assert j.dedans.nb_pieces == 0 && j.m.corps[corps_de(2)].masque == -1.0 // la pièce est partie, et touche de nouveau tout
+    assert bouclier(mut j, 1) == 1.0
+}
+
+test "une caisse tombe, attend, et le premier arrivé la prend" {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(32, 3) }
+}
+
+priv fn larguer_une_caisse(mut j: Jeu) {
+    peupler_la_carte(mut j)
+    j.livre.circuits[j.carte].nb_largages = 4
+    for k in 0..4 { j.livre.circuits[j.carte].largages[k] = 10.0 + 15.0 * k.to_f64() }
+    for tour in 0..3 {
+        let t: f64 = 0.0
+        while j.dedans.caisse != L_POSEE && t < 60.0 {
+            larguer(mut j, 0.05)
+            t += 0.05
+        }
+        assert j.dedans.caisse == L_POSEE && t > CHUTE
+        let i: u64 = 1
+        j.autos[i].vie = 0.3
+        if tour < 2 { j.m.corps[corps_de(i)].p = vec(j.dedans.cx + 1.0, j.dedans.cy + 1.0, j.dedans.cz) }
+        t = 0.0
+        while j.dedans.caisse == L_POSEE && t < 60.0 {
+            larguer(mut j, 0.05)
+            t += 0.05
+        }
+        assert j.dedans.caisse == L_ATTEND
+        assert (j.autos[i].vie > 0.3) == (tour < 2) && (t > 30.0) == (tour == 2) // sans personne, elle s'en va
+        j.m.corps[corps_de(i)].p = vec(200.0, 1.0, 200.0)
     }
 }

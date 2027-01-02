@@ -1,5 +1,5 @@
 // La minicarte : les routes et les adversaires autour de moi, le haut de la carte dans le sens où l'on regarde.
-import { R, carte, route, pistes, moi, rivaux, boss, partie } from './regles.js';
+import { R, carte, route, pistes, moi, rivaux, boss, convoi, objets, partie } from './regles.js';
 import { regard } from './dessin.js';
 
 const toile = document.getElementById('minicarte'), t = toile.getContext('2d');
@@ -20,6 +20,8 @@ function preparer() {
   for (const p of pistes) if (p.chemin || carte.ville) tracer(p.points, 7, '#ffffff80');
   tracer(route, 20, '#1c1a19', true); tracer(route, 13, '#fff', true);
 }
+let reperes = [], relus = 0;
+const nids = () => { const t = performance.now(); if (t > relus) { relus = t + 1000; reperes = objets.filter(o => o.nom === 'nid'); } return reperes.filter(o => !o.casse); };
 export function situer() { // une vingtaine de fois par seconde suffit
   const maintenant = performance.now(); if (toile.hidden !== !R.minicarte) toile.hidden = !R.minicarte;
   if (!R.minicarte || maintenant < tard) return;
@@ -43,6 +45,11 @@ export function situer() { // une vingtaine de fois par seconde suffit
     const dx = boss.lieu.x - x, dz = boss.lieu.z - z, loin = Math.hypot(dx, dz) * k, m = Math.min(1, r * 0.88 / loin) * k;
     t.beginPath(); t.arc(r + (dx * c - dz * s) * m, r + (dx * s + dz * c) * m, cote * 0.085, 0, 7); t.fillStyle = '#e0301e'; t.fill(); t.lineWidth = cote * 0.025; t.strokeStyle = '#1c1a19'; t.stroke();
   }
+  const poser = (px, pz, toujours, trace) => { const dx = px - x, dz = pz - z, loin = Math.hypot(dx, dz) * k; if (loin > r * 0.9 && !toujours) return; const m = Math.min(1, r * 0.88 / loin) * k; t.beginPath(); trace(r + (dx * c - dz * s) * m, r + (dx * s + dz * c) * m); t.fill(); t.lineWidth = cote * 0.018; t.strokeStyle = '#1c1a19'; t.stroke(); };
+  const e = cote * 0.05, losange = (u, v) => { t.moveTo(u, v - e * 1.3); t.lineTo(u + e * 1.3, v); t.lineTo(u, v + e * 1.3); t.lineTo(u - e * 1.3, v); t.closePath(); }, carre = (u, v) => t.rect(u - e, v - e, 2 * e, 2 * e);
+  t.fillStyle = '#7fc23a'; for (const o of nids()) poser(o.x, o.z, false, (u, v) => t.arc(u, v, e * 0.8, 0, 7)); // l'intérieur de la carte : nids en vert ; convoi en carré jaune et caisse larguée en losange rose, montrés même de loin
+  if (convoi.roule) { t.fillStyle = '#ffc21f'; poser(convoi.lieu.x, convoi.lieu.z, true, carre); }
+  if (convoi.largue) { t.fillStyle = '#ff4fd8'; poser(convoi.cx, convoi.cz, true, losange); }
   const a = cote * 0.075; t.beginPath(); t.moveTo(r, r - a * 1.3); t.lineTo(r + a, r + a); t.lineTo(r, r + a * 0.5); t.lineTo(r - a, r + a); t.closePath();
   t.fillStyle = '#ff5a2b'; t.fill(); t.lineWidth = cote * 0.016; t.strokeStyle = '#1c1a19'; t.stroke();
 }

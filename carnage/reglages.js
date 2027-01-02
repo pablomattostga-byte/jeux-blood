@@ -92,6 +92,15 @@ export const REGLAGES = {
     coupure: [24, 5, 99, 1, 'Choc mortel qui coupe une voiture en deux (m/s)'],
     dureeMorceaux: [15, 2, 40, 1, 'Durée des morceaux au sol (s)'],
   },
+  'Intérieur de la carte': {
+    vieConvoi: [170, 40, 500, 10, 'Solidité du convoi'],
+    allureConvoi: [11, 4, 25, 1, 'Vitesse du convoi (m/s)'],
+    assautConvoi: [35, 0, 100, 5, 'Ce que lui font les rivaux (% des tiens)'],
+    creditConvoi: [600, 0, 3000, 50, 'Crédits pour le convoi'],
+    gainConvoi: [12, 0, 60, 1, 'Temps gagné avec le convoi (s)'],
+    gainPassage: [4, 0, 30, 1, 'Temps gagné en ouvrant un raccourci (s)'],
+    tempsLargage: [45, 0, 180, 5, 'Entre deux caisses larguées (s, 0 = jamais)'],
+  },
   'Zombies dangereux': {
     enrages: [5, 0, 12, 1, 'Grimpeurs, à quatre pattes (taille de la meute)'],
     vitesseEnrage: [12, 0, 20, 0.5, 'Vitesse des grimpeurs (m/s)'],

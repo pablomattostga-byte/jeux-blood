@@ -226,6 +226,12 @@ priv fn atteindre_boss(mut j: Jeu, p: solides.Vec3, rayon: f64, degats: f64) -> 
     true
 }
 
+/// Mes pouvoirs, ma boule : le méga-boss ou le convoi, selon qui est là.
+priv fn atteindre(mut j: Jeu, p: solides.Vec3, rayon: f64, degats: f64) -> bool {
+    atteindre_convoi(mut j, p, rayon, degats, MOI.to_f64())
+    atteindre_boss(mut j, p, rayon, degats)
+}
+
 priv fn tuer_boss(mut j: Jeu) {
     j.boss.vie = 0.0
     j.boss.etat = B_MORT

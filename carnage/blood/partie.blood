@@ -448,7 +448,8 @@ pub fn commencer(mut j: Jeu) {
     j.attente[foule.HURLEUR.to_u64()] = j.heure + 15.0
     j.attente[foule.KAMIKAZE.to_u64()] = j.heure + 12.0
     j.attente[foule.PORTEUR.to_u64()] = j.heure + 20.0
-    for k in 0..21 { if actif(j, k) { eteindre(mut j, k) } }
+    for k in 0..24 { if actif(j, k) { eteindre(mut j, k) } }
+    lacher_les_pieces(mut j) // avant que leurs places ne soient rendues
     batir(mut j)
     recruter(mut j)
     reparer(mut j)
@@ -462,6 +463,7 @@ pub fn commencer(mut j: Jeu) {
     appeler_boss(mut j)
     semer_ble(mut j)
     appeler_les_acolytes(mut j)
+    preparer_interieur(mut j)
     for i in 0..rivaux {
         let v = j.voitures[i + 1].to_u64()
         let g = if i < ici { i } else { i + 1 }

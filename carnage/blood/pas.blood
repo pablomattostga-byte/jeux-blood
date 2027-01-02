@@ -3,8 +3,8 @@ namespace regles
 
 /// Une fois pour toutes, quand la page a donné le livre, les réglages et la progression.
 pub fn naitre(mut j: Jeu) {
-    for k in 0..2029 { j.libres[k] = (2047 - k).to_u32() } // les dix-neuf premières places sont prises : le vide, les voitures, les colosses, le méga-boss et son outil
-    j.nb_libres = 2029
+    for k in 0..2028 { j.libres[k] = (2047 - k).to_u32() } // les vingt premières places sont prises : le vide, les voitures, les colosses, le méga-boss et son outil, le convoi
+    j.nb_libres = 2028
     for k in 0..MAX_MORCEAUX { j.morceaux[k] = k.to_u32() }
     j.elle = AUCUN
     j.partie.mission = AUCUN
@@ -13,6 +13,9 @@ pub fn naitre(mut j: Jeu) {
     creer_voitures(mut j)
     creer_colosses(mut j)
     creer_boss(mut j)
+    creer_convoi(mut j)
+    j.dedans.aimant = AUCUN
+    j.dedans.escorte = AUCUN
 }
 
 /// Le sol sous mes roues, une fois par image ; un toit ou un tremplin roule comme la route.
@@ -173,7 +176,7 @@ pub fn avancer(mut j: Jeu) -> bool {
 /// Le corps `c` vient de toucher `autre`.
 priv fn apprendre(mut j: Jeu, c: u64, contact: u64, autre: u64) {
     if c == 0 { return }
-    if c <= TROUPE { apprendre_choc(mut j, c - 1, contact, autre) } else if c <= TROUPE + GEANTS { apprendre_coup(mut j, c - TROUPE - 1, contact, autre) } else if c == CORPS_BOSS || c == CORPS_OUTIL { apprendre_boss(mut j, contact, autre) } else if j.habitants[c] != 0 { apprendre_casse(mut j, j.habitants[c].to_u64() - 1, autre) }
+    if c <= TROUPE { apprendre_choc(mut j, c - 1, contact, autre) } else if c <= TROUPE + GEANTS { apprendre_coup(mut j, c - TROUPE - 1, contact, autre) } else if c == CORPS_BOSS || c == CORPS_OUTIL { apprendre_boss(mut j, contact, autre) } else if c == CORPS_CONVOI { apprendre_convoi(mut j, contact, autre) } else if j.habitants[c] != 0 { apprendre_casse(mut j, j.habitants[c].to_u64() - 1, autre) }
 }
 
 priv fn conduire_tous(mut j: Jeu) {
@@ -202,6 +205,7 @@ pub fn finir_instant(mut j: Jeu, reel: f64, dt: f64) {
     animer_zombies(mut j, dt)
     animer_colosses(mut j, dt)
     animer_boss(mut j, dt)
+    animer_interieur(mut j, dt)
     coucher_le_ble(mut j)
     ramener(mut j)
     animer_atouts(mut j, dt)

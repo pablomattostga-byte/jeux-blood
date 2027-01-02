@@ -215,7 +215,7 @@ priv fn ecraser_devant(mut j: Jeu) {
         j.objets[n].lance = 1.0
         j.objets[n].elan = vec(f.x * 14.0 * k, 0.0, f.z * 14.0 * k)
     }
-    atteindre_boss(mut j, ici, RAYON_MARTEAU + 0.8, j.r.vie_colosse * k)
+    atteindre(mut j, ici, RAYON_MARTEAU + 0.8, j.r.vie_colosse * k)
     for n in 0..GEANTS { if geant_a(j, n, ici) < RAYON_MARTEAU + 0.8 { frapper_colosse(mut j, n, j.r.vie_colosse * 0.4 * k, true) } }
     rendre_elan(mut j, MOI, u, w)
 }

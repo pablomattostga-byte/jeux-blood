@@ -4,7 +4,7 @@ import { Vector3, Quaternion, Matrix4 } from 'three';
 import { J, NOMS, MISSIONS, regler, appeler, demander, vider, hex, poserLigne, prime, prise, renommer, hauteur, sol, asseoir, surRoute as rangRoute } from './pont.js';
 import { REGLAGES } from './reglages.js';
 import { SURNOMS, cleDefi } from './carriere.js';
-import { PALIERS, NEUTRE, BUTS, PEINTURES, VEHICULES, CARACTERES, RIVAUX, TYPES, POUVOIRS, SPECIAUX, ZOMBIES, CIRCUITS, NIVEAUX } from './monde.js';
+import { PALIERS, NEUTRE, BUTS, PEINTURES, VEHICULES, CARACTERES, RIVAUX, TYPES, POUVOIRS, SPECIAUX, CONVOI, ZOMBIES, CIRCUITS, NIVEAUX } from './monde.js';
 
 const borne = (x, a, b) => Math.min(b, Math.max(a, x));
 const vers = (vitesse, dt) => 1 - Math.exp(-vitesse * dt); // rapprochement indépendant de la cadence
@@ -93,6 +93,15 @@ class Boss { // le méga-boss du circuit, s'il y en a un (blood/megaboss.blood) 
 }
 relayer(Boss, x => x.b, ['genre', 'etat', 't', 'vie', 'y', 'allure', 'vire', 'chaleur', 'outil', 'rouleau', 'elan', 'bras', 'coupe']);
 
+class Convoi { // le camion blindé, et ce qui va avec (blood/interieur.blood) ; lieu, tourne : là où on le voit, entre deux pas
+  constructor() { const c = J.m.corps[19]; Object.assign(this, { d: J.dedans, lieu: c.vuP, tourne: c.vuQ, motos: J.dedans.motos, obus: J.dedans.obus }); }
+  get roule() { return this.d.convoi === 1; }
+  get largue() { return this.d.caisse > 0; }
+  get escorte() { return this.d.escorte < 0 ? null : troupe[this.d.escorte]; }
+  get aimant() { return this.d.aimant < 0 ? null : troupe[this.d.aimant]; }
+}
+relayer(Convoi, c => c.d, ['vie', 'x', 'y', 'z', 'cx', 'cy', 'cz', 'caisse', 'nbPieces']);
+
 class Morceau {
   constructor(k) { const e = J.eclats[k]; Object.assign(this, { e, p: e.m.p, q: e.m.q, dim: e.dim }); }
   get age() { return this.e.m.age; }
@@ -118,7 +127,7 @@ function ajuster(liste, n, creer) {
   if (liste.length > n) liste.length = n;
   while (liste.length < n) liste.push(r[liste.length]);
 }
-const zombies = [], colosses = J.colosses.map((_, k) => new Colosse(k)), boss = new Boss(), ble = J.ble, objets = [], flammes = [], morceaux = [], eclats = J.eclats.map((_, k) => new Morceau(k));
+const zombies = [], colosses = J.colosses.map((_, k) => new Colosse(k)), boss = new Boss(), convoi = new Convoi(), ble = J.ble, objets = [], flammes = [], morceaux = [], eclats = J.eclats.map((_, k) => new Morceau(k));
 const pouvoirs = {}; // ceux en cours : secondes restantes
 function relever() { // ce qui a pu changer de nombre pendant un appel
   ajuster(zombies, J.nbZombies, k => new Zombie(k)); ajuster(objets, J.nbObjets, k => new Objet(k)); ajuster(flammes, J.nbFlammes, k => J.flammes[k]);
@@ -187,11 +196,12 @@ const partie = new Partie();
 
 // ---------- Ce que les règles annoncent : des nombres, que la page change en images, en sons et en mots ----------
 const FORMES = ['triangle', 'square', 'sawtooth', 'sine'];
-const pouvoir = k => ({ ...POUVOIRS, ...SPECIAUX })[NOMS.pouvoirs[k]];
+const pouvoir = k => ({ ...POUVOIRS, ...SPECIAUX, ...CONVOI })[NOMS.pouvoirs[k]];
 const TITRE = [
   () => '', a => ['', 'Turbo', 'Super turbo', 'Méga turbo'][a], a => ['Toupie', 'Salto avant', 'Salto arrière', 'Tonneau'][a], a => `${a} figures`, a => `${a > 1.8 ? 'Vol énorme' : a > 1.2 ? 'Grand vol' : 'Vol'} ${virgule(a)} s`,
   () => 'Écrasée', nomme, () => 'Coupée en deux', a => CARACTERES[NOMS.caracteres[a]].nom, a => ZOMBIES[NOMS.zombies[a]].prime?.[2] ?? '', () => 'Colosse', (a, b) => b && pouvoir(a).survie || pouvoir(a).nom,
   () => 'Grillée', () => 'Fauchée', () => 'Piquée', () => 'Découpée', () => 'Pulvérisée', (a, b) => `Check-point ${a}/${b}`, () => 'Raccourci', () => 'Réparée', () => '+1 vie',
+  (a, b) => `Convoi détruit : ${pouvoir(a).nom} !  +${credits(b)}`, a => a ? 'Nid rasé : pouvoir chargé !' : 'Nid rasé', () => 'Raccourci ouvert !',
 ];
 const PHRASES = {
   0: (type, points, s, combo, titre, a, b, tour) => {
@@ -201,6 +211,7 @@ const PHRASES = {
   1: n => `${n} figures différentes : boost !`, 2: () => 'Raté', 3: i => `${nomme(i)} entre en course !`, 4: i => `${nomme(i)} est à toi !`, 5: (i, n) => `${SURNOMS[nomme(i)]} est fini ! Prime : ${credits(n)}`, 7: () => 'Porteur de caisson !', 9: () => 'Un traqueur te chasse !',
   12: k => `${pouvoir(k).nom} : prêt !`, 13: k => `${pouvoir(k).nom} !`, 14: (i, k) => `${nomme(i)} : ${pouvoir(k).nom} !`, 15: vies => vies ? `Détruite, encore ${vies} vie${vies > 1 ? 's' : ''}` : 'Détruite', 16: () => 'Grimpeur ! Dérape ou saute',
   19: () => partie.mission.ordre, 20: i => `${SURNOMS[nomme(i)]} est de retour`, 21: n => `Défi réussi ! +${credits(n)}`, 22: (a, b) => `Dépôt ${a}/${b} !`, 23: () => 'Pas la place de sauter', 24: i => `${nomme(i)} entame son dernier tour !`,
+  25: (i, k) => `${nomme(i)} a détruit le convoi : ${pouvoir(k).nom} !`, 26: () => 'Caisse larguée !', 27: i => `${nomme(i)} a pris la caisse`, 28: k => ['Un convoi blindé : détruis-le !', 'Un nid de zombies : rase-le !', 'Un barrage : fais sauter les barils !'][k],
 };
 const ANNONCES = {
   1: ([hz, duree, volume, forme, attente]) => dire('note', hz, duree, volume, FORMES[forme], attente), 2: l => dire('bouffee', ...l), 3: ([force, longueur, metal]) => dire('bruitDeChoc', force, longueur, !!metal), 4: ([f]) => dire('bruitMou', f), 5: ([f]) => dire('bruitSec', f),
@@ -312,7 +323,7 @@ agir('naitre');
 
 export {
   brancher, borne, vers, hasard, flamber, memoire, R, origine, base, pouvoirs, pesanteur, etat, monde, CASE, N, DEMI, carte, route, surRoute, capRoute, pointRoute, niveaux, hauteur, nature, dalle, LARGEUR, EPAISSEUR, REBORD, pistes, portes, passerelles, tablier, sol,
-  RAYON, NEUTRE, moi, chef, rivaux, voitures, troupe, remettre, PALIERS, TAILLE, MILIEU, TROUPE, zombies, hausse, lieuPrise, GEANT, PORTEE, ECRASE, colosses, boss, ble, MORCEAUX, morceaux, flammes,
+  RAYON, NEUTRE, moi, chef, rivaux, voitures, troupe, remettre, PALIERS, TAILLE, MILIEU, TROUPE, zombies, hausse, lieuPrise, GEANT, PORTEE, ECRASE, colosses, boss, convoi, ble, MORCEAUX, morceaux, flammes,
   objets, charger, asseoir, batir, ajouts, retraits, poserObjet, oterObjet, partie, progres, beta, garderProgres, BUTS, viser3, tousFaits, primeRival, peinturePermise, peindre, missionOuverte, megaOuvert, depotProche, commencer, agir,
   prixReparation, reparable, payerReparation, cloturer, aMoi, niveau, niveauSuivant, essayer, voiture, choisirVoiture, acheter, prixPiece, ameliorable, ameliorer, auMaximum, aSpecial, specialAchetable, acheterSpecial, chargee, utiliser, changerMode, changerStade, rentrer, pas,
 };

@@ -146,6 +146,10 @@ export const TYPES = {
   botte: { libelle: 'Botte de paille', masse: 160, casse: 5, prime: [0, 10], blocs: [[1.7, 1.8, 1.8, 0, 0.9, 0]], eclats: [
     [1.5, 0.3, 0.8, 0, 0.2, 0.4, '#d9b860'], [1.5, 0.3, 0.8, 0, 0.2, -0.4, '#c9a650'], [1.4, 0.3, 0.8, 0, 0.8, 0.5, '#e6c874'], [1.4, 0.3, 0.8, 0, 0.9, -0.5, '#d9b860'], [1.3, 0.3, 0.8, 0, 1.4, 0.2, '#c9a650'], [1.3, 0.3, 0.8, 0, 1.6, -0.3, '#e6c874']] },
   digue: { libelle: 'Digue de sel', masse: 0, blocs: [[14.4, 16, 5, 0, 7, 0, '#e6dfd2']] },
+  // l'intérieur de la carte (blood/interieur.blood) : un nid cède à un choc assez vif, un barrage seulement à une explosion
+  nid: { libelle: 'Nid de zombies', masse: 0, casse: 9, blocs: [[4.4, 3, 4.4, 0, 1.3, 0]], eclats: [
+    [1.8, 0.14, 0.4, 0.8, 1.2, 0.6, '#6b4a2e'], [1.6, 0.14, 0.4, -0.8, 1.6, -0.6, '#573b24'], [1.7, 0.14, 0.36, 0, 2.2, 0.9, '#7a5636'], [1.1, 0.1, 0.8, 0.7, 0.9, -1, '#8a4a26'], [0.6, 0.6, 0.6, -1, 0.7, 0.8, '#3d2b2a'], [0.7, 0.5, 0.7, 0.2, 0.6, 0.1, '#4a2f2c'], [0.35, 0.35, 0.35, 0.4, 2.6, 0, '#e3d6b8'], [0.5, 0.12, 0.12, -0.5, 2.1, 0.2, '#e3d6b8'], [0.5, 0.12, 0.12, 0.9, 1.7, 0, '#e3d6b8'], [0.5, 0.4, 0.5, -0.2, 1.1, -0.9, '#5e1f26']] },
+  barrage: { libelle: 'Barrage à faire sauter', masse: 0, blocs: [[14.4, 3.6, 1.8, 0, 1.4, 0]], eclats: [-6, -4.5, -3, -1.5, 0, 1.5, 3, 4.5, 6].map((x, i) => [1.3, 0.9 + (i % 3) * 0.2, 0.8, x, 1 + (i % 2) * 1.2, 0, i % 2 ? '#a5a09a' : '#8d8a94']) },
 };
 
 // Ce que donnent les caissons, à tour de rôle dans l'ordre de la carte. duree en secondes, sans durée l'effet est immédiat.
@@ -165,6 +169,12 @@ export const SPECIAUX = {
   feu: { nom: 'Traînée de feu', court: 'Feu', duree: 8, couleur: '#ff7a1f', mot: 'tu laisses un mur de flammes derrière toi. Ceux qui te collent prennent feu.' },
   cortege: { nom: 'Cortège', court: 'Cortège', duree: 12, couleur: '#b9a4ff', mot: 'les zombies morts se relèvent et se jettent sur tes rivaux.' },
   boulet: { nom: 'Boulet', court: 'Boulet', duree: 7, couleur: '#6fb0ff', mot: 'la boule de démolition tourne au bout de sa chaîne. Tout ce qu’elle touche traverse la rue.' },
+};
+// Ceux du convoi, tirés au hasard pour qui le détruit, toi ou un rival
+export const CONVOI = {
+  escorte: { nom: 'Escorte', duree: 20, couleur: '#ffb02e' }, // deux motos blindées foncent sur qui l'approche
+  aimant: { nom: 'Aimant', duree: 12, couleur: '#5fe3ff' }, // épaves, caisses et barils tournent autour, et servent de bouclier
+  frappe: { nom: 'Frappe', couleur: '#ff2a12' }, // trois obus sur les trois mieux classés
 };
 export const POUVOIRS = {
   nitro: { nom: 'Nitro', duree: 8 }, // turbo sans fin
@@ -289,6 +299,7 @@ export const BUTIN = [['caisse', 0.28, -1.3], ['caisse', 0.28, 1.3], ['horde', 0
 const sauter = u => [['tremplin', u], ['horde', u + 0.17], ['caisse', u + 0.24, -2.5], ['caisse', u + 0.24, 2.5], ['sablier', u + 0.3]]; // la rampe se pose là où la piste reste droite, pour retomber dessus
 export const SAUT = sauter(0.25);
 const CHEMINS_DUNES = [
+  { par: [[50, -170], [110, -165], [180, -172], [245, -160], [306, -128]], butin: [] }, // le raccourci muré
   { par: [[-250, -60], [-190, -75], [-115, -75], [-45, -45], [-25, 15], [50, 30], [125, 0], [205, 30]] }, // d'ouest en est, devant le village
   { par: [[50, -170], [60, -60], [75, 20], [70, 90], [25, 140], [5, 185]] },
   { par: [[-90, -275], [-88, -335], [0, -345], [104, -345], [192, -330], [215, -262]], butin: sauter(0.33) },
@@ -296,6 +307,7 @@ const CHEMINS_DUNES = [
   { par: [[-120, 288], [-125, 328], [-220, 342], [-325, 318], [-345, 250], [-305, 165]], butin: sauter(0.32) },
 ];
 const CHEMINS_SALINE = [
+  { par: [[130, -100], [175, -110], [225, -96], [280, -70], [322, -26]], butin: [] }, // le raccourci muré
   { par: [[-318, 10], [-240, -15], [-160, -30], [-90, 0], [-20, -50], [45, -100], [95, -125]] },
   { par: [[0, -215], [-30, -180], [-70, -90], [-85, -5], [-60, 60]] },
   { par: [[-275, -270], [-265, -338], [-205, -345], [-100, -345], [0, -345], [60, -338], [95, -260], [70, -155]], butin: SAUT },
@@ -305,6 +317,7 @@ const CHEMINS_SALINE = [
   { par: [[312, 110], [250, 105], [200, 60], [130, 60], [60, 100]] },
 ];
 const CHEMINS_CANYON = [
+  { par: [[-152, 128], [-186, 60], [-204, -10], [-210, -80], [-215, -122]], butin: [] }, // le raccourci muré
   { par: [[-60, -180], [-15, -110], [5, -30], [25, 60], [40, 130], [60, 200]] },
   { par: [[-215, -120], [-160, -125], [-115, -65], [-90, -20], [0, -30], [80, -60], [150, -88], [240, -108]] },
   { par: [[-180, 288], [-270, 335], [-345, 230], [-345, 95], [-290, 50]] },
@@ -347,7 +360,17 @@ const OBJETS_ARENE = [
 // Le décor est toujours là ; la clôture et le boss (1 moissonneuse, 2 excavatrice, 3 tractopelle, 4 tombereau) ne viennent que pour la mission. « objets » se place autour du centre.
 const lieu = ({ cloture, objets, ...l }) => { const ici = ([nom, x, z, ...suite]) => [nom, Math.round((l.x + x) * 10) / 10, Math.round((l.z + z) * 10) / 10, ...suite];
   return { ...l, objets: objets.map(ici), cloture: rond(l.r, Math.ceil(l.r * 2 * Math.PI / 14), (x, z, a) => [cloture, x, z, a + Math.PI / 2]).map(ici) }; };
-const avec = (objets, l) => [...objets.filter(([, x, z]) => Math.hypot(x - l.x, z - l.z) > l.r + 6), ...l.objets]; // ce qui traînait là laisse la place
+const avec = (objets, l, d) => [...objets.filter(([nom, x, z]) => Math.hypot(x - l.x, z - l.z) > l.r + 6 && !(nom === 'bus' && d.ronde.some(([u, v], i) => { const [a, b] = d.ronde[(i + 1) % d.ronde.length], e = Math.max(0, Math.min(1, ((x - u) * (a - u) + (z - v) * (b - v)) / ((a - u) ** 2 + (b - v) ** 2))); return Math.hypot(u + (a - u) * e - x, v + (b - v) * e - z) < 9; })) && !d.poses.some(([n, u, v]) => Math.hypot(x - u, z - v) < (n === 'nid' ? 12 : n === 'barrage' ? 16 : 0))), ...l.objets, ...d.poses]; // ce qui traînait là laisse la place
+// L'intérieur de la carte : la ronde du convoi, les nids, le raccourci muré (mur : son milieu et le sens du passage ; flanc : ce qui le borde, n fois de chaque côté) et les endroits où tombe la caisse
+const dedans = ({ ronde, nids, largages, mur: [x, z, cap], flanc, n }) => {
+  const ou = (a, b) => [Math.round((x + a * Math.cos(cap) + b * Math.sin(cap)) * 10) / 10, Math.round((z - a * Math.sin(cap) + b * Math.cos(cap)) * 10) / 10]; // a : le long du passage, b : en travers
+  return { ronde, largages, poses: [...nids.flatMap(([u, v]) => [['nid', u, v, u % 3], ['horde', u + 9, v + 7, 0]]), ['barrage', ...ou(0, 0), cap + Math.PI / 2],
+    ...[-1, 1].flatMap(s => Array.from({ length: n }, (_, i) => [flanc, ...ou(0, s * (14.3 + i * 14)), cap + Math.PI / 2])), ...[-1, 1].flatMap(s => depot(...ou(s * 5.5, s * 2.5)))] };
+};
+const DEDANS_DUNES = dedans({ ronde: [[60, -120], [118, -118], [195, -104], [228, -75], [226, -20], [150, 45], [192, 110], [180, 185], [100, 200], [45, 130], [52, 40], [70, -40]], nids: [[115, 110], [-60, -185], [225, 205]], largages: [[115, -85], [110, 160], [-10, -130], [240, 120], [-175, -185]], mur: [180, -172, -0.1], flanc: 'falaise', n: 2 });
+const DEDANS_SALINE = dedans({ ronde: [[-235, 60], [-245, -50], [-235, -165], [-175, -225], [-112, -225], [-105, -150], [-50, -125], [20, -110], [45, -60], [10, 5], [-60, 0], [-130, 60], [-185, 110]], nids: [[-190, 190], [215, 10], [-140, 10]], largages: [[160, 20], [-200, 130], [-20, -70], [250, 130], [-130, -195]], mur: [195, -105, -0.27], flanc: 'digue', n: 2 });
+const DEDANS_CANYON = dedans({ ronde: [[-190, 30], [-114, 5], [-60, 5], [-44, -6], [23, 19], [62, 18], [74, 56], [69, 134], [17, 149], [-21, 151], [-174, 51]], nids: [[20, 100], [-110, 245], [110, -225]], largages: [[85, 95], [-45, 110], [-130, -30], [150, 160], [95, -192]], mur: [-203.5, -10, 1.4], flanc: 'falaise', n: 2 });
+const DEDANS_CITE = dedans({ ronde: [[-180, -180], [180, -180], [180, 60], [-60, 60], [-60, -60], [-180, -60]], nids: [[118, 122], [-245, 245], [262, -30]], largages: [[60, 120], [-180, -120], [0, -180], [125, -60], [-60, 120]], mur: [0, 180, 0], flanc: 'palissade', n: 1 });
 // Les méga-boss : ouverts avec le dernier niveau, puis l'un après l'autre. Leur point faible ne se dit nulle part : il se voit.
 const LES_BLES = lieu({ boss: 1, x: -110, z: 60, r: 128, fond: 0, sol: ['#a5854f', '#8f6f3c'], carte: '#e0b84a90', cloture: 'bocage',
   mission: { type: 'boss', nom: 'La Moissonneuse', temps: 300, ordre: 'Arrête la Moissonneuse !', mot: 'Seize tonnes, dix-huit mètres de lames, et personne au volant. Elle fauche tout ce qui passe.', perdu: 'Elle a tout fauché' },
@@ -388,14 +411,14 @@ export const CIRCUITS = [
     route: [
   [-250, -40], [-235, -215], [-70, -275], [50, -170], [205, -265], [310, -120],
   [215, 15], [300, 175], [150, 290], [5, 185], [-130, 285], [-295, 180],
-], musique: 'dunes', chemins: CHEMINS_DUNES, passerelles: PASSERELLES_DUNES, objets: avec(OBJETS_DUNES, LES_BLES), lieu: LES_BLES },
+], musique: 'dunes', chemins: CHEMINS_DUNES, passerelles: PASSERELLES_DUNES, dedans: DEDANS_DUNES, objets: avec(OBJETS_DUNES, LES_BLES, DEDANS_DUNES), lieu: LES_BLES },
   { nom: 'La Saline', plante: 'arbreMort', graine: 23, relief: 0.8, allure: 1.08, bassins: [{ x: -60, z: -200, r: 24, fond: 0.9, rive: 12, onde: 0.12, teintes: ['#a8476a', '#e59aa8'] }], ambiance: 'plein', revetement: 'beton', eau: 0.55, obstacles: ['conteneur', 'muret'], sol: ['#b9b0a4', '#ada498', '#efeae0', '#e2dccf'], piste: ['#857b70', '#978d80'], but: { tour: 3, zombie: 110 }, mission: MISSIONS[1],
-    route: [[-300, -100], [-270, -280], [-100, -310], [10, -200], [130, -100], [260, -180], [325, -20], [295, 180], [165, 215], [60, 100], [-60, 60], [-130, 170], [-70, 290], [-250, 305], [-320, 110]], musique: 'saline', chemins: CHEMINS_SALINE, passerelles: PASSERELLES_SALINE, lieu: LA_DIGUE, objets: avec(OBJETS_SALINE, LA_DIGUE) },
+    route: [[-300, -100], [-270, -280], [-100, -310], [10, -200], [130, -100], [260, -180], [325, -20], [295, 180], [165, 215], [60, 100], [-60, 60], [-130, 170], [-70, 290], [-250, 305], [-320, 110]], musique: 'saline', chemins: CHEMINS_SALINE, passerelles: PASSERELLES_SALINE, lieu: LA_DIGUE, dedans: DEDANS_SALINE, objets: avec(OBJETS_SALINE, LA_DIGUE, DEDANS_SALINE) },
   { nom: 'Le Canyon', plante: 'arbreMort', graine: 41, relief: 1.35, allure: 1.15, bassins: [{ x: -100, z: -120, r: 27, fond: 1, rive: 12, onde: 0.1, teintes: ['#1f5a4c', '#5f9a72'] }], ambiance: 'crepuscule', revetement: 'asphalte', obstacles: ['rocher', 'muret'], roche: '#e6c49a', sol: ['#8e4f38', '#824732', '#c97c49', '#bd7141'], piste: ['#5f3325', '#70402e'], but: { tour: 3, zombie: 140 }, mission: MISSIONS[2],
-    route: [[-310, 0], [-215, -120], [-310, -250], [-160, -315], [-60, -180], [60, -300], [215, -300], [180, -150], [315, -60], [195, 60], [315, 190], [200, 310], [60, 200], [-60, 305], [-210, 285], [-150, 130], [-240, 110]], musique: 'canyon', chemins: CHEMINS_CANYON, passerelles: PASSERELLES_CANYON, objets: avec(OBJETS_CANYON, LA_CARRIERE), lieu: LA_CARRIERE },
+    route: [[-310, 0], [-215, -120], [-310, -250], [-160, -315], [-60, -180], [60, -300], [215, -300], [180, -150], [315, -60], [195, 60], [315, 190], [200, 310], [60, 200], [-60, 305], [-210, 285], [-150, 130], [-240, 110]], musique: 'canyon', chemins: CHEMINS_CANYON, passerelles: PASSERELLES_CANYON, dedans: DEDANS_CANYON, objets: avec(OBJETS_CANYON, LA_CARRIERE, DEDANS_CANYON), lieu: LA_CARRIERE },
   { nom: 'La Cité', plante: 'lampadaire', graine: 58, relief: 0.15, allure: 1.15, bassins: [{ x: 0, z: 0, r: 26, fond: 0.9, rive: 9, onde: 0.04, teintes: ['#24505a', '#5d8f8c'] }], ambiance: 'couvert', revetement: 'asphalte', ville: PLAN_CITE, mailles: MAILLES, obstacles: ['muret', 'conteneur'], sol: ['#6f7a4c', '#5d6a43', '#85827c', '#77746f'], piste: ['#4f4b4a', '#5c5855'], but: { tour: 3, zombie: 160 }, mission: MISSIONS[3],
     debris: [[0.24, 1.6, 0.24, 0, 0.8, 0, '#4c5157'], [0.2, 1.8, 0.2, 0, 2.5, 0, '#5a6067'], [1.6, 0.16, 0.16, 0.6, 5, 0, '#4c5157'], [0.7, 0.2, 0.4, 1.3, 4.9, 0, '#fff1c4']],
-    route: rues([[-300, 60], [-300, -300], [-60, -300], [-60, -60], [60, -60], [60, -300], [300, -300], [300, 60], [180, 60], [180, 300], [-60, 300], [-60, 180], [-300, 180]]), musique: 'cite', chemins: [], passerelles: PASSERELLES_CITE, objets: avec(OBJETS_CITE, LE_CHANTIER), lieu: LE_CHANTIER },
+    route: rues([[-300, 60], [-300, -300], [-60, -300], [-60, -60], [60, -60], [60, -300], [300, -300], [300, 60], [180, 60], [180, 300], [-60, 300], [-60, 180], [-300, 180]]), musique: 'cite', chemins: [], passerelles: PASSERELLES_CITE, dedans: DEDANS_CITE, objets: avec(OBJETS_CITE, LE_CHANTIER, DEDANS_CITE), lieu: LE_CHANTIER },
   { nom: 'L’Arène', arene: 118, plante: 'arbreMort', graine: 77, relief: 0, allure: 1.1, bassins: [{ x: 0, z: 0, r: 20, fond: 0.8, rive: 8, onde: 0, teintes: ['#5a1f1c', '#a0503c'] }], ambiance: 'arene', revetement: 'asphalte', obstacles: [], sol: ['#7a6248', '#6d563f', '#a5845a', '#987950'], piste: ['#5f4a38', '#6b543f'], but: { tour: 3, zombie: 80 }, mission: MISSIONS[4], // arene : son rayon ; pas de course ici, seulement la finale
     route: Array.from({ length: 12 }, (_, i) => [Math.round(80 * Math.cos(i * Math.PI / 6)), Math.round(-80 * Math.sin(i * Math.PI / 6))]), musique: 'arene', chemins: [], passerelles: [], objets: OBJETS_ARENE },
 ].map((c, i) => ({ ...c, defis: DEFIS[i] }));

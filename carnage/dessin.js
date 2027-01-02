@@ -13,6 +13,7 @@ import { gene } from './pont.js';
 import { scene, rendu, etage, caches, eclairer, rendre as composer } from './image.js';
 import { grener, plan, terrain, eau, onduler } from './matieres.js';
 import { dessinerBoss } from './megaboss.js';
+import { dessinerDedans } from './convoi.js';
 import { eclats, jeter, teinte, animerParticules } from './particules.js';
 
 const decors = new Map(); let decor = []; // par circuit : son sol et ses passerelles, gardés pour que revenir soit immédiat
@@ -425,7 +426,7 @@ for (const [nom, t] of Object.entries(TYPES)) {
 const FACADES = ['#ffffff', '#d9a58c', '#c9c0a8', '#a9b7c4', '#e6d3b0', '#b9a3a0'].map(c => new THREE.Color(c)); for (const nom of ['immeuble', 'tour', 'boutique']) modeles[nom].teintes = FACADES;
 modeles.pavillon.teintes = ['#f4efe2', '#b4cad6', '#ecca8c', '#b7c995', '#e0a68c', '#c3b2c9'].map(c => new THREE.Color(c)); modeles.conteneur.teintes = ['#a8492f', '#3f6a8c', '#5d7a4a', '#c0761f', '#d8b43a', '#7a4f74'].map(c => new THREE.Color(c));
 modeles.garee.teintes = ['#b04a3a', '#4f7f9c', '#d8d2c4', '#5f7a55', '#c9a24f', '#55535c'].map(c => new THREE.Color(c));
-for (const m of [modeles.pavillon, modeles.conteneur, modeles.gradin, modeles.rocher, modeles.immeuble, modeles.tour, modeles.boutique, modeles.hangar, modeles.tremplin, modeles.envol, modeles.bocage, modeles.falaise, modeles.palissade, modeles.digue]) m.simple.castShadow = true;
+for (const m of [modeles.pavillon, modeles.conteneur, modeles.gradin, modeles.rocher, modeles.immeuble, modeles.tour, modeles.boutique, modeles.hangar, modeles.tremplin, modeles.envol, modeles.bocage, modeles.falaise, modeles.palissade, modeles.digue, modeles.nid, modeles.barrage]) m.simple.castShadow = true;
 const TEMPS = new THREE.Color('#fff'), SOIN = new THREE.Color(0.22, 1, 1.1); modeles.sablier.teintes = [TEMPS]; // l'or du sablier passe au vert en Survie, où il répare
 modeles.sablier.pres.castShadow = modeles.caisson.pres.castShadow = false;
 
@@ -543,7 +544,7 @@ function dessiner(dt, reel) { // dt : temps du jeu, ralenti par les gros chocs ;
   modeles.sablier.teintes[0] = partie.survie ? SOIN : TEMPS;
   for (const nom in modeles) modeles[nom].trier(); trainer();
   heure += dt; marteler(dt); gresiller(dt); for (const v of voitures) actionner(v, dt); rouler(dt); onduler(heure, moi);
-  dessinerZombies(dt); dessinerColosses(); dessinerBoss(dt, camera, { modele, troupeau, sec }); dessinerMorceaux(); viserPorte(); cadrer(reel); eclairer(regard, reel, rhabiller); animerParticules(dt, camera);
+  dessinerZombies(dt); dessinerColosses(); dessinerBoss(dt, camera, { modele, troupeau, sec }); dessinerDedans(dt, camera, { modele, troupeau, sec }); dessinerMorceaux(); viserPorte(); cadrer(reel); eclairer(regard, reel, rhabiller); animerParticules(dt, camera);
 }
 const rendre = () => composer(camera);
 

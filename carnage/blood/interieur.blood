@@ -1,0 +1,700 @@
+/// L'intérieur de la carte : le convoi qui y roule, les nids de zombies, les barrages à faire sauter, la caisse larguée,
+/// et les trois pouvoirs que le convoi donne à qui le détruit, moi ou un rival.
+namespace regles
+
+/// Le corps du convoi.
+const CORPS_CONVOI: u64 = 19
+
+// Où en est le convoi, et où en est la caisse.
+pub const C_ABSENT: f64 = 0.0
+pub const C_ROULE: f64 = 1.0
+pub const C_DETRUIT: f64 = 2.0
+pub const L_ATTEND: f64 = 0.0
+pub const L_TOMBE: f64 = 1.0
+pub const L_POSEE: f64 = 2.0
+
+// Ce qu'un rival va chercher hors de la route.
+const Q_CAISSE: f64 = 1.0
+const Q_CONVOI: f64 = 2.0
+
+const CHUTE: f64 = 9.0
+const PIECES: u64 = 8
+const FUMEE: u32 = 0xff4fd8
+
+priv fn creer_convoi(mut j: Jeu) {
+    let c = CORPS_CONVOI
+    corps_neuf(mut j, c, 0.0, 0.01, 0.01)
+    j.m.corps[c].genre = solides.MENE
+    j.m.corps[c].peut_dormir = 0.0
+    boite(mut j, c, vec(5.2, 1.5, 1.45), vec(-0.6, 1.9, 0.0), droit(), 1.0, -1.0)
+    boite(mut j, c, vec(1.1, 1.1, 1.35), vec(5.3, 1.6, 0.0), droit(), 1.0, -1.0)
+    finir_corps(mut j, c)
+    j.m.corps[c].p = vec(0.0, -200.0, 0.0)
+    entrer(mut j, c)
+}
+
+/// Le point `k` de sa ronde, qui se referme.
+priv fn etape_de_ronde(j: Jeu, k: f64) -> solides.Vec3 {
+    let n = j.livre.circuits[j.carte].nb_ronde / 2
+    let i = k.to_u64() % n
+    vec(j.livre.circuits[j.carte].ronde[i * 2], 0.0, j.livre.circuits[j.carte].ronde[i * 2 + 1])
+}
+
+/// Une partie commence : le convoi est déjà là, la première caisse viendra plus tard.
+priv fn preparer_interieur(mut j: Jeu) {
+    lacher_les_pieces(mut j)
+    let vide = vec(0.0, 0.0, 0.0)
+    j.dedans = Interieur {
+        convoi: C_ABSENT, x: 0.0, y: -200.0, z: 0.0, cap: 0.0, pente: 0.0, vie: 1.0, rang: 1.0, coup: -9.0, recu: 0.0, force: 0.0, de: AUCUN, frappeur: AUCUN, t: 0.0,
+        caisse: L_ATTEND, cx: 0.0, cy: 0.0, cz: 0.0, ct: j.r.temps_largage * 0.7, quoi: 0.0, place: AUCUN, vus: [0.0; 3],
+        escorte: AUCUN, escorte_t: 0.0, motos: [Moto { x: 0.0, y: 0.0, z: 0.0, cap: 0.0, repos: 0.0, penche: 0.0 }; 2],
+        aimant: AUCUN, aimant_t: 0.0, prise: 0.0, perte: 0.0, nb_pieces: 0, pieces: [PieceAimant { objet: AUCUN, auto: AUCUN, angle: 0.0 }; 8],
+        obus: [Obus { t: 0.0, vol: 1.0, maitre: AUCUN, cible: AUCUN, but: vide }; 6], quetes: [0.0; 12], quete_t: [0.0; 12], dopes: [0.0; 12], tic: 0.0,
+    }
+    if j.partie.mission == AUCUN && j.livre.circuits[j.carte].nb_ronde >= 6 {
+        let a = etape_de_ronde(j, 0.0)
+        let b = etape_de_ronde(j, 1.0)
+        j.dedans.convoi = C_ROULE
+        j.dedans.x = a.x
+        j.dedans.z = a.z
+        j.dedans.cap = std.f64.atan2(-(b.z - a.z), b.x - a.x)
+    }
+    poser_convoi(mut j, 0.0)
+}
+
+priv fn poser_convoi(mut j: Jeu, allure: f64) {
+    let c = CORPS_CONVOI
+    j.m.corps[c].perime = 1.0
+    if j.dedans.convoi != C_ROULE {
+        j.m.corps[c].p = vec(0.0, -200.0, 0.0)
+        j.m.corps[c].v = vec(0.0, 0.0, 0.0)
+        return
+    }
+    let cos = std.f64.cos(j.dedans.cap)
+    let sin = std.f64.sin(j.dedans.cap)
+    let devant = sol_plat(j, j.dedans.x + cos * 4.5, j.dedans.z - sin * 4.5)
+    let derriere = sol_plat(j, j.dedans.x - cos * 4.5, j.dedans.z + sin * 4.5)
+    j.dedans.y = std.f64.max((devant + derriere) / 2.0, sol_plat(j, j.dedans.x, j.dedans.z) - 0.3)
+    j.dedans.pente = std.f64.atan((devant - derriere) / 9.0)
+    j.m.corps[c].p = vec(j.dedans.x, j.dedans.y, j.dedans.z)
+    j.m.corps[c].q = enchainer(pivot(vec(0.0, 1.0, 0.0), j.dedans.cap), pivot(vec(0.0, 0.0, 1.0), j.dedans.pente))
+    j.m.corps[c].v = vec(cos * allure, 0.0, -sin * allure)
+    j.m.corps[c].w = vec(0.0, 0.0, 0.0)
+}
+
+// ---------- Chaque instant ----------
+
+priv fn animer_interieur(mut j: Jeu, dt: f64) {
+    if j.partie.lancee == 0.0 || j.partie.garage != 0.0 || j.partie.edition != 0.0 { return }
+    j.dedans.t += dt
+    if j.dedans.recu != 0.0 {
+        j.dedans.recu = 0.0
+        let i = j.dedans.de
+        blesser_convoi(mut j, j.dedans.force * (if i == MOI.to_f64() { 1.0 } else { j.r.assaut_convoi / 100.0 }), i)
+    }
+    if j.dedans.convoi == C_ROULE { rouler_le_convoi(mut j, dt) }
+    if j.partie.mission == AUCUN { larguer(mut j, dt) }
+    escorter(mut j, dt)
+    aimanter(mut j, dt)
+    tirer(mut j, dt)
+    for i in 1..TROUPE {
+        if j.dedans.dopes[i] <= 0.0 { continue }
+        j.dedans.dopes[i] -= dt
+        j.autos[i].c.turbo = std.f64.max(j.autos[i].c.turbo, 0.1)
+    }
+    j.dedans.tic -= dt
+    if j.dedans.tic > 0.0 { return }
+    j.dedans.tic = 0.5
+    envoyer_des_rivaux(mut j)
+    montrer_du_doigt(mut j)
+}
+
+/// La première fois qu'on en approche un, le jeu dit ce que c'est.
+priv fn montrer_du_doigt(mut j: Jeu) {
+    if j.partie.mission != AUCUN || j.dedans.t < 6.0 { return }
+    let p = lieu(j, MOI)
+    for k in 0..3 {
+        if j.dedans.vus[k] != 0.0 { continue }
+        let pres = if k == 0 { j.dedans.convoi == C_ROULE && std.f64.hypot(j.dedans.x - p.x, j.dedans.z - p.z) < 110.0 } else { objet_en_vue(j, if k == 1 { NID } else { BARRAGE }, 75.0) != AUCUN }
+        if !pres { continue }
+        j.dedans.vus[k] = 1.0
+        dire(mut j, P_VU, k.to_f64(), 0.0, 0.0, 1.2, false)
+        return
+    }
+}
+
+/// Il suit sa ronde sans se presser, et ne tourne pas plus court qu'un camion.
+priv fn rouler_le_convoi(mut j: Jeu, dt: f64) {
+    let but = etape_de_ronde(j, j.dedans.rang)
+    let dx = but.x - j.dedans.x
+    let dz = but.z - j.dedans.z
+    if std.f64.hypot(dx, dz) < 13.0 { j.dedans.rang = (j.dedans.rang + 1.0) % (j.livre.circuits[j.carte].nb_ronde / 2).to_f64() }
+    let a = calcul.replier(std.f64.atan2(-dz, dx) - j.dedans.cap)
+    let allure = j.r.allure_convoi * (1.0 - 0.45 * std.f64.min(1.0, std.f64.abs(a)))
+    j.dedans.cap += calcul.borner(a * 1.6, -0.75, 0.75) * dt
+    j.dedans.x += std.f64.cos(j.dedans.cap) * allure * dt
+    j.dedans.z -= std.f64.sin(j.dedans.cap) * allure * dt
+    poser_convoi(mut j, allure)
+    if j.dedans.vie < 0.6 && chance(mut j, dt * 30.0 * (1.0 - j.dedans.vie)) { // il souffre : il fume
+        jeter(mut j, vec(j.dedans.x, j.dedans.y + 3.4, j.dedans.z), vec(hasard(mut j, 1.0), 3.5, hasard(mut j, 1.0)), teinte(0x2b2827), 0.9, 1.4, 0.0, 2.2)
+    }
+}
+
+// ---------- Le convoi ----------
+
+/// Une voiture le percute ; `autre` : son corps.
+priv fn apprendre_convoi(mut j: Jeu, contact: u64, autre: u64) {
+    if j.dedans.convoi != C_ROULE || autre == 0 || autre > TROUPE || j.partie.finie != 0.0 { return }
+    let force = std.f64.abs(solides.impact(j.m, contact))
+    if force < 5.0 || j.heure - j.dedans.coup < 0.4 { return }
+    let i = autre - 1
+    j.dedans.coup = j.heure
+    j.dedans.recu = 1.0
+    j.dedans.de = i.to_f64()
+    j.dedans.force = force * std.f64.sqrt(j.autos[i].f.profil.masse * (if i == MOI { j.autos[i].f.coup } else { 1.0 }))
+}
+
+/// `i` : qui frappe, ou `AUCUN`. Celui qui porte le dernier coup emporte tout.
+priv fn blesser_convoi(mut j: Jeu, degats: f64, i: f64) {
+    if j.dedans.convoi != C_ROULE || degats <= 0.0 || j.partie.finie != 0.0 { return }
+    if i != AUCUN { j.dedans.frappeur = i }
+    j.dedans.vie -= degats / std.f64.max(1.0, j.r.vie_convoi)
+    let p = vec(j.dedans.x, j.dedans.y + 2.0, j.dedans.z)
+    let loin = ecart(p, lieu(j, MOI))
+    for n in 0..14 { jeter(mut j, p, vec(hasard(mut j, 9.0), 3.0 + tirage(mut j) * 5.0, hasard(mut j, 9.0)), teinte(if n % 2 != 0 { ETINCELLE_VIVE } else { 0xfff3c0 }), 0.16, 0.5, 1.0, 0.0) }
+    bruit_de_choc(mut j, calcul.borner(degats / 40.0, 0.3, 1.0), loin, true)
+    if i == MOI.to_f64() && j.dedans.vie > 0.0 {
+        gagner(mut j, G_COUP, 0.0, 60.0, SANS_TITRE, 0.0, 0.0)
+        return
+    }
+    if j.dedans.vie > 0.0 { return }
+    j.dedans.vie = 0.0
+    j.dedans.convoi = C_DETRUIT
+    poser_convoi(mut j, 0.0)
+    eparpiller_le_convoi(mut j, p)
+    flamber(mut j, p, 1.8)
+    bruit_d_explosion(mut j, 1.3, loin)
+    j.secousse = std.f64.max(j.secousse, 1.0 / (1.0 + loin * loin / 900.0))
+    if j.dedans.frappeur != AUCUN { recompenser(mut j, j.dedans.frappeur.to_u64()) }
+}
+
+/// De loin. Ce qui brûle ou aspire le ronge sans bruit ; une explosion se sent.
+priv fn atteindre_convoi(mut j: Jeu, p: solides.Vec3, rayon: f64, degats: f64, i: f64) {
+    if j.dedans.convoi != C_ROULE || ecart(vec(j.dedans.x, j.dedans.y + 1.5, j.dedans.z), p) > rayon + 3.5 { return }
+    let reste = j.dedans.vie * j.r.vie_convoi - degats
+    if degats >= 8.0 || reste <= 0.0 {
+        blesser_convoi(mut j, degats, i)
+        return
+    }
+    if i != AUCUN { j.dedans.frappeur = i }
+    j.dedans.vie = reste / j.r.vie_convoi
+}
+
+priv fn eparpiller_le_convoi(mut j: Jeu, p: solides.Vec3) {
+    for i in 0..16 {
+        let taille = 0.5 + tirage(mut j) * 1.2
+        let m = morceau(plus(p, vec(hasard(mut j, 4.0), hasard(mut j, 1.5), hasard(mut j, 2.0))), vec(hasard(mut j, 10.0), 5.0 + tirage(mut j) * 8.0, hasard(mut j, 10.0)), droit(), unitaire(vec(hasard(mut j, 1.0), 0.3, hasard(mut j, 1.0))), 4.0 + tirage(mut j) * 6.0, taille * 0.5, 0.15)
+        m.tombe = 1.0
+        ajouter(mut j, Eclat { m, roue: calcul.vrai(i % 5 == 0), mou: 0.0, dim: vec(taille * 1.6, 0.25, taille), couleur: teinte(if i % 3 == 0 { 0x2b2827 } else if i % 3 == 1 { 0xd99a1c } else { 0x6d7178 }) })
+    }
+}
+
+/// Le butin du convoi : des crédits et du temps pour moi, et pour chacun un des trois pouvoirs, au hasard.
+priv fn recompenser(mut j: Jeu, i: u64) {
+    let k = ESCORTE + (tirage(mut j) * 2.999).to_u64()
+    if i == MOI {
+        j.progres.credits += j.r.credit_convoi
+        garder(mut j)
+        gagner(mut j, G_CASSE, j.r.gain_convoi, 500.0, T_CONVOI, k.to_f64(), j.r.credit_convoi)
+        fanfare(mut j, [523.0, 659.0, 784.0, 1047.0, 1319.0], 0.3, CARRE, 0.09)
+    } else {
+        dire(mut j, P_CONVOI_PRIS, j.autos[i].f.nom, k.to_f64(), 0.0, 1.5, true)
+        note(mut j, 196.0, 0.5, 0.2, CARRE, 0.0)
+    }
+    donner(mut j, i, k)
+}
+
+/// Le pouvoir `k` du convoi, pour cette voiture.
+priv fn donner(mut j: Jeu, i: u64, k: u64) {
+    let duree = j.livre.durees[k] * j.r.duree_pouvoir
+    if i == MOI { j.pouvoirs[k] = duree }
+    if k == ESCORTE {
+        j.dedans.escorte = i.to_f64()
+        j.dedans.escorte_t = duree
+        for n in 0..2 { // elles sortent du camion
+            let cote = if n == 0 { -3.0 } else { 3.0 }
+            j.dedans.motos[n] = Moto { x: j.dedans.x + std.f64.sin(j.dedans.cap) * cote, y: j.dedans.y, z: j.dedans.z + std.f64.cos(j.dedans.cap) * cote, cap: j.dedans.cap, repos: 0.6, penche: 0.0 }
+        }
+    } else if k == AIMANT {
+        lacher_les_pieces(mut j)
+        j.dedans.aimant = i.to_f64()
+        j.dedans.aimant_t = duree
+    } else { frapper_du_ciel(mut j, i) }
+}
+
+// ---------- L'escorte ----------
+
+/// Les motos entourent leur maître et foncent, chacune à son tour, sur qui l'approche.
+priv fn escorter(mut j: Jeu, dt: f64) {
+    if j.dedans.escorte == AUCUN { return }
+    let i = j.dedans.escorte.to_u64()
+    let mien = i == MOI
+    j.dedans.escorte_t = if mien { j.pouvoirs[ESCORTE] } else { j.dedans.escorte_t - dt }
+    if j.dedans.escorte_t <= 0.0 || j.autos[i].morte != 0.0 {
+        for n in 0..2 {
+            let p = vec(j.dedans.motos[n].x, j.dedans.motos[n].y + 1.0, j.dedans.motos[n].z)
+            flamber(mut j, p, 0.4)
+        }
+        j.dedans.escorte = AUCUN
+        if mien { j.pouvoirs[ESCORTE] = 0.0 }
+        return
+    }
+    let p = lieu(j, i)
+    let u = elan(j, i)
+    let c = j.autos[i].c
+    for n in 0..2 {
+        let m = j.dedans.motos[n]
+        m.repos -= dt
+        let proie = AUCUN
+        let pres: f64 = 42.0
+        if m.repos <= 0.0 {
+            for v in 0..j.nb_voitures {
+                let a = j.voitures[v].to_u64()
+                if a == i || j.autos[a].morte != 0.0 || !mien && a != MOI { continue }
+                let q = lieu(j, a)
+                let d = std.f64.hypot(q.x - p.x, q.z - p.z) + (if n == 1 { 0.3 } else { 1.0 }) * std.f64.hypot(q.x - m.x, q.z - m.z) * 0.3
+                if d < pres && std.f64.abs(q.y - m.y) < 6.0 {
+                    pres = d
+                    proie = a.to_f64()
+                }
+            }
+        }
+        let cote = (if n == 0 { -1.0 } else { 1.0 }) * (j.autos[i].f.caisse[2] / 2.0 + 2.4)
+        let but = if proie != AUCUN { plus(lieu(j, proie.to_u64()), fois(elan(j, proie.to_u64()), 0.25)) } else { plus(p, plus(plus(fois(c.droite, cote), fois(c.avant, 0.8)), fois(u, dt))) }
+        let dx = but.x - m.x
+        let dz = but.z - m.z
+        let l = longueur(dx, dz)
+        let vite = if proie != AUCUN { if mien { 44.0 } else { 31.0 } } else { norme(u) + 18.0 }
+        let pas = std.f64.min(l, vite * dt)
+        m.x += dx / l * pas
+        m.z += dz / l * pas
+        m.y = std.f64.max(sol_ici(j, m.x, m.z, m.y), m.y - 14.0 * dt)
+        let vise = if proie != AUCUN || l > 4.0 { std.f64.atan2(-dz, dx) } else { std.f64.atan2(-c.avant.z, c.avant.x) }
+        let a = calcul.replier(vise - m.cap)
+        let tourne = calcul.borner(a, -7.0 * dt, 7.0 * dt)
+        m.cap += tourne
+        m.penche += (calcul.borner(tourne / std.f64.max(dt, 0.001) * 0.16, -0.7, 0.7) - m.penche) * calcul.vers(8.0, dt)
+        if proie != AUCUN && a_plat(vec(m.x, 0.0, m.z), lieu(j, proie.to_u64())) < 3.0 { // elle le percute, rebondit et reprend sa place
+            let x = proie.to_u64()
+            let w = elan(j, x)
+            m.repos = 1.4
+            bruit_de_choc(mut j, 0.7, a_plat(lieu(j, x), lieu(j, MOI)), true)
+            if mien { j.autos[x].heurte = j.heure }
+            projeter(mut j, x, vec(w.x * 0.8 + dx / l * 8.0, std.f64.max(w.y, 2.5), w.z * 0.8 + dz / l * 8.0))
+            if x == MOI {
+                abimer(mut j, 0.05)
+                j.secousse = std.f64.max(j.secousse, 0.5)
+            } else { blesser(mut j, x, 17.0) }
+        }
+        j.dedans.motos[n] = m
+    }
+}
+
+// ---------- L'aimant ----------
+
+priv fn corps_de_piece(j: Jeu, n: u64) -> u64 {
+    let e = j.dedans.pieces[n]
+    if e.auto != AUCUN { corps_de(e.auto.to_u64()) } else { j.objets[e.objet.to_u64()].corps.to_u64() }
+}
+
+/// Encore entière ? Un baril collé peut sauter.
+priv fn piece_entiere(j: Jeu, n: u64) -> bool {
+    let e = j.dedans.pieces[n]
+    e.auto != AUCUN || j.objets[e.objet.to_u64()].corps != AUCUN && j.objets[e.objet.to_u64()].casse == 0.0
+}
+
+/// Épaves, caisses et barils se tiennent autour de la voiture sans la toucher : sa conduite ne change pas. Rien juste devant ni derrière, pour voir la route.
+priv fn aimanter(mut j: Jeu, dt: f64) {
+    if j.dedans.aimant == AUCUN { return }
+    let i = j.dedans.aimant.to_u64()
+    let mien = i == MOI
+    j.dedans.aimant_t = if mien { j.pouvoirs[AIMANT] } else { j.dedans.aimant_t - dt }
+    if j.dedans.aimant_t <= 0.0 || j.autos[i].morte != 0.0 {
+        if mien { j.pouvoirs[AIMANT] = 0.0 }
+        projeter_les_pieces(mut j, i)
+        return
+    }
+    let p = lieu(j, i)
+    j.dedans.prise -= dt
+    if j.dedans.prise <= 0.0 && j.dedans.nb_pieces < PIECES {
+        j.dedans.prise = 0.12
+        attraper(mut j, i)
+    }
+    let u = elan(j, i)
+    let garde: u64 = 0
+    for n in 0..j.dedans.nb_pieces {
+        if !piece_entiere(j, n) { continue }
+        j.dedans.pieces[garde] = j.dedans.pieces[n]
+        garde += 1
+    }
+    j.dedans.nb_pieces = garde
+    for n in 0..garde {
+        let b = corps_de_piece(j, n)
+        let c = j.autos[i].c
+        let rang = (n / 2).to_f64()
+        let vise = std.f64.atan2(c.avant.z, c.avant.x) + (if n % 2 == 0 { 1.0 } else { -1.0 }) * (0.75 + rang * 0.5 + 0.12 * std.f64.sin(j.heure * 3.0 + rang))
+        j.dedans.pieces[n].angle = vise
+        let a = vise
+        let r = j.autos[i].f.caisse[0] / 2.0 + (if j.dedans.pieces[n].auto != AUCUN { 3.6 } else { 2.3 })
+        let but = vec(p.x + std.f64.cos(a) * r, p.y + 0.15 + 0.3 * std.f64.sin(j.heure * 4.0 + n.to_f64()), p.z + std.f64.sin(a) * r)
+        solides.reveiller(mut j.m.corps[b])
+        let k = calcul.vers(7.0, dt)
+        j.m.corps[b].p = plus(j.m.corps[b].p, fois(moins(but, j.m.corps[b].p), k))
+        j.m.corps[b].v = u
+        j.m.corps[b].w = vec(1.5, 2.5, 0.8)
+        j.m.corps[b].perime = 1.0
+    }
+    if garde == 0 || j.heure - j.dedans.perte < 0.5 { return }
+    for v in 0..j.nb_voitures { // qui s'approche se prend la ferraille
+        let x = j.voitures[v].to_u64()
+        if x == i || j.autos[x].morte != 0.0 || !mien && x != MOI { continue }
+        let q = lieu(j, x)
+        let d = a_plat(q, p)
+        if d > j.autos[i].f.caisse[0] / 2.0 + 4.5 || std.f64.abs(q.y - p.y) > 3.0 { continue }
+        j.dedans.perte = j.heure
+        let l = longueur(q.x - p.x, q.z - p.z)
+        let w = elan(j, x)
+        if mien { j.autos[x].heurte = j.heure }
+        projeter(mut j, x, vec(w.x + (q.x - p.x) / l * 9.0, std.f64.max(w.y, 3.0), w.z + (q.z - p.z) / l * 9.0))
+        if x == MOI { abimer(mut j, 0.07) } else { blesser(mut j, x, 20.0) }
+        bruit_de_choc(mut j, 0.9, a_plat(q, lieu(j, MOI)), true)
+        lacher_une_piece(mut j, vec((q.x - p.x) / l * 16.0 + u.x, 5.0, (q.z - p.z) / l * 16.0 + u.z), mien)
+        return
+    }
+}
+
+/// La plus proche de ce qui traîne : une épave, ou un objet qui n'est pas fixé au sol.
+priv fn attraper(mut j: Jeu, i: u64) {
+    let p = lieu(j, i)
+    let choix = PieceAimant { objet: AUCUN, auto: AUCUN, angle: 0.0 }
+    let pres: f64 = 26.0
+    for k in 0..j.nb_objets {
+        let o = j.objets[k]
+        if o.corps == AUCUN || o.casse != 0.0 || o.meche != 0.0 || o.nom == ARBRE || j.livre.modeles[o.nom.to_u64()].masse <= 0.0 || j.livre.modeles[o.nom.to_u64()].masse > 900.0 { continue }
+        if std.f64.abs(o.x - p.x) > 60.0 || j.m.corps[o.corps.to_u64()].masque == 0.0 { continue }
+        let d = ecart(j.m.corps[o.corps.to_u64()].p, p)
+        if d < pres {
+            pres = d
+            choix.objet = k.to_f64()
+        }
+    }
+    for v in 1..j.nb_voitures {
+        let a = j.voitures[v].to_u64()
+        if a == i || j.autos[a].vaincu == 0.0 || j.autos[a].morte < 1.5 || j.autos[a].absente != 0.0 || j.m.corps[corps_de(a)].masque == 0.0 { continue }
+        let d = ecart(lieu(j, a), p)
+        if d < pres {
+            pres = d
+            choix = PieceAimant { objet: AUCUN, auto: a.to_f64(), angle: 0.0 }
+        }
+    }
+    if choix.objet == AUCUN && choix.auto == AUCUN { return }
+    let n = j.dedans.nb_pieces
+    j.dedans.pieces[n] = choix
+    j.dedans.nb_pieces = n + 1
+    let b = corps_de_piece(j, n)
+    j.m.corps[b].masque = 0.0
+    solides.reveiller(mut j.m.corps[b])
+    note(mut j, 300.0 + n.to_f64() * 45.0, 0.1, 0.1, TRIANGLE, 0.0)
+}
+
+priv fn lacher_une_piece(mut j: Jeu, v: solides.Vec3, mien: bool) {
+    if j.dedans.nb_pieces == 0 { return }
+    let n = j.dedans.nb_pieces - 1
+    j.dedans.nb_pieces = n
+    if !piece_entiere(j, n) { return }
+    let b = corps_de_piece(j, n)
+    j.m.corps[b].masque = -1.0
+    j.m.corps[b].v = v
+    j.m.corps[b].perime = 1.0
+    solides.reveiller(mut j.m.corps[b])
+    let o = j.dedans.pieces[n].objet
+    if o == AUCUN || j.livre.modeles[j.objets[o.to_u64()].nom.to_u64()].explose == 0.0 { return }
+    j.objets[o.to_u64()].meche = 0.75 // un baril lancé saute au loin
+    j.objets[o.to_u64()].mien = calcul.vrai(mien)
+}
+
+/// Sans bruit : la partie recommence.
+priv fn lacher_les_pieces(mut j: Jeu) {
+    for n in 0..j.dedans.nb_pieces { if piece_entiere(j, n) { j.m.corps[corps_de_piece(j, n)].masque = -1.0 } }
+    j.dedans.nb_pieces = 0
+    j.dedans.aimant = AUCUN
+}
+
+/// L'aimant lâche tout d'un coup, dans toutes les directions.
+priv fn projeter_les_pieces(mut j: Jeu, i: u64) {
+    let p = lieu(j, i)
+    let u = elan(j, i)
+    let n = j.dedans.nb_pieces
+    for _ in 0..n {
+        let a = j.dedans.pieces[j.dedans.nb_pieces - 1].angle
+        lacher_une_piece(mut j, vec(u.x + std.f64.cos(a) * 27.0, 5.0, u.z + std.f64.sin(a) * 27.0), i == MOI)
+    }
+    j.dedans.aimant = AUCUN
+    if n == 0 { return }
+    bruit_d_explosion(mut j, 0.8, ecart(p, lieu(j, MOI)))
+    onde(mut j, p, teinte(0x5fe3ff))
+    for v in 0..j.nb_voitures {
+        let x = j.voitures[v].to_u64()
+        let q = lieu(j, x)
+        let d = a_plat(q, p)
+        if x == i || j.autos[x].morte != 0.0 || i != MOI && x != MOI || d > 20.0 { continue }
+        let l = longueur(q.x - p.x, q.z - p.z)
+        let w = elan(j, x)
+        if i == MOI { j.autos[x].heurte = j.heure }
+        projeter(mut j, x, vec(w.x + (q.x - p.x) / l * 11.0, 4.0, w.z + (q.z - p.z) / l * 11.0))
+        if x == MOI { abimer(mut j, 0.02 * n.to_f64()) } else { blesser(mut j, x, 6.0 * n.to_f64()) }
+    }
+}
+
+/// Une pièce encaisse à la place de la voiture. Rend la part qui passe quand même.
+priv fn bouclier(mut j: Jeu, i: u64) -> f64 {
+    if j.dedans.aimant != i.to_f64() || j.dedans.nb_pieces == 0 { return 1.0 }
+    if j.heure - j.dedans.perte > 0.4 {
+        j.dedans.perte = j.heure
+        lacher_une_piece(mut j, vec(hasard(mut j, 12.0), 6.0, hasard(mut j, 12.0)), i == MOI)
+    }
+    0.25
+}
+
+// ---------- La frappe ----------
+
+/// Trois obus sur les trois mieux classés, à part celui qui tire.
+priv fn frapper_du_ciel(mut j: Jeu, i: u64) {
+    let pris: [f64; 3] = [AUCUN, AUCUN, AUCUN]
+    for n in 0..3 {
+        let mieux: f64 = -1e9
+        for v in 0..j.nb_voitures {
+            let a = j.voitures[v].to_u64()
+            if a == i || j.autos[a].morte != 0.0 || pris[0] == a.to_f64() || pris[1] == a.to_f64() { continue }
+            let rang = if a == MOI { mon_parcours(j) + 1000.0 } else if j.autos[a].coureur != 0.0 { j.autos[a].parcours + 1000.0 } else { -ecart(lieu(j, a), lieu(j, i)) / 1000.0 }
+            if rang > mieux {
+                mieux = rang
+                pris[n] = a.to_f64()
+            }
+        }
+        if pris[n] == AUCUN { return }
+        for k in 0..6 {
+            if j.dedans.obus[k].t > 0.0 { continue }
+            let vol = 2.0 + 0.6 * n.to_f64()
+            j.dedans.obus[k] = Obus { t: vol, vol, maitre: i.to_f64(), cible: pris[n], but: lieu(j, pris[n].to_u64()) }
+            break
+        }
+    }
+    fanfare(mut j, [880.0, 660.0, 440.0], 0.4, SCIE, 0.12)
+}
+
+/// Le cercle suit sa cible, puis se fige une seconde avant l'impact : on a le temps d'en sortir.
+priv fn tirer(mut j: Jeu, dt: f64) {
+    for k in 0..6 {
+        let o = j.dedans.obus[k]
+        if o.t <= 0.0 { continue }
+        let a = o.cible.to_u64()
+        if o.t > 1.0 {
+            let p = plus(lieu(j, a), fois(elan(j, a), 0.9))
+            j.dedans.obus[k].but = vec(p.x, sol_plat(j, p.x, p.z), p.z)
+        }
+        j.dedans.obus[k].t = o.t - dt
+        if o.t - dt > 0.0 { continue }
+        j.dedans.obus[k].t = 0.0
+        tomber(mut j, j.dedans.obus[k].but, o.maitre.to_u64())
+    }
+}
+
+const RAYON_OBUS: f64 = 8.0
+
+priv fn tomber(mut j: Jeu, p: solides.Vec3, maitre: u64) {
+    let mien = maitre == MOI
+    let loin = a_plat(p, lieu(j, MOI))
+    flamber(mut j, plus(p, vec(0.0, 1.0, 0.0)), 1.4)
+    bruit_d_explosion(mut j, 1.2, loin)
+    j.secousse = std.f64.max(j.secousse, 1.0 / (1.0 + loin * loin / 600.0))
+    for k in 0..j.nb_zombies {
+        let b = zombie_la(j, k)
+        let l = longueur(b.x - p.x, b.z - p.z)
+        if j.zombies[k].vol == 0.0 && l < RAYON_OBUS { faucher(mut j, k, (b.x - p.x) / l * 16.0, (b.z - p.z) / l * 16.0, mien) }
+    }
+    for v in 0..j.nb_voitures {
+        let a = j.voitures[v].to_u64()
+        let q = lieu(j, a)
+        let d = a_plat(q, p)
+        if a == maitre || j.autos[a].morte != 0.0 || d > RAYON_OBUS || q.y - p.y > 8.0 { continue }
+        let l = longueur(q.x - p.x, q.z - p.z)
+        let w = elan(j, a)
+        if mien { j.autos[a].heurte = j.heure }
+        projeter(mut j, a, vec(w.x * 0.4 + (q.x - p.x) / l * 7.0, 8.0, w.z * 0.4 + (q.z - p.z) / l * 7.0))
+        let part = 1.0 - 0.5 * d / RAYON_OBUS
+        if a == MOI { abimer(mut j, 0.3 * part) } else { blesser(mut j, a, 70.0 * part) }
+    }
+}
+
+// ---------- La caisse larguée ----------
+
+/// De temps en temps, une caisse descend du ciel dans sa fumée. Le premier arrivé la prend.
+priv fn larguer(mut j: Jeu, dt: f64) {
+    let n = j.livre.circuits[j.carte].nb_largages / 2
+    if n == 0 || j.r.temps_largage == 0.0 || j.partie.finie != 0.0 { return }
+    j.dedans.ct -= dt
+    if j.dedans.caisse == L_ATTEND {
+        if j.dedans.ct > 0.0 { return }
+        let k = (tirage(mut j) * (n.to_f64() - 0.001)).to_u64()
+        if k.to_f64() == j.dedans.place { k = (k + 1) % n } // jamais deux fois de suite au même endroit
+        let bons: [f64; 5] = [NITRO.to_f64(), LUNE.to_f64(), LOURD.to_f64(), EXPLOSIF.to_f64(), PANNE.to_f64()]
+        j.dedans.place = k.to_f64()
+        j.dedans.cx = j.livre.circuits[j.carte].largages[k * 2]
+        j.dedans.cz = j.livre.circuits[j.carte].largages[k * 2 + 1]
+        j.dedans.quoi = bons[(tirage(mut j) * 4.999).to_u64()]
+        j.dedans.caisse = L_TOMBE
+        j.dedans.ct = CHUTE
+        dire(mut j, P_LARGUEE, 0.0, 0.0, 0.0, 1.2, false)
+        note(mut j, 988.0, 0.3, 0.15, TRIANGLE, 0.0)
+        note(mut j, 1319.0, 0.4, 0.15, TRIANGLE, 0.15)
+    }
+    let sol = sol_plat(j, j.dedans.cx, j.dedans.cz)
+    let tombe = j.dedans.caisse == L_TOMBE
+    j.dedans.cy = sol + (if tombe { std.f64.max(0.0, j.dedans.ct) * 8.0 } else { 0.0 })
+    let loin = std.f64.hypot(lieu(j, MOI).x - j.dedans.cx, lieu(j, MOI).z - j.dedans.cz)
+    if loin < 420.0 && chance(mut j, dt * 16.0) { jeter(mut j, vec(j.dedans.cx + hasard(mut j, 0.6), sol + 1.0, j.dedans.cz + hasard(mut j, 0.6)), vec(hasard(mut j, 0.8), 9.0 + tirage(mut j) * 5.0, hasard(mut j, 0.8)), teinte(FUMEE), 1.8, 3.2, 0.0, 2.6) }
+    if tombe {
+        if j.dedans.ct > 0.0 { return }
+        j.dedans.caisse = L_POSEE
+        j.dedans.ct = 32.0
+        bruit_de_choc(mut j, 0.5, loin, false)
+        return
+    }
+    if j.dedans.ct <= 0.0 { // personne n'en a voulu
+        ranger_la_caisse(mut j)
+        return
+    }
+    for v in 0..j.nb_voitures {
+        let a = j.voitures[v].to_u64()
+        let p = lieu(j, a)
+        if j.autos[a].morte != 0.0 || std.f64.hypot(p.x - j.dedans.cx, p.z - j.dedans.cz) > 4.2 || std.f64.abs(p.y - sol) > 4.0 { continue }
+        ranger_la_caisse(mut j)
+        prendre_la_caisse(mut j, a)
+        return
+    }
+}
+
+priv fn ranger_la_caisse(mut j: Jeu) {
+    j.dedans.caisse = L_ATTEND
+    j.dedans.ct = j.r.temps_largage
+}
+
+/// Pour moi, un pouvoir de caisson deux fois plus long ; pour un rival, du neuf et du turbo.
+priv fn prendre_la_caisse(mut j: Jeu, a: u64) {
+    if a == MOI {
+        let k = j.dedans.quoi.to_u64()
+        ouvrir(mut j, k)
+        j.pouvoirs[k] *= 2.0
+        return
+    }
+    j.autos[a].vie = std.f64.min(1.0, j.autos[a].vie + 0.4)
+    j.dedans.dopes[a] = 14.0
+    dire(mut j, P_CAISSE_PRISE, j.autos[a].f.nom, 0.0, 0.0, 1.2, false)
+}
+
+// ---------- Les rivaux aussi ----------
+
+/// Deux au plus vont chercher la caisse, et deux au plus chassent le convoi. Ceux qui courent pour gagner restent sur la route.
+priv fn envoyer_des_rivaux(mut j: Jeu) {
+    let compte: [f64; 3] = [0.0, 0.0, 0.0]
+    let portee = if j.livre.circuits[j.carte].ville != 0.0 { 75.0 } else { 150.0 }
+    for v in 1..j.nb_voitures {
+        let i = j.voitures[v].to_u64()
+        let q = j.dedans.quetes[i]
+        j.dedans.quete_t[i] -= 0.5
+        if q == 0.0 { continue }
+        let fini = j.dedans.quete_t[i] <= 0.0 || j.autos[i].morte != 0.0 || j.autos[i].fige > 3.0 || q == Q_CAISSE && j.dedans.caisse == L_ATTEND || q == Q_CONVOI && j.dedans.convoi != C_ROULE
+        if fini { reprendre_la_route(mut j, i) } else { compte[q.to_u64()] += 1.0 }
+    }
+    for v in 1..j.nb_voitures {
+        let i = j.voitures[v].to_u64()
+        let k = j.autos[i].f.caractere
+        if j.dedans.quetes[i] != 0.0 || j.dedans.quete_t[i] > 0.0 || j.autos[i].morte != 0.0 || j.autos[i].coureur != 0.0 || k == pilotes.KAMIKAZE || k == pilotes.PILOTE || j.autos[i].c.au_sol == 0.0 { continue }
+        let p = lieu(j, i)
+        let caisse = std.f64.hypot(p.x - j.dedans.cx, p.z - j.dedans.cz)
+        let convoi = std.f64.hypot(p.x - j.dedans.x, p.z - j.dedans.z)
+        let q = if j.dedans.caisse != L_ATTEND && caisse < portee && compte[1] < 2.0 { Q_CAISSE } else if j.dedans.convoi == C_ROULE && convoi < portee && compte[2] < 2.0 && k != FROUSSARD && j.dedans.t > 20.0 { Q_CONVOI } else { 0.0 }
+        if q == 0.0 { continue }
+        j.dedans.quetes[i] = q
+        j.dedans.quete_t[i] = 20.0
+        compte[q.to_u64()] += 1.0
+    }
+}
+
+priv fn reprendre_la_route(mut j: Jeu, i: u64) {
+    let p = lieu(j, i)
+    j.dedans.quetes[i] = 0.0
+    j.dedans.quete_t[i] = 12.0
+    j.autos[i].piste = AUCUN
+    j.autos[i].etape = etape_ici(j, p.x, p.z)
+}
+
+/// Ce qu'un rival en quête fait de son volant.
+priv fn poursuivre_sa_quete(mut j: Jeu, i: u64) {
+    let q = j.dedans.quetes[i]
+    if q == Q_CAISSE { viser_un_point(mut j, i, j.dedans.cx, j.dedans.cz, 27.0) } else if q == Q_CONVOI {
+        let t = std.f64.min(1.5, std.f64.hypot(lieu(j, i).x - j.dedans.x, lieu(j, i).z - j.dedans.z) / 28.0) * j.r.allure_convoi
+        viser_un_point(mut j, i, j.dedans.x + std.f64.cos(j.dedans.cap) * t, j.dedans.z - std.f64.sin(j.dedans.cap) * t, 28.0)
+    }
+}
+
+// ---------- Les nids ----------
+
+priv fn nid_en_vue(j: Jeu) -> f64 { objet_en_vue(j, NID, 200.0) }
+
+/// Le plus proche de moi de cette sorte, encore entier.
+priv fn objet_en_vue(j: Jeu, sorte: f64, portee: f64) -> f64 {
+    let p = lieu(j, MOI)
+    let choix = AUCUN
+    let pres: f64 = portee
+    for k in 0..j.nb_objets {
+        if j.objets[k].nom != sorte || j.objets[k].casse != 0.0 { continue }
+        let d = std.f64.hypot(j.objets[k].x - p.x, j.objets[k].z - p.z)
+        if d < pres {
+            pres = d
+            choix = k.to_f64()
+        }
+    }
+    choix
+}
+
+/// Le dernier colosse garde les nids : il attend à côté du plus proche. Rend faux s'il n'a rien à garder.
+priv fn monter_la_garde(mut j: Jeu, k: u64, dt: f64) -> bool {
+    if j.partie.mission == BOSS || j.partie.garage != 0.0 || j.partie.edition != 0.0 || j.partie.lancee == 0.0 { return false }
+    let n = nid_en_vue(j)
+    if n == AUCUN { return false }
+    let o = j.objets[n.to_u64()]
+    if j.colosses[k].absent == 0.0 { return std.f64.hypot(j.colosses[k].b.x - o.x, j.colosses[k].b.z - o.z) < 90.0 }
+    j.colosses[k].b.t -= dt
+    if j.colosses[k].b.t > 0.0 { return true }
+    let p = lieu(j, MOI)
+    let l = longueur(p.x - o.x, p.z - o.z)
+    if l < 90.0 { return true } // pas sous mes yeux
+    j.colosses[k].b.x = o.x + (p.x - o.x) / l * 10.0
+    j.colosses[k].b.z = o.z + (p.z - o.z) / l * 10.0
+    j.colosses[k].b.cap = std.f64.atan2(-(p.z - o.z), p.x - o.x)
+    j.colosses[k].b.etat = foule.MARCHE
+    j.colosses[k].b.repos = 1.0
+    j.colosses[k].b.bras = 0.0
+    j.colosses[k].vie = 1.0
+    j.colosses[k].absent = 0.0
+    true
+}
+
+/// Un nid rasé remplit d'un coup la jauge de ma voiture ; sans pouvoir à charger, il la répare.
+priv fn raser(mut j: Jeu) {
+    let plein = remplir(mut j, j.r.score_special)
+    if !plein { soigner(mut j, 0.5) }
+    gagner(mut j, G_CASSE, 3.0, 250.0, T_NID, calcul.vrai(plein), 0.0)
+}

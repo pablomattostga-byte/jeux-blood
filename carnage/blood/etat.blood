@@ -44,6 +44,8 @@ pub const FEUILLU: f64 = 17.0
 pub const HORDE: f64 = 18.0
 pub const SABLIER: f64 = 19.0
 pub const CAISSON: f64 = 20.0
+pub const NID: f64 = 26.0
+pub const BARRAGE: f64 = 27.0
 
 // Les pouvoirs : ceux des caissons (`POUVOIRS`), puis ceux des voitures (`SPECIAUX`) à partir de 7.
 pub const NITRO: u64 = 0
@@ -68,6 +70,10 @@ pub const MACHOIRES: u64 = 17
 pub const FEU: u64 = 18
 pub const CORTEGE: u64 = 19
 pub const BOULET: u64 = 20
+// Ceux du convoi, pour qui le détruit.
+pub const ESCORTE: u64 = 21
+pub const AIMANT: u64 = 22
+pub const FRAPPE: u64 = 23
 
 // Les caractères, dans l'ordre de `CARACTERES` (monde.js) ; les missions.
 pub const EN_CHEF: f64 = 0.0
@@ -176,6 +182,13 @@ pub struct Reglages {
     pub vie_boss: f64
     pub allure_boss: f64
     pub coup_boss: f64
+    pub vie_convoi: f64
+    pub allure_convoi: f64
+    pub assaut_convoi: f64
+    pub credit_convoi: f64
+    pub gain_convoi: f64
+    pub gain_passage: f64
+    pub temps_largage: f64
     pub gonfles: f64
     pub brouillard: f64
     pub hurleurs: f64
@@ -419,13 +432,18 @@ pub struct Circuit {
     pub debris: [Piece; 6]
     pub nb_bassins: u64
     pub bassins: [terrain.Bassin; 3]
+    /// La boucle du convoi, puis les endroits où tombe la caisse : des x et des z.
+    pub nb_ronde: u64
+    pub ronde: [f64; 48]
+    pub nb_largages: u64
+    pub largages: [f64; 16]
 }
 
 @repr(C)
 pub struct Livre {
     pub vehicules: [Fiche; 14]
     pub rivaux: [Fiche; 10]
-    pub modeles: [Modele; 26]
+    pub modeles: [Modele; 28]
     pub genres: [Genre; 8]
     pub caracteres: [pilotes.Caractere; 8]
     pub primes: [f64; 8]
@@ -438,8 +456,8 @@ pub struct Livre {
     /// Ce que chaque niveau multiplie : vitesse, accélération, coup, dégâts.
     pub par: [f64; 4]
     /// Durée et couleur de chaque pouvoir ; 0 : effet immédiat.
-    pub durees: [f64; 21]
-    pub couleurs: [f64; 21]
+    pub durees: [f64; 24]
+    pub couleurs: [f64; 24]
     /// Les turbos : couleur, durée, secondes et points, pour les paliers 0 à 3.
     pub paliers: [f64; 16]
     /// La couleur et le métal de chaque peinture : d'abord les cinq à gagner, puis les libres.
@@ -901,6 +919,83 @@ pub struct Echo {
 }
 
 @repr(C)
+@derive(Copy)
+pub struct Moto {
+    pub x: f64
+    pub y: f64
+    pub z: f64
+    pub cap: f64
+    /// Avant de pouvoir foncer de nouveau.
+    pub repos: f64
+    pub penche: f64
+}
+
+/// Ce que l'aimant tient : un objet, ou l'épave d'une voiture.
+@repr(C)
+@derive(Copy)
+pub struct PieceAimant {
+    pub objet: f64
+    pub auto: f64
+    pub angle: f64
+}
+
+/// Un obus qui tombe. `t` : ce qui reste avant l'impact ; 0 : aucun.
+@repr(C)
+@derive(Copy)
+pub struct Obus {
+    pub t: f64
+    pub vol: f64
+    pub maitre: f64
+    pub cible: f64
+    pub but: solides.Vec3
+}
+
+/// Ce qui se passe au milieu de la carte (interieur.blood).
+@repr(C)
+pub struct Interieur {
+    pub convoi: f64
+    pub x: f64
+    pub y: f64
+    pub z: f64
+    pub cap: f64
+    pub pente: f64
+    pub vie: f64
+    pub rang: f64
+    pub coup: f64
+    pub recu: f64
+    pub force: f64
+    pub de: f64
+    /// Le dernier qui l'a touché.
+    pub frappeur: f64
+    pub t: f64
+    pub caisse: f64
+    pub cx: f64
+    pub cy: f64
+    pub cz: f64
+    pub ct: f64
+    pub quoi: f64
+    pub place: f64
+    /// Ce que le joueur a déjà croisé cette partie : le convoi, un nid, un barrage.
+    pub vus: [f64; 3]
+    /// À qui obéissent les motos ; -1 : personne.
+    pub escorte: f64
+    pub escorte_t: f64
+    pub motos: [Moto; 2]
+    pub aimant: f64
+    pub aimant_t: f64
+    pub prise: f64
+    pub perte: f64
+    pub nb_pieces: u64
+    pub pieces: [PieceAimant; 8]
+    pub obus: [Obus; 6]
+    /// Par voiture : ce qu'elle va chercher, pour combien de temps, et son turbo de caisse.
+    pub quetes: [f64; 12]
+    pub quete_t: [f64; 12]
+    pub dopes: [f64; 12]
+    pub tic: f64
+}
+
+@repr(C)
 pub struct Jeu {
     pub graine: u32
     pub reserve: u32
@@ -946,7 +1041,7 @@ pub struct Jeu {
     pub barile: f64
     pub tic: f64
     pub tinte: f64
-    pub pouvoirs: [f64; 21]
+    pub pouvoirs: [f64; 24]
     /// Ma voiture, avant de devenir un poids lourd.
     pub leger: Fiche
     pub attente: [f64; 8]
@@ -963,6 +1058,7 @@ pub struct Jeu {
     pub zombies: [Zombie; 150]
     pub colosses: [Colosse; 4]
     pub boss: Boss
+    pub dedans: Interieur
     /// Le champ de blé, par carrés de 3 m : 0 rien, 1 debout, 2 couché ; il change de `coupe` à chaque carré.
     pub ble: [u32; 10000]
     pub nb_flammes: u64

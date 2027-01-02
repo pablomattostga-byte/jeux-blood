@@ -1,7 +1,7 @@
 // Ce qui se lit et se touche : compteurs, garage, commandes, réglages, éditeur. Aucune règle ici.
 import { REGLAGES } from './reglages.js';
 import { CONSEILS, DUREE_CONSEIL, SURNOMS, conseiller, cleDefi } from './carriere.js';
-import { VEHICULES, CARACTERES, TYPES, POUVOIRS, SPECIAUX, CIRCUITS, ATELIER, NIVEAUX, CHEF_DES, CHEFS, PEINTURES, ZOMBIES } from './monde.js';
+import { VEHICULES, CARACTERES, TYPES, POUVOIRS, SPECIAUX, CONVOI, CIRCUITS, ATELIER, NIVEAUX, CHEF_DES, CHEFS, PEINTURES, ZOMBIES } from './monde.js';
 import {
   brancher, borne, memoire, R, origine, base, pouvoirs, etat, capRoute, hauteur, NEUTRE, moi, chef, rivaux, boss, remettre, objets, asseoir, ajouts, retraits, poserObjet, oterObjet,
   partie, progres, beta, BUTS, viser3, tousFaits, primeRival, peinturePermise, peindre, garderProgres, missionOuverte, megaOuvert, depotProche, commencer, prixReparation, reparable, payerReparation, cloturer, aMoi, niveau, niveauSuivant, essayer, voiture, choisirVoiture, acheter, prixPiece,
@@ -111,7 +111,7 @@ $('rejouer').onclick = e => { pleinEcran(); demarrer(); lireCommandes(); e.curre
 function afficher() { // à chaque image
   if (!partie.garage) tableau();
   vibrer();
-  ecrire('pouvoirs', Object.keys(pouvoirs).map(k => `${(POUVOIRS[k] ?? SPECIAUX[k]).nom} ${Math.ceil(pouvoirs[k])}`).join('\n'));
+  ecrire('pouvoirs', Object.keys(pouvoirs).map(k => `${(POUVOIRS[k] ?? SPECIAUX[k] ?? CONVOI[k]).nom} ${Math.ceil(pouvoirs[k])}`).join('\n'));
   const s = SPECIAUX[moi.profil.special], plein = s ? pouvoirs[moi.profil.special] ? 'actif' : chargee() ? 'pret' : Math.floor(partie.jauge / R.scoreSpecial * 100) : 'sans';
   if (ecrits.special !== plein + s?.court) { // l'anneau se remplit avec le score
     ecrits.special = plein + s?.court; $('special').hidden = !s; $('special').className = plein === +plein ? '' : plein;
