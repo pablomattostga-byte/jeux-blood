@@ -357,6 +357,14 @@ priv fn orienter(mut c: Corps) {
 
 priv fn vitesse_en(c: Corps, p: Vec3) -> Vec3 { plus(c.v, croix(c.w, moins(p, c.p))) }
 
+/// À quelle vitesse les deux corps du contact `k` se rentrent dedans.
+pub fn impact(m: Monde, k: u64) -> f64 {
+    let c = m.contacts[k]
+    let a = m.corps[c.i.to_u64()]
+    let b = m.corps[c.j.to_u64()]
+    scalaire(c.n, moins(vitesse_en(a, plus(a.p, c.ri)), vitesse_en(b, plus(b.p, c.rj))))
+}
+
 /// Un coup à cet endroit, compté depuis le centre du corps. Il réveille.
 pub fn frapper(mut c: Corps, coup: Vec3, ou: Vec3) {
     if c.genre != LIBRE { return }

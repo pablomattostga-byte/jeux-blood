@@ -1,0 +1,652 @@
+/// Les voitures : leur forme et leur poids, qui court et à quel rôle, où les poser, et ce que la conduite donne à voir.
+/// L'avant est +x, la droite +z.
+namespace regles
+
+/// À quoi appartient une forme : les dalles des passerelles, et les caisses des rivaux (pour pouvoir leur passer dessus).
+pub const DALLES: f64 = 2.0
+pub const RIVALE: f64 = 4.0
+const REPOS: f64 = 0.47
+
+priv fn corps_de(i: u64) -> u64 { i + 1 }
+priv fn lieu(j: Jeu, i: u64) -> solides.Vec3 { j.m.corps[i + 1].p }
+priv fn elan(j: Jeu, i: u64) -> solides.Vec3 { j.m.corps[i + 1].v }
+/// Là où on la voit, entre deux pas de physique.
+priv fn vue(j: Jeu, i: u64) -> solides.Vec3 { j.m.corps[i + 1].vu_p }
+priv fn grand(j: Jeu, i: u64) -> bool { j.autos[i].f.caractere == EN_CHEF }
+
+/// Le palier de difficulté ; l'arène est aussi dure que le dernier circuit.
+pub fn palier(j: Jeu) -> f64 { std.f64.min(j.progres.circuit, (CHEFS - 1).to_f64()) + 2.0 * j.progres.niveau }
+pub fn pesanteur(j: Jeu) -> f64 { j.r.gravite * (if j.pouvoirs[LUNE] > 0.0 { 0.4 } else { 1.0 }) }
+priv fn actif(j: Jeu, pouvoir: u64) -> bool { j.pouvoirs[pouvoir] != 0.0 }
+
+// ---------- Les corps : une place prise, une place rendue ----------
+
+/// Fait entrer un corps dans le monde, à la suite des autres.
+priv fn entrer(mut j: Jeu, c: u64) {
+    j.m.corps[c].depuis = j.heure
+    j.m.ordre[j.m.nb] = c.to_u32()
+    j.m.nb += 1
+}
+
+priv fn sortir_du_monde(mut j: Jeu, c: u64) {
+    let garde: u64 = 0
+    for k in 0..j.m.nb {
+        let i = j.m.ordre[k]
+        if i.to_u64() == c { continue }
+        j.m.ordre[garde] = i
+        garde += 1
+    }
+    j.m.nb = garde
+    j.m.corps[c].pres = 0.0
+}
+
+/// Remet un corps à neuf, immobile et sans forme. `masse` nulle : rien ne le bouge.
+priv fn corps_neuf(mut j: Jeu, c: u64, masse: f64, freine_v: f64, freine_w: f64) {
+    let zero = vec(0.0, 0.0, 0.0)
+    j.m.corps[c].p = zero
+    j.m.corps[c].q = droit()
+    j.m.corps[c].v = zero
+    j.m.corps[c].w = zero
+    j.m.corps[c].p0 = zero
+    j.m.corps[c].q0 = droit()
+    j.m.corps[c].vu_p = zero
+    j.m.corps[c].vu_q = droit()
+    j.m.corps[c].masse = masse
+    j.m.corps[c].genre = if masse > 0.0 { solides.LIBRE } else { solides.FIXE }
+    j.m.corps[c].sommeil = solides.EVEILLE
+    j.m.corps[c].peut_dormir = 1.0
+    j.m.corps[c].lim_vitesse = 0.1
+    j.m.corps[c].lim_temps = 1.0
+    j.m.corps[c].garde_v = std.f64.pow(1.0 - freine_v, PAS)
+    j.m.corps[c].garde_w = std.f64.pow(1.0 - freine_w, PAS)
+    j.m.corps[c].groupe = 1.0
+    j.m.corps[c].masque = -1.0
+    j.m.corps[c].pres = 0.0
+    j.m.corps[c].dalle = 0.0
+    j.m.corps[c].reveil = 0.0
+    j.m.corps[c].nb_formes = 0.0
+    j.m.corps[c].relief = 0.0
+    j.m.corps[c].nom = j.noms
+    j.m.corps[c].perime = 1.0
+    j.noms += 1.0
+}
+
+/// Ajoute une boîte au corps : ses demi-tailles, sa place et sa pose. Il faudra ensuite le `peser`.
+priv fn boite(mut j: Jeu, c: u64, demi: solides.Vec3, place: solides.Vec3, pose: solides.Quat, groupe: f64, masque: f64) {
+    let k = j.m.corps[c].nb_formes.to_u64()
+    j.m.formes[c * 9 + k].demi = demi
+    j.m.formes[c * 9 + k].place = place
+    j.m.formes[c * 9 + k].pose = pose
+    j.m.formes[c * 9 + k].rayon = 0.0
+    j.m.formes[c * 9 + k].groupe = groupe
+    j.m.formes[c * 9 + k].masque = masque
+    j.m.corps[c].nb_formes += 1.0
+}
+
+/// Ses formes sont posées : ce qu'elles pèsent, et la place qu'elles prennent.
+priv fn finir_corps(mut j: Jeu, c: u64) {
+    solides.former(mut j.m, c)
+    solides.peser(mut j.m, c)
+    j.m.corps[c].perime = 1.0
+}
+
+// ---------- La forme d'une voiture ----------
+
+/// Lui donne la forme, le poids et le caractère d'un véhicule.
+priv fn habiller(mut j: Jeu, i: u64, f: Fiche) {
+    let l = f.caisse[0]
+    let h = f.caisse[1]
+    let e = f.caisse[2]
+    let cl = f.cabine[0]
+    let ch = f.cabine[1]
+    let ce = f.cabine[2]
+    let cx = f.cabine[3]
+    let y = h / 2.0 - 0.2
+    let cy = h - 0.2 + ch / 2.0 - 0.02
+    let c = corps_de(i)
+    j.autos[i].f = f.clone()
+    j.m.corps[c].nb_formes = 0.0
+    j.m.corps[c].masse = 1000.0 * f.profil.masse
+    boite(mut j, c, vec(l / 2.0, h / 2.0, e / 2.0), vec(0.0, y, 0.0), droit(), 1.0, -1.0)
+    // les hautes : leur cabine ne reste pas coincée sous le début d'une passerelle
+    boite(mut j, c, vec(cl / 2.0, ch / 2.0, ce / 2.0), vec(cx, cy, 0.0), droit(), 1.0, if h + ch > 2.0 { -1.0 - DALLES } else { -1.0 })
+    finir_corps(mut j, c)
+    j.autos[i].caisses[0] = solides.Caisse { centre: vec(0.0, (h - 0.75) / 2.0, 0.0), demi: vec(l / 2.0, (h + 0.35) / 2.0, e / 2.0 + 0.1) }
+    j.autos[i].caisses[1] = solides.Caisse { centre: vec(cx, cy, 0.0), demi: vec(cl / 2.0, ch / 2.0, ce / 2.0) }
+    for k in 0..4 {
+        j.m.vehicules[i].roues[k].attache = vec((if k < 2 { 1.0 } else { -1.0 }) * (l / 2.0 - 0.68), 0.07, (if k % 2 == 1 { 1.0 } else { -1.0 }) * (e / 2.0 - 0.02))
+    }
+    tole(mut j, VETIR, i)
+}
+
+/// La voiture d'un chef, comme adversaire : toute montée, et bien plus dure.
+priv fn du_chef(j: Jeu, circuit: f64) -> Fiche {
+    let k: u64 = 0
+    while j.livre.vehicules[k].trophee != circuit { k += 1 }
+    en_chef(j, k, k)
+}
+
+/// Le véhicule `k`, avec ce que vaut le chef du véhicule `force`.
+priv fn en_chef(j: Jeu, k: u64, force: u64) -> Fiche {
+    let f = j.livre.vehicules[k].clone()
+    f.profil.masse = j.livre.vehicules[force].masse_chef
+    f.solidite = j.livre.vehicules[force].solidite
+    f.allure = j.livre.vehicules[force].allure
+    f.caractere = EN_CHEF
+    f.niveaux = [3.0, 3.0, 3.0]
+    f
+}
+
+priv fn creer_voiture(mut j: Jeu, i: u64, f: Fiche) {
+    let c = corps_de(i)
+    corps_neuf(mut j, c, 1000.0, 0.01, 0.25)
+    j.m.corps[c].peut_dormir = 0.0
+    if i != MOI { j.m.corps[c].groupe = RIVALE }
+    j.m.vehicules[i].corps = c.to_f64()
+    for k in 0..4 {
+        j.m.vehicules[i].roues[k].rayon = RAYON
+        j.m.vehicules[i].roues[k].repos = REPOS
+        j.m.vehicules[i].roues[k].course = 0.4
+        j.m.vehicules[i].roues[k].sol = AUCUN
+        j.m.vehicules[i].roues[k].pose = droit()
+        j.m.vehicules[i].roues[k].libre = -35.0 // elles tournent dans le vide
+    }
+    entrer(mut j, c)
+    j.avant[j.nb_avant] = i.to_u32()
+    j.nb_avant += 1
+    j.autos[i].vie = 1.0
+    j.autos[i].c.touche = -1.0
+    j.autos[i].cogne = -9.0
+    j.autos[i].heurte = -9.0
+    j.autos[i].ecrasee = -9.0
+    j.autos[i].coup = -9.0
+    j.autos[i].sens_route = 1.0
+    j.autos[i].sens_piste = 1.0
+    j.autos[i].piste = AUCUN
+    j.autos[i].pique = 0.0
+    j.autos[i].proie = AUCUN
+    j.autos[i].remise = -99.0
+    habiller(mut j, i, f)
+}
+
+/// Une fois pour toutes, au chargement de la page : les douze voitures entrent dans le monde.
+priv fn creer_voitures(mut j: Jeu) {
+    creer_voiture(mut j, MOI, j.livre.vehicules[0].clone())
+    creer_voiture(mut j, CHEF, du_chef(j, 0.0))
+    for k in 0..10 { creer_voiture(mut j, k + 2, j.livre.rivaux[k].clone()) }
+    j.avant[j.nb_avant] = CONDUITE
+    j.nb_avant += 1
+    for i in 0..TROUPE { j.voitures[i] = i.to_u32() }
+    j.nb_voitures = TROUPE
+}
+
+/// La place, dans `avant`, de tout ce que font les conducteurs.
+const CONDUITE: u32 = 99
+
+// ---------- Qui court ----------
+
+/// Le numéro d'un rôle : 0, la voiture telle quelle ; ne la rhabille que s'il change.
+priv fn jouer(mut j: Jeu, i: u64, role: f64, f: Fiche) {
+    if j.autos[i].role == role { return }
+    j.autos[i].role = role
+    habiller(mut j, i, f)
+}
+
+priv fn origine(j: Jeu, i: u64) -> Fiche { if i == CHEF { du_chef(j, 0.0) } else { j.livre.rivaux[i - 2].clone() } }
+
+priv fn mastodonte(j: Jeu) -> u64 {
+    for k in 0..14 { if j.livre.vehicules[k].special == (PIETINEMENT - PROPRES).to_f64() { return k } }
+    0
+}
+
+/// Au départ : qui court, et combien c'est dur. Une seule voiture de chaque, la mienne comprise ;
+/// au volant de celle du chef, j'affronte celui du circuit suivant.
+priv fn recruter(mut j: Jeu) {
+    let c = std.f64.min(j.progres.circuit, (CHEFS - 1).to_f64())
+    let mission = j.partie.mission
+    let mien = j.autos[MOI].f.nom
+    let trophee = j.autos[MOI].f.trophee
+    let rival = if mission == AUCUN && j.partie.essai == 0.0 { j.progres.rival } else { AUCUN }
+    let arene = j.livre.circuits[j.carte].arene > 0.0
+    let p = palier(j)
+    let rang = p.to_u64()
+    j.agressivite = j.livre.durete[rang]
+    j.allure = j.livre.durete[10 + rang]
+    j.solidite = j.livre.durete[20 + rang]
+    j.brutalite = j.livre.durete[30 + rang]
+    j.degats = j.livre.durete[40 + rang]
+    for i in 1..TROUPE {
+        let k = if !arene { AUCUN } else if i == CHEF { 0.0 } else if i >= TROUPE - 3 { (i + 4 - TROUPE).to_f64() } else { AUCUN }
+        j.autos[i].rival = 0.0
+        if k != AUCUN { // ils sont quatre : chacun tient moins longtemps
+            let pris = trophee == k
+            let f = du_chef(j, k)
+            if pris {
+                let g = en_chef(j, mastodonte(j), f.nom.to_u64())
+                g.special = AUCUN
+                f = g.clone()
+            }
+            f.solidite *= 0.6
+            jouer(mut j, i, 100.0 + k * 2.0 + calcul.vrai(pris), f)
+        } else if i == CHEF {
+            let q = if trophee == c { (c + 1.0) % CHEFS.to_f64() } else { c }
+            jouer(mut j, i, 200.0 + q, du_chef(j, q))
+        } else if rival != AUCUN && rival == j.livre.rivaux[i - 2].nom && rival != mien {
+            j.autos[i].rival = j.progres.force
+            jouer(mut j, i, 300.0 + j.progres.force, affuter(j.livre.rivaux[i - 2], j.progres.force))
+        } else {
+            jouer(mut j, i, 0.0, origine(j, i))
+        }
+        let des = if i != CHEF { j.autos[i].f.des } else if mission == TETE { 0.0 } else { j.livre.chef_des }
+        let absente = if arene { k == AUCUN } else { j.autos[i].rival == 0.0 && p < des || j.autos[i].f.nom == mien }
+        presenter(mut j, i, !absente)
+    }
+    j.partie.nb_renforts = 0
+    if arene {
+        let ensemble = j.livre.circuits[j.carte].ensemble.to_u64()
+        for k in ensemble..CHEFS { en_renfort(mut j, if k == 0 { CHEF } else { TROUPE - 4 + k }) }
+    } else if mission == AUCUN && j.partie.survie == 0.0 { // ceux d'un palier plus haut, en retard
+        let place = j.livre.circuits[j.carte].renforts.to_u64()
+        for i in 2..TROUPE {
+            if j.partie.nb_renforts < place && j.autos[i].absente != 0.0 && j.autos[i].f.nom != mien { en_renfort(mut j, i) }
+        }
+    }
+    for k in 0..j.partie.nb_renforts { presenter(mut j, j.partie.renforts[k].to_u64(), false) }
+    j.nb_voitures = 1
+    for i in 1..TROUPE { if j.autos[i].absente == 0.0 { courir(mut j, i) } }
+}
+
+priv fn en_renfort(mut j: Jeu, i: u64) {
+    j.partie.renforts[j.partie.nb_renforts] = i.to_f64()
+    j.partie.nb_renforts += 1
+}
+
+priv fn courir(mut j: Jeu, i: u64) {
+    j.voitures[j.nb_voitures] = i.to_u32()
+    j.nb_voitures += 1
+}
+
+/// La fait entrer dans le monde, ou l'en retire.
+priv fn presenter(mut j: Jeu, i: u64, oui: bool) {
+    if oui == (j.autos[i].absente != 0.0) {
+        if oui {
+            entrer(mut j, corps_de(i))
+            j.avant[j.nb_avant] = i.to_u32()
+            j.nb_avant += 1
+        } else {
+            sortir_du_monde(mut j, corps_de(i))
+            let garde: u64 = 0
+            for k in 0..j.nb_avant {
+                let a = j.avant[k]
+                if a.to_u64() == i { continue }
+                j.avant[garde] = a
+                garde += 1
+            }
+            j.nb_avant = garde
+        }
+    }
+    j.autos[i].absente = calcul.vrai(!oui)
+}
+
+/// Un rival de plus entre en course, devant.
+priv fn renforcer(mut j: Jeu) {
+    let i = j.partie.renforts[0].to_u64()
+    for k in 1..j.partie.nb_renforts { j.partie.renforts[k - 1] = j.partie.renforts[k] }
+    j.partie.nb_renforts -= 1
+    presenter(mut j, i, true)
+    courir(mut j, i)
+    renaitre_loin(mut j, i, 1.0)
+    j.partie.restants += 1.0
+    j.partie.arrivee = j.partie.duree
+    dire(mut j, P_RENFORT, j.autos[i].f.nom, 0.0, 0.0, 1.5, true)
+    note(mut j, 196.0, 0.3, 0.3, SCIE, 0.0)
+    note(mut j, 262.0, 0.4, 0.3, SCIE, 0.15)
+}
+
+/// Sa place parmi celles qui courent, ou -1.
+priv fn place_en_course(j: Jeu, i: u64) -> f64 {
+    for k in 0..j.nb_voitures { if j.voitures[k].to_u64() == i { return k.to_f64() } }
+    AUCUN
+}
+
+// ---------- La poser quelque part ----------
+
+priv fn oublier_figures(mut a: conduite.Auto) {
+    a.figure = 0.0
+    a.faites = [0.0; 4]
+}
+
+priv fn placer(mut j: Jeu, i: u64, x: f64, z: f64, cap: f64, y: f64) {
+    let zero = vec(0.0, 0.0, 0.0)
+    let c = corps_de(i)
+    j.m.corps[c].p = vec(x, std.f64.max(y, terrain.hauteur(j.terrains[j.carte], x, z)) + 1.3, z)
+    j.m.corps[c].q = incliner(0.0, cap, 0.0)
+    j.m.corps[c].v = zero
+    j.m.corps[c].w = zero
+    j.autos[i].c.prevue = zero
+    j.autos[i].c.temps_air = 0.0
+    j.autos[i].c.temps_dos = 0.0
+    j.autos[i].c.charge = 0.0
+    j.autos[i].c.palier = 0.0
+    j.autos[i].c.turbo = 0.0
+    j.autos[i].c.sortie = 0.0
+    j.autos[i].c.sens = 0.0
+    j.autos[i].c.travers = 0.0
+    j.autos[i].c.temps_sol = 0.0
+    j.autos[i].c.demande = 0.0
+    j.autos[i].c.saute = 0.0
+    j.autos[i].c.touche = -1.0
+    oublier_figures(mut j.autos[i].c)
+}
+
+priv fn sol_ici(j: Jeu, x: f64, z: f64, alt: f64) -> f64 { terrain.sol(j.terrains[j.carte], x, z, alt) }
+priv fn sol_plat(j: Jeu, x: f64, z: f64) -> f64 { sol_ici(j, x, z, std.f64.NEG_INFINITY) }
+
+/// Y a-t-il la place de poser cette voiture ici ? Rien de dur autour, pas de passerelle basse au-dessus, pas trop de pente.
+priv fn libre(mut j: Jeu, i: u64, x: f64, z: f64, y: f64, cap: f64) -> bool {
+    let l = j.autos[i].f.caisse[0]
+    let e = j.autos[i].f.caisse[2]
+    let c = std.f64.abs(std.f64.cos(cap))
+    let s = std.f64.abs(std.f64.sin(cap))
+    let dx = c * l / 2.0 + s * e / 2.0 + 0.4
+    let dz = s * l / 2.0 + c * e / 2.0 + 0.4
+    for a in 0..5 {
+        for b in 0..5 {
+            let px = x + (a.to_f64() * 0.5 - 1.0) * dx
+            let pz = z + (b.to_f64() * 0.5 - 1.0) * dz
+            let h = terrain.hauteur(j.terrains[j.carte], px, pz)
+            if std.f64.abs(h - y) > 1.1 && h > y - 1.1 || std.f64.abs(sol_ici(j, px, pz, y + 1.0) - y) > 1.1 { return false }
+            if terrain.coince(j.terrains[j.carte], px, pz, y) { return false } // chaque dalle est soit celle où l'on se pose, soit loin au-dessus, soit en dessous
+        }
+    }
+    for k in 0..j.m.nb {
+        let n = j.m.ordre[k].to_u64()
+        if n == corps_de(i) { continue }
+        let masse = j.m.corps[n].masse
+        if masse != 0.0 && masse < 300.0 || j.m.corps[n].relief != 0.0 || j.m.formes[n * 9].groupe == DALLES { continue }
+        if j.m.corps[n].perime != 0.0 { solides.encadrer(mut j.m, n) }
+        let bas = j.m.corps[n].bas
+        let haut = j.m.corps[n].haut
+        if x - dx <= haut.x && bas.x <= x + dx && y + 0.5 <= haut.y && bas.y <= y + 2.6 && z - dz <= haut.z && bas.z <= z + dz { return false }
+    }
+    true
+}
+
+priv fn point_route(j: Jeu, i: f64) -> courbe.Point { terrain.point_route(j.terrains[j.carte], i.to_i64()) }
+pub fn cap_route(j: Jeu, i: f64) -> f64 { terrain.cap_route(j.terrains[j.carte], i.to_i64()) }
+priv fn etape_ici(j: Jeu, x: f64, z: f64) -> f64 { terrain.sur_route(j.terrains[j.carte], x, z).i.to_f64() }
+
+/// Posée sur la route, au point `i`. `voie` : décalage vers la droite, en mètres.
+priv fn sur_la_route(mut j: Jeu, v: u64, i: f64, voie: f64) {
+    let p = point_route(j, i)
+    let c = cap_route(j, i)
+    j.autos[v].piste = AUCUN
+    j.autos[v].etape = std.f64.rem_euclid(i, j.terrains[j.carte].nb_route.to_f64())
+    placer(mut j, v, p.x + std.f64.sin(c) * voie, p.z + std.f64.cos(c) * voie, c, std.f64.NEG_INFINITY)
+}
+
+/// Jamais dans un tremplin ni dans une autre voiture : elle serait éjectée vers le ciel.
+priv fn sur_route_libre(mut j: Jeu, v: u64, i: f64) {
+    let k: f64 = 0.0
+    while k < 80.0 {
+        let p = point_route(j, i - k)
+        if libre(mut j, v, p.x, p.z, sol_plat(j, p.x, p.z), cap_route(j, i - k)) { break }
+        k += 1.0
+    }
+    sur_la_route(mut j, v, if k < 80.0 { i - k } else { i }, 0.0)
+    noter(mut j, v)
+}
+
+priv fn noter(mut j: Jeu, v: u64) {
+    let p = lieu(j, v)
+    j.autos[v].remise = j.heure
+    j.autos[v].remise_x = p.x
+    j.autos[v].remise_z = p.z
+}
+
+/// Au sol, sur la place libre la plus proche ; sur la route si l'on n'a pas bougé depuis la dernière fois.
+pub fn remettre(mut j: Jeu, v: u64) {
+    let p = lieu(j, v)
+    let depuis = j.heure - j.autos[v].remise
+    let encore = depuis >= 0.0 && depuis < 10.0 && std.f64.hypot(p.x - j.autos[v].remise_x, p.z - j.autos[v].remise_z) < 5.0
+    if encore && depuis < 0.8 { return } // appuis répétés
+    let avant = solides.porter(j.m.corps[corps_de(v)].q, vec(1.0, 0.0, 0.0))
+    j.autos[v].c.avant = avant
+    let cap = std.f64.atan2(-avant.z, avant.x)
+    let fait = false
+    if !encore {
+        for n in 0..5 {
+            let r = n.to_f64() * 3.0
+            let essais: u64 = if n > 0 { 12 } else { 1 }
+            for k in 0..essais {
+                if fait { break }
+                let a = k.to_f64() * PI / 6.0
+                let x = p.x + r * std.f64.cos(a)
+                let z = p.z + r * std.f64.sin(a)
+                let y = sol_ici(j, x, z, p.y)
+                if libre(mut j, v, x, z, y, cap) {
+                    placer(mut j, v, x, z, cap, y)
+                    fait = true
+                }
+            }
+        }
+    }
+    if !fait { sur_route_libre(mut j, v, etape_ici(j, p.x, p.z)) }
+    noter(mut j, v)
+}
+
+// ---------- La conduite est dans conduite.blood ; ici, ce qu'elle fait voir, entendre et gagner ----------
+
+const ETINCELLE: u32 = 0xffb02e
+const POUSSIERE: u32 = 0xcfc8bc
+const SABLE: u32 = 0xe6cb8f
+
+/// Ce que la physique sait d'elle, recopié pour sa conduite.
+priv fn lire_corps(mut j: Jeu, i: u64) {
+    let c = corps_de(i)
+    j.autos[i].c.p = j.m.corps[c].p
+    j.autos[i].c.q = j.m.corps[c].q
+    j.autos[i].c.v = j.m.corps[c].v
+    j.autos[i].c.w = j.m.corps[c].w
+    j.autos[i].c.masse = j.m.corps[c].masse
+    j.autos[i].c.mienne = calcul.vrai(i == MOI)
+    j.autos[i].c.morte = calcul.vrai(j.autos[i].morte != 0.0)
+}
+
+priv fn rendre_corps(mut j: Jeu, i: u64) {
+    j.m.corps[corps_de(i)].v = j.autos[i].c.v
+    j.m.corps[corps_de(i)].w = j.autos[i].c.w
+}
+
+priv fn couleur_palier(j: Jeu, k: f64) -> f64 { j.livre.paliers[k.to_u64() * 4] }
+
+/// Derrière ma voiture, au ras du sol, d'un côté ou de l'autre.
+priv fn arriere(j: Jeu, cote: f64) -> solides.Vec3 {
+    let c = j.autos[MOI].f.caisse
+    let p = moins(lieu(j, MOI), fois(j.autos[MOI].c.avant, c[0] / 2.0 - 0.5))
+    moins(plus(p, fois(j.autos[MOI].c.droite, cote * c[2] / 2.0)), fois(j.autos[MOI].c.haut, 0.45))
+}
+
+/// Avant chaque pas de physique.
+priv fn piloter(mut j: Jeu, i: u64) {
+    lire_corps(mut j, i)
+    j.autos[i].c.profil = j.autos[i].f.profil
+    let t = j.carte
+    let fait = conduite.piloter(j.terrains[t], j.conduite, mut j.autos[i].c)
+    rendre_corps(mut j, i)
+    for k in 0..4 {
+        let devant = k < 2
+        let a = j.autos[i].c.roues
+        j.m.vehicules[i].roues[k].volant = if devant { a.braquage } else { 0.0 }
+        j.m.vehicules[i].roues[k].moteur = a.moteur
+        j.m.vehicules[i].roues[k].frein = if devant { a.frein_avant } else { a.frein_arriere }
+        j.m.vehicules[i].roues[k].adherence = if devant { a.prise_avant } else { a.prise_arriere }
+        j.m.vehicules[i].roues[k].roulis = a.roulis
+        j.m.vehicules[i].roues[k].raideur = a.raideur
+        j.m.vehicules[i].roues[k].amorti_bas = a.amorti
+        j.m.vehicules[i].roues[k].amorti_haut = a.amorti * 1.2
+    }
+    if i == MOI && fait != 0 { montrer_conduite(mut j, fait) }
+}
+
+priv fn montrer_conduite(mut j: Jeu, fait: u32) {
+    let u = elan(j, MOI)
+    let p = lieu(j, MOI)
+    let avant = j.autos[MOI].c.avant
+    let bas = fois(j.autos[MOI].c.haut, 0.45)
+    let palier = j.autos[MOI].c.palier
+    if fait & conduite.PALIER != 0 { note(mut j, 330.0 * std.f64.pow(1.5, palier), 0.18, 0.2, CARRE, 0.0) }
+    if fait & conduite.ETINCELLE != 0 && chance(mut j, PAS * (if palier > 0.0 { 70.0 } else { 25.0 })) { // à la couleur du palier
+        let cote = calcul.signe(tirage(mut j) - 0.5)
+        let v = vec(u.x * 0.6 + hasard(mut j, 3.0), 2.0 + tirage(mut j) * 3.0, u.z * 0.6 + hasard(mut j, 3.0))
+        let couleur = if palier > 0.0 { couleur_palier(j, palier) } else { teinte(POUSSIERE) }
+        jeter(mut j, arriere(j, cote), v, couleur, if palier > 0.0 { 0.17 } else { 0.12 }, 0.35, 1.0, 0.0)
+    }
+    if fait & conduite.TURBO != 0 {
+        let k = j.autos[MOI].c.gagne
+        let g = k.to_u64() * 4
+        gagner(mut j, G_DERAPAGE, j.livre.paliers[g + 2] * j.r.gain_derapage, j.livre.paliers[g + 3], T_TURBO, k, 0.0)
+        bouffee(mut j, 0.5 + k * 0.15, 700.0, 0.3 + k * 0.15)
+    }
+    if fait & conduite.FLAMME != 0 && chance(mut j, PAS * 90.0) {
+        let ou = arriere(j, hasard(mut j, 0.5))
+        let v = vec(u.x * 0.5 + hasard(mut j, 1.0), 0.5 + hasard(mut j, 1.0), u.z * 0.5 + hasard(mut j, 1.0))
+        jeter(mut j, ou, v, if chance(mut j, 0.5) { teinte(0xff7a1f) } else { teinte(0xffe08a) }, 0.35, 0.25, 0.0, 2.0)
+    }
+    if fait & conduite.SAUTE != 0 {
+        bouffee(mut j, 0.5, 300.0, 0.25)
+        for _ in 0..12 {
+            let v = vec(u.x * 0.6 + hasard(mut j, 5.0), hasard(mut j, 1.0), u.z * 0.6 + hasard(mut j, 5.0))
+            jeter(mut j, moins(p, fois(j.autos[MOI].c.haut, 0.4)), v, teinte(SABLE), 0.3, 0.4, 0.1, 2.0)
+        }
+    }
+    if fait & conduite.LANCE != 0 { bouffee(mut j, 0.35, 900.0, 0.3) }
+    if fait & conduite.VARIE != 0 { varier(mut j, j.autos[MOI].c.varie) }
+    if fait & conduite.FINIE != 0 { note(mut j, 520.0 * std.f64.pow(1.25, conduite.combien(j.autos[MOI].c)), 0.12, 0.2, CARRE, 0.0) }
+    if fait & conduite.RATE != 0 { rater(mut j) }
+    if fait & conduite.GLISSE != 0 && chance(mut j, PAS * 60.0) {
+        let ou = moins(plus(p, fois(avant, hasard(mut j, 1.6))), bas)
+        let v = vec(u.x * 0.5 + hasard(mut j, 1.0), 1.0 + tirage(mut j), u.z * 0.5 + hasard(mut j, 1.0))
+        jeter(mut j, ou, v, teinte(POUSSIERE), 0.25, 0.5, 0.1, 2.0)
+    }
+}
+
+/// La `n`-ième figure différente d'un même vol est lancée : un anneau derrière la voiture.
+priv fn varier(mut j: Jeu, n: f64) {
+    let u = elan(j, MOI)
+    let p = lieu(j, MOI)
+    let plat = std.f64.hypot(u.x, u.z)
+    let l = if plat > 0.0 { plat } else { 1.0 }
+    let x = u.x / l
+    let z = u.z / l
+    dire(mut j, P_FIGURES, n, 0.0, 0.0, 0.9, false)
+    note(mut j, 660.0 * std.f64.pow(1.2, n), 0.25, 0.25, CARRE, 0.08)
+    bouffee(mut j, 0.5 + n * 0.12, 700.0, 0.35)
+    let couleur = couleur_palier(j, std.f64.min(3.0, n - 1.0))
+    for i in 0..30 {
+        let a = i.to_f64() / 30.0 * 2.0 * PI
+        let c = std.f64.cos(a) * 5.0
+        let h = std.f64.sin(a) * 5.0
+        jeter(mut j, vec(p.x - x * 1.8, p.y, p.z - z * 1.8), vec(u.x * 0.6 - z * c, u.y * 0.6 + h, u.z * 0.6 + x * c), couleur, 0.2, 0.5, 1.0, 0.0)
+    }
+}
+
+priv fn rater(mut j: Jeu) {
+    dire(mut j, P_RATE, 0.0, 0.0, 0.0, 1.2, false)
+    note(mut j, 160.0, 0.25, 0.2, CARRE, 0.0)
+}
+
+priv fn prix_du_vol(t: f64) -> f64 { arrondi(t * t * 5.0) * 10.0 }
+
+/// Retombée sur ses roues : plus il y a de figures, plus le turbo est fort.
+priv fn recevoir(mut j: Jeu, vol: f64, haut: bool) {
+    let total = conduite.combien(j.autos[MOI].c)
+    let sortes: f64 = 0.0
+    let seule = AUCUN
+    for k in 0..4 {
+        let f = j.autos[MOI].c.faites[k]
+        if f != 0.0 { sortes += 1.0 }
+        if f == 1.0 && seule == AUCUN { seule = k.to_f64() }
+    }
+    let n = std.f64.min(3.0, total)
+    j.partie.varie = std.f64.max(j.partie.varie, sortes)
+    j.autos[MOI].c.faites = [0.0; 4]
+    j.autos[MOI].c.turbo = j.livre.paliers[n.to_u64() * 4 + 1] * j.r.boost_figure
+    if vol > 0.0 { j.partie.comptes[G_FIGURE] += 1.0 }
+    // sauter sur place ne recharge pas le chrono : il faut un tremplin ou une bosse
+    let secondes = (if haut { total * j.r.gain_figure } else { 0.0 }) + vol * j.r.gain_vol
+    gagner(mut j, if vol > 0.0 { G_VOL } else { G_FIGURE }, secondes, 40.0 * total * sortes + prix_du_vol(vol), if total > 1.0 { T_FIGURES } else { T_FIGURE }, if total > 1.0 { total } else { seule }, vol)
+    bouffee(mut j, 0.5 + n * 0.15, 700.0, 0.3 + n * 0.15)
+}
+
+/// Après chaque pas : chocs et réceptions.
+priv fn constater(mut j: Jeu, i: u64) {
+    let n: u64 = 0
+    let normale = vec(0.0, 0.0, 0.0)
+    for k in 0..4 {
+        if j.m.vehicules[i].roues[k].sol < 0.0 { continue }
+        if n == 0 { normale = j.m.vehicules[i].roues[k].normale }
+        n += 1
+    }
+    let etape: f64 = 0.0
+    while etape < 4.0 {
+        lire_corps(mut j, i)
+        let c = conduite.Instant {
+            etape, heure: j.heure, contacts: n.to_f64(), normale, dernier_heurt: j.heurt, heurt: calcul.vrai(j.elle >= 0.0), cogne: j.autos[i].cogne, heurte: j.autos[i].heurte,
+            ecrasee: j.autos[i].ecrasee, reposee: j.autos[i].remise, mur: j.autos[i].mur, force: 0.0, degats: 0.0, reception: 0.0, vol: 0.0, net: 0.0,
+        }
+        let signal = conduite.constater(j.conduite, mut j.autos[i].c, mut c)
+        etape = c.etape
+        rendre_corps(mut j, i)
+        if signal != 0 { subir(mut j, i, signal, c) }
+    }
+    j.autos[i].mur = 0.0
+}
+
+priv fn subir(mut j: Jeu, i: u64, quoi: u32, c: conduite.Instant) {
+    let loin = if i == MOI { 0.0 } else { ecart(lieu(j, i), lieu(j, MOI)) }
+    if quoi & conduite.ABIME != 0 {
+        j.autos[i].cogne = j.heure
+        abimer(mut j, c.degats)
+    }
+    if quoi & conduite.CHOC != 0 {
+        choc(mut j, c.force * 1.6, loin, false)
+        if i != MOI { blesser(mut j, i, if par_moi(j, i) { c.force } else { c.force * 0.25 }) }
+    }
+    if quoi & conduite.ECRASE != 0 && j.autos[i].morte == 0.0 { ecraser(mut j, i, j.autos[i].mur) }
+    if quoi & conduite.RECOIT != 0 { choc(mut j, c.reception * 0.8, loin, false) }
+    if quoi & (conduite.FIGURES | conduite.VOL | conduite.TOMBE) != 0 { j.partie.vol_max = std.f64.max(j.partie.vol_max, c.vol) }
+    if quoi & conduite.FIGURES != 0 { recevoir(mut j, c.vol, c.net > 0.3) }
+    if quoi & conduite.VOL != 0 { gagner(mut j, G_VOL, c.vol * j.r.gain_vol, prix_du_vol(c.vol), T_VOL, c.vol, 0.0) }
+    if quoi & conduite.TOMBE != 0 { rater(mut j) }
+    if quoi & conduite.TOIT != 0 { gagner_simple(mut j, G_TOIT, SANS_TITRE) }
+    if quoi & conduite.REDRESSER != 0 { remettre(mut j, i) }
+    if quoi & conduite.PERDUE != 0 {
+        let p = lieu(j, i)
+        sur_route_libre(mut j, i, etape_ici(j, p.x, p.z))
+    }
+}
+
+/// Le premier contact entre deux corps, avant que la physique ne réponde.
+priv fn apprendre_choc(mut j: Jeu, i: u64, k: u64, autre: u64) {
+    let c = j.m.contacts[k]
+    let force = std.f64.abs(solides.impact(j.m, k))
+    let masse = j.m.corps[autre].masse
+    // la caisse a touché avant les roues ; frotter le bord du tremplin en partant ne compte pas
+    if j.autos[i].c.temps_air > 0.3 && j.autos[i].c.touche < 0.0 && masse == 0.0 { j.autos[i].c.touche = j.heure }
+    if i != MOI && solide(j, autre) && std.f64.abs(c.n.y) < 0.5 { j.autos[i].mur = force }
+    let point = plus(j.m.corps[c.i.to_u64()].p, c.ri)
+    if force > 4.0 && j.nb_bosses < 64 {
+        j.bosses[j.nb_bosses] = Bosse { de: i.to_f64(), p: point, force }
+        j.nb_bosses += 1
+    }
+    if i != MOI && autre == corps_de(MOI) {
+        j.elle = i.to_f64()
+        j.point = point
+        j.ma_vitesse = elan(j, MOI)
+        j.sa_vitesse = elan(j, i)
+    }
+}
+
+/// Un mur, un rocher, un pilier : tout sauf le sol.
+priv fn solide(j: Jeu, c: u64) -> bool { j.m.corps[c].masse == 0.0 && j.m.corps[c].relief == 0.0 }

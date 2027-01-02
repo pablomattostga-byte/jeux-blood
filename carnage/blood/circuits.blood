@@ -1,0 +1,614 @@
+/// Bâtir un circuit : la route, les pistes, le relief, les passerelles, puis tout ce qui traîne au bord.
+/// Fait une seule fois par circuit, et toujours pareil : le hasard y suit la graine du circuit.
+namespace regles
+
+const PISTE: f64 = 5.5
+const EPAISSEUR: f64 = 0.5
+const REBORD: f64 = 4.5
+const PENCHE: f64 = 0.7
+const LARGEUR: f64 = 15.0
+const DEMIE: f64 = 10.941789842780198
+/// Où commence le relief, et la taille de ses cases.
+const DEMI: f64 = 400.0
+const CASE: f64 = 5.0
+
+/// Ce qui traîne sur une piste : rien de particulier à elle, mais un saut, le butin habituel, ou rien.
+const UN_SAUT: f64 = 100.0
+const LE_BUTIN: f64 = 101.0
+const SANS_BUTIN: f64 = 102.0
+
+const ROUTE: f64 = 0.0
+const TERRE: f64 = 1.0
+const EN_PISTE: f64 = 2.0
+const SABLEUX: f64 = 3.0
+
+// ---------- Changer de circuit ----------
+
+/// Tout le monde change : route, relief, passerelles. Les objets se posent au départ de la partie.
+pub fn charger(mut j: Jeu, k: u64) {
+    for n in 0..j.nb_decor { rendre_place(mut j, j.decor[n].to_u64()) }
+    j.nb_decor = 0
+    j.carte = k
+    if j.batis[k].pret == 0.0 {
+        tracer(mut j)
+        baliser(mut j)
+        terrain.relever(mut j.terrains[k], j.livre.circuits[k].graine.to_u32(), j.livre.circuits[k].relief)
+        dresser(mut j)
+        planter_portes(mut j)
+        semer(mut j)
+        j.batis[k].pret = 1.0
+    }
+    terrasser(mut j)
+    daller(mut j)
+    envoyer(mut j.echo, PAYSAGE, [k.to_f64()])
+}
+
+priv fn tracer(mut j: Jeu) {
+    let k = j.carte
+    terrain.tracer(mut j.terrains[k], j.livre.circuits[k].route[0..j.livre.circuits[k].nb_route])
+}
+
+/// Les pistes : en ville, toutes les rues du quadrillage ; ailleurs, les chemins, puis un sous chaque passerelle.
+priv fn baliser(mut j: Jeu) {
+    let k = j.carte
+    let n: u64 = 0
+    if j.livre.circuits[k].ville != 0.0 {
+        let m = j.livre.circuits[k].mailles
+        for sens in 0..2 {
+            for g in 0..6 {
+                terrain.rue(mut j.terrains[k], sens == 1, m[g], m[0], m[5])
+                let s = (g + sens) % 3
+                j.batis[k].chemins[n] = if s == 0 { UN_SAUT } else if s == 1 { LE_BUTIN } else { SANS_BUTIN }
+                n += 1
+            }
+        }
+        j.batis[k].piste = LARGE
+        return
+    }
+    j.batis[k].piste = PISTE
+    for c in 0..j.livre.circuits[k].nb_chemins {
+        terrain.chemin(mut j.terrains[k], j.livre.circuits[k].chemins[c].par[0..j.livre.circuits[k].chemins[c].nb_par])
+        j.batis[k].chemins[n] = c.to_f64()
+        n += 1
+    }
+    let rampe = j.livre.modeles[ENVOL.to_u64()].rampe
+    for c in 0..j.livre.circuits[k].nb_ponts {
+        let p = j.livre.circuits[k].ponts[c]
+        terrain.piste_sous(mut j.terrains[k], p.de.to_i64(), p.a.to_i64(), p.cote, rampe)
+        j.batis[k].chemins[n] = AUCUN
+        n += 1
+    }
+}
+
+priv fn dresser(mut j: Jeu) {
+    let k = j.carte
+    let rampe = j.livre.modeles[ENVOL.to_u64()].rampe
+    for c in 0..j.livre.circuits[k].nb_ponts {
+        let p = j.livre.circuits[k].ponts[c]
+        j.batis[k].ponts[c] = terrain.dresser(mut j.terrains[k], p.de.to_i64(), p.a.to_i64(), p.cote, rampe, p.trou, p.elan)
+    }
+    j.batis[k].nb_ponts = j.livre.circuits[k].nb_ponts
+    terrain.quadriller(mut j.terrains[k])
+}
+
+// ---------- Où l'on est ----------
+
+/// À quelle distance du milieu de la route.
+pub fn loin_route(j: Jeu, x: f64, z: f64) -> f64 {
+    let i = terrain.sur_route(j.terrains[j.carte], x, z).i
+    let p = terrain.point_route(j.terrains[j.carte], i.to_i64())
+    std.f64.hypot(p.x - x, p.z - z)
+}
+
+/// La piste la plus proche : sa distance, son rang, et le point où l'on en est. Au-delà de 45 m, aucune.
+@derive(Copy)
+struct Abord {
+    d: f64
+    piste: f64
+    rang: f64
+}
+
+priv fn abord(j: Jeu, x: f64, z: f64) -> Abord {
+    let t = j.carte
+    let q = terrain.sur_piste(j.terrains[t], x, z, terrain.RIEN)
+    if q.i == terrain.RIEN.to_u64() { return Abord { d: 45.0, piste: AUCUN, rang: 0.0 } }
+    let k: u64 = 0
+    while k + 1 < j.terrains[t].nb_pistes && j.terrains[t].pistes[k + 1].debut.to_u64() <= q.i { k += 1 }
+    let i = q.i - j.terrains[t].pistes[k].debut.to_u64()
+    let p = terrain.point_piste(j.terrains[t], k, i)
+    Abord { d: std.f64.hypot(p.x - x, p.z - z), piste: k.to_f64(), rang: i.to_f64() }
+}
+
+/// Sur quoi roule-t-on ? 0, la route ; 1, la terre ; 2, une piste ; 3, le sable. `d` : à quelle distance de la route.
+pub fn nature(j: Jeu, x: f64, z: f64, d: f64) -> f64 {
+    let k = j.carte
+    let ville = j.livre.circuits[k].ville != 0.0
+    let arene = j.livre.circuits[k].arene
+    if d < LARGE || ville && (std.f64.min(d, abord(j, x, z).d) < LARGE + TROTTOIR || dalle(j, x, z)) { return ROUTE }
+    if ville { return TERRE }
+    if arene > 0.0 && std.f64.hypot(x, z) < arene { return EN_PISTE }
+    if abord(j, x, z).d < j.batis[k].piste { return EN_PISTE }
+    if d > 14.0 && terrain.sable(x, z) { SABLEUX } else { TERRE }
+}
+
+/// Le pâté de maisons où l'on est : 0 tours, 1 boutiques, 2 chantier, 3 maisons, 4 parc ; -1 : hors de la ville.
+priv fn pate(j: Jeu, x: f64, z: f64) -> f64 {
+    let m = j.livre.circuits[j.carte].mailles
+    for a in 0..5 {
+        if !(z >= m[a] && z < m[a + 1]) { continue }
+        for b in 0..5 { if x >= m[b] && x < m[b + 1] { return j.livre.circuits[j.carte].plan[a * 5 + b] } }
+    }
+    AUCUN
+}
+
+/// Du béton plutôt que de la pelouse.
+pub fn dalle(j: Jeu, x: f64, z: f64) -> bool {
+    let p = pate(j, x, z)
+    p >= 0.0 && p < 3.0
+}
+
+// ---------- Les corps fixes : le sol, les dalles et leurs piliers ----------
+
+priv fn prendre_place(mut j: Jeu) -> u64 {
+    j.nb_libres -= 1
+    j.libres[j.nb_libres].to_u64()
+}
+
+priv fn rendre_place(mut j: Jeu, c: u64) {
+    sortir_du_monde(mut j, c)
+    j.libres[j.nb_libres] = c.to_u32()
+    j.nb_libres += 1
+}
+
+priv fn fixer(mut j: Jeu, c: u64) {
+    entrer(mut j, c)
+    j.decor[j.nb_decor] = c.to_u32()
+    j.nb_decor += 1
+}
+
+priv fn terrasser(mut j: Jeu) {
+    let t = j.carte
+    let bas = std.f64.INFINITY
+    let haut = std.f64.NEG_INFINITY
+    for k in 0..25921 {
+        let y = j.terrains[t].niveaux[k]
+        j.m.niveaux[k] = y
+        bas = std.f64.min(bas, y)
+        haut = std.f64.max(haut, y)
+    }
+    j.m.plancher = bas
+    let c = prendre_place(mut j)
+    corps_neuf(mut j, c, 0.0, 0.01, 0.01)
+    boite(mut j, c, vec(1.0, 0.0, 0.0), vec(0.0, 0.0, 0.0), droit(), 1.0, -1.0)
+    j.m.corps[c].relief = 1.0
+    j.m.formes[c * 9].rayon = norme(vec(161.0 * CASE, 161.0 * CASE, std.f64.max(std.f64.abs(haut), std.f64.abs(bas))))
+    finir_corps(mut j, c)
+    j.m.corps[c].p = vec(-DEMI, 0.0, DEMI)
+    j.m.corps[c].q = incliner(-PI / 2.0, 0.0, 0.0)
+    fixer(mut j, c)
+    solides.oublier(mut j.m)
+}
+
+/// Un corps fixe par dalle, avec ses bords, et deux piliers de loin en loin.
+priv fn daller(mut j: Jeu) {
+    let t = j.carte
+    let n = j.terrains[t].nb_dalles
+    j.nb_dalles = n
+    let pont: u32 = 0
+    let i: u64 = 0
+    for k in 0..n {
+        let d = j.terrains[t].dalles[k]
+        let ici = j.terrains[t].dalles_de[k]
+        if ici != pont {
+            pont = ici
+            i = 0
+        }
+        let cap = std.f64.atan2(d.sinus, d.cosinus)
+        let q = enchainer(pivot(vec(0.0, 1.0, 0.0), cap), pivot(vec(0.0, 0.0, 1.0), std.f64.atan(d.pente)))
+        let voisine = if k + 1 < n && j.terrains[t].dalles_de[k + 1] == ici { k + 1 } else { k - 1 }
+        let tourne = std.f64.atan2(j.terrains[t].dalles[voisine].sinus, j.terrains[t].dalles[voisine].cosinus) - cap
+        let portee = std.f64.hypot(d.long, d.long * d.pente) + 0.5
+        let milieu = portee / 2.0 - 0.25
+        let bord = portee + std.f64.abs(std.f64.atan2(std.f64.sin(tourne), std.f64.cos(tourne))) * DEMIE // de quoi fermer les joints dans les virages
+        let c = prendre_place(mut j)
+        corps_neuf(mut j, c, 0.0, 0.01, 0.01)
+        boite(mut j, c, vec(portee / 2.0, EPAISSEUR / 2.0, LARGEUR / 2.0), vec(milieu, -EPAISSEUR / 2.0, 0.0), droit(), DALLES, -1.0)
+        for b in 0..2 {
+            let s = if b == 0 { -1.0 } else { 1.0 }
+            let pose = pivot(vec(1.0, 0.0, 0.0), -s * PENCHE)
+            let place = situer(vec(milieu, 0.0, s * LARGEUR / 2.0), pose, vec(0.0, -EPAISSEUR / 2.0, s * REBORD / 2.0))
+            boite(mut j, c, vec(bord / 2.0, EPAISSEUR / 2.0, REBORD / 2.0), place, pose, DALLES, -1.0)
+        }
+        dresser_corps(mut j, c, vec(d.x, d.y, d.z), q)
+        j.dalles[k] = Dalle { corps: c.to_f64(), portee, bord, piliers: [AUCUN, AUCUN], hauts: [0.0, 0.0] }
+        if i % 4 == 2 {
+            for b in 0..2 { // deux par deux, la piste passe entre
+                let s = if b == 0 { -1.0 } else { 1.0 }
+                let x = d.x + std.f64.sin(cap) * s * 7.5
+                let z = d.z + std.f64.cos(cap) * s * 7.5
+                let haut = d.y - EPAISSEUR - terrain.hauteur(j.terrains[t], x, z) + 1.0
+                if loin_route(j, x, z) < 11.0 || sur_un_chemin(j, x, z) { continue } // jamais sur une route
+                let pied = prendre_place(mut j)
+                corps_neuf(mut j, pied, 0.0, 0.01, 0.01)
+                boite(mut j, pied, vec(0.5, haut / 2.0, 0.5), vec(0.0, -haut / 2.0, 0.0), droit(), 1.0, -1.0)
+                dresser_corps(mut j, pied, vec(x, d.y - EPAISSEUR, z), droit())
+                j.dalles[k].piliers[b] = pied.to_f64()
+                j.dalles[k].hauts[b] = haut
+            }
+        }
+        i += 1
+    }
+}
+
+/// Posé là une fois pour toutes ; ignoré tant qu'aucune voiture n'est près.
+priv fn dresser_corps(mut j: Jeu, c: u64, p: solides.Vec3, q: solides.Quat) {
+    finir_corps(mut j, c)
+    j.m.corps[c].p = p
+    j.m.corps[c].q = q
+    j.m.corps[c].dalle = 1.0
+    fixer(mut j, c)
+}
+
+priv fn sur_un_chemin(j: Jeu, x: f64, z: f64) -> bool {
+    let t = j.carte
+    for k in 0..j.terrains[t].nb_pistes {
+        if j.batis[t].chemins[k] == AUCUN { continue }
+        for i in 0..j.terrains[t].pistes[k].nombre.to_u64() {
+            let p = terrain.point_piste(j.terrains[t], k, i)
+            if std.f64.hypot(p.x - x, p.z - z) < j.batis[t].piste + 1.5 { return true }
+        }
+    }
+    false
+}
+
+// ---------- Les check-points : sur la route, puis un au milieu de chaque piste ----------
+
+priv fn indice_porte(j: Jeu, k: f64) -> f64 { arrondi(k % PORTES.to_f64() * j.terrains[j.carte].nb_route.to_f64() / PORTES.to_f64()) }
+
+priv fn planter_portes(mut j: Jeu) {
+    let t = j.carte
+    for k in 0..PORTES {
+        let i = indice_porte(j, k.to_f64())
+        let q = point_route(j, i)
+        ajouter_porte(mut j, Porte { x: q.x, z: q.z, cap: cap_route(j, i), large: 0.0 })
+    }
+    for k in 0..j.terrains[t].nb_pistes {
+        if j.batis[t].chemins[k] == AUCUN { continue }
+        let i = j.terrains[t].pistes[k].nombre.to_u64() / 2
+        let m = terrain.point_piste(j.terrains[t], k, i)
+        if !(loin_route(j, m.x, m.z) > (if j.livre.circuits[t].ville != 0.0 { 30.0 } else { 0.0 })) { continue }
+        ajouter_porte(mut j, Porte { x: m.x, z: m.z, cap: terrain.cap_piste(j.terrains[t], k, i), large: 20.0 })
+    }
+}
+
+priv fn ajouter_porte(mut j: Jeu, p: Porte) {
+    j.batis[j.carte].portes[j.batis[j.carte].nb_portes] = p
+    j.batis[j.carte].nb_portes += 1
+}
+
+// ---------- Semer : arbres, caisses et barils, jamais sur la route ni sur un objet posé ----------
+
+/// Les deux suites de hasard d'un circuit, et les obstacles déjà posés au bord.
+struct Semis {
+    a: u32
+    b: u32
+    nb_durs: u64
+    durs: [solides.Zombie; 200]
+}
+
+priv fn dixieme(x: f64) -> f64 { arrondi(x * 10.0) / 10.0 }
+priv fn centieme(x: f64) -> f64 { arrondi(x * 100.0) / 100.0 }
+
+priv fn ajouter_ligne(mut j: Jeu, l: Ligne) -> bool {
+    if j.batis[j.carte].nb_semees == 1600 { return false }
+    j.batis[j.carte].semees[j.batis[j.carte].nb_semees] = l
+    j.batis[j.carte].nb_semees += 1
+    true
+}
+
+/// Loin des passerelles, et de l'élan qu'il faut pour y monter.
+priv fn degage(j: Jeu, x: f64, z: f64, d: f64) -> bool {
+    let t = j.carte
+    for k in 0..j.batis[t].nb_ponts {
+        for i in 0..=j.batis[t].ponts[k].nombre {
+            if !(std.f64.hypot(j.batis[t].ponts[k].points[i * 2] - x, j.batis[t].ponts[k].points[i * 2 + 1] - z) > d) { return false }
+        }
+        let c = j.batis[t].ponts[k].cap
+        if !(std.f64.hypot(j.batis[t].ponts[k].x + std.f64.cos(c) * 9.0 - x, j.batis[t].ponts[k].z - std.f64.sin(c) * 9.0 - z) > 14.0) { return false }
+    }
+    true
+}
+
+priv fn fixe(j: Jeu, nom: f64) -> bool { j.livre.modeles[nom.to_u64()].masse == 0.0 }
+
+priv fn place_libre(j: Jeu, s: Semis, x: f64, z: f64, d: f64) -> bool {
+    let t = j.carte
+    if std.f64.abs(x) >= BORD - 5.0 || std.f64.abs(z) >= BORD - 5.0 || !degage(j, x, z, 9.0) { return false }
+    for k in 0..s.nb_durs { if !(std.f64.hypot(s.durs[k].x - x, s.durs[k].z - z) > 6.5) { return false } }
+    if !(abord(j, x, z).d > j.batis[t].piste + 2.5) || !(loin_route(j, x, z) > d) { return false }
+    for k in 0..j.livre.circuits[t].nb_objets {
+        let o = j.livre.circuits[t].objets[k]
+        if !(std.f64.hypot(o.x - x, o.z - z) > (if fixe(j, o.nom) { 20.0 } else { 7.0 })) { return false }
+    }
+    true
+}
+
+priv fn semer_un(mut j: Jeu, s: Semis, nom: f64, x: f64, z: f64, d: f64, cap: f64, haut: f64) -> bool {
+    place_libre(j, s, x, z, d) && ajouter_ligne(mut j, Ligne { nom, x: dixieme(x), z: dixieme(z), cap: dixieme(cap), haut, passerelle: AUCUN })
+}
+
+priv fn semer(mut j: Jeu) {
+    let t = j.carte
+    if j.livre.circuits[t].arene > 0.0 { return } // tout y est posé à la main
+    let graine = j.livre.circuits[t].graine
+    let s = Semis { a: (graine * 31.0).to_u32(), b: (graine * 17.0).to_u32(), nb_durs: 0, durs: [solides.Zombie { x: 0.0, z: 0.0, debout: 0.0 }; 200] }
+    let ville = j.livre.circuits[t].ville != 0.0
+    let n = j.terrains[t].nb_route
+    if ville { loger(mut j, mut s.a) } else { border(mut j, mut s) }
+    let i: u64 = 0
+    while i < n {
+        let p = point_route(j, i.to_f64())
+        let c = cap_route(j, i.to_f64())
+        for k in 0..2 {
+            let cote = if k == 0 { -1.0 } else { 1.0 }
+            let e = cote * (12.0 + terrain.tirer(mut s.a) * 14.0)
+            let quoi = terrain.tirer(mut s.a)
+            if quoi < 0.5 {
+                if !ville { semer_un(mut j, s, ARBRE, p.x + std.f64.sin(c) * e, p.z + std.f64.cos(c) * e, 11.0, 0.0, 0.0) }
+            } else if quoi < 0.6 { // une pile de caisses au bord de la route, parfois piégée
+                let u = p.x + std.f64.sin(c) * cote * 9.5
+                let w = p.z + std.f64.cos(c) * cote * 9.5
+                let dx = std.f64.cos(c) * 1.5
+                let dz = -std.f64.sin(c) * 1.5
+                semer_un(mut j, s, CAISSE, u, w, 9.0, c, 0.0)
+                semer_un(mut j, s, CAISSE, u + dx, w + dz, 9.0, c, 0.0)
+                semer_un(mut j, s, CAISSE, u + dx / 2.0, w + dz / 2.0, 9.0, c, 1.41)
+                if terrain.tirer(mut s.a) < 0.15 { semer_un(mut j, s, BARIL, u - dx, w - dz, 9.0, 0.0, 0.0) }
+            }
+        }
+        i += 9
+    }
+    if !ville {
+        for _ in 0..45 {
+            let x = (terrain.tirer(mut s.a) * 2.0 - 1.0) * BORD
+            let z = (terrain.tirer(mut s.a) * 2.0 - 1.0) * BORD
+            semer_un(mut j, s, ARBRE, x, z, 25.0, 0.0, 0.0)
+        }
+    }
+    allecher(mut j)
+}
+
+/// De quoi écraser un adversaire au bord de la route, d'un côté puis de l'autre.
+priv fn border(mut j: Jeu, mut s: Semis) {
+    let t = j.carte
+    let n = j.terrains[t].nb_route
+    let sortes = j.livre.circuits[t].nb_obstacles
+    let i: u64 = 24
+    let cote: f64 = 1.0
+    while i + 10 < n {
+        let nom = j.livre.circuits[t].obstacles[std.f64.floor(terrain.tirer(mut s.b) * sortes.to_f64()).to_u64()]
+        let p = point_route(j, i.to_f64())
+        let c = cap_route(j, i.to_f64())
+        let e = cote * (LARGE + (if nom == MURET { 2.0 } else if nom == CONTENEUR { 3.2 } else { 3.6 }))
+        let x = p.x + std.f64.sin(c) * e
+        let z = p.z + std.f64.cos(c) * e
+        let pose = if nom == ROCHER { terrain.tirer(mut s.b) * 3.0 } else { c + (terrain.tirer(mut s.b) * 2.0 - 1.0) * 0.15 }
+        if semer_un(mut j, s, nom, x, z, LARGE + 1.2, pose, 0.0) {
+            s.durs[s.nb_durs] = solides.Zombie { x, z, debout: 0.0 }
+            s.nb_durs += 1
+        }
+        i += 11 + std.f64.floor(terrain.tirer(mut s.b) * 7.0).to_u64()
+        cote = -cote
+    }
+}
+
+/// Sur les pistes, de quoi donner envie d'y aller.
+priv fn allecher(mut j: Jeu) {
+    let t = j.carte
+    let ville = j.livre.circuits[t].ville != 0.0
+    for k in 0..j.terrains[t].nb_pistes {
+        let quoi = j.batis[t].chemins[k]
+        if quoi == AUCUN || quoi == SANS_BUTIN { continue }
+        let n = if quoi == UN_SAUT { j.livre.saut.nb_butin } else if quoi == LE_BUTIN { j.livre.butin.nb_butin } else { j.livre.circuits[t].chemins[quoi.to_u64()].nb_butin }
+        for b in 0..n {
+            let l = if quoi == UN_SAUT { j.livre.saut.butin[b] } else if quoi == LE_BUTIN { j.livre.butin.butin[b] } else { j.livre.circuits[t].chemins[quoi.to_u64()].butin[b] }
+            let i = arrondi(l.e * (j.terrains[t].pistes[k].nombre.to_f64() - 2.0)).to_u64()
+            let p = terrain.point_piste(j.terrains[t], k, i)
+            let q = terrain.point_piste(j.terrains[t], k, i + 1)
+            let c = std.f64.atan2(p.z - q.z, q.x - p.x)
+            if ville && loin_route(j, p.x, p.z) < 30.0 { continue }
+            ajouter_ligne(mut j, Ligne { nom: l.nom, x: dixieme(p.x + std.f64.sin(c) * l.voie), z: dixieme(p.z + std.f64.cos(c) * l.voie), cap: centieme(c), haut: 0.0, passerelle: AUCUN })
+        }
+    }
+}
+
+// ---------- La ville : chaque pâté de maisons est bordé de trottoirs et bâti face à la rue ; une dernière rangée la ferme ----------
+
+/// Une façade : vers quelle rue elle regarde, et son cap.
+@derive(Copy)
+struct Sens {
+    x: f64
+    z: f64
+    cap: f64
+}
+
+priv fn facade(k: u64) -> Sens {
+    if k == 0 { Sens { x: 0.0, z: 1.0, cap: 0.0 } } else if k == 1 { Sens { x: 0.0, z: -1.0, cap: PI } } else if k == 2 { Sens { x: 1.0, z: 0.0, cap: PI / 2.0 } } else { Sens { x: -1.0, z: 0.0, cap: -PI / 2.0 } }
+}
+
+/// Le milieu d'un pâté de maisons, et la distance de ce milieu au trottoir.
+@derive(Copy)
+struct Lot {
+    x: f64
+    z: f64
+    lot: f64
+}
+
+/// Seulement si rien ne dépasse sur une rue, une passerelle ou un objet du circuit. `marge` nulle : au bord d'une rue, c'est permis.
+priv fn batir_la(mut j: Jeu, nom: f64, x: f64, z: f64, c: f64, marge: f64) -> bool {
+    let t = j.carte
+    let b = j.livre.modeles[nom.to_u64()].blocs[0]
+    let long = b.l / 2.0
+    let creux = b.e / 2.0
+    let d = std.f64.hypot(long, creux)
+    let solide = fixe(j, nom)
+    for a in 0..9 {
+        let u = (a / 3).to_f64() - 1.0
+        let w = (a % 3).to_f64() - 1.0
+        let px = x + std.f64.cos(c) * u * long + std.f64.sin(c) * w * creux
+        let pz = z - std.f64.sin(c) * u * long + std.f64.cos(c) * w * creux
+        if std.f64.max(std.f64.abs(px), std.f64.abs(pz)) > BORD - 6.0 { return false }
+        if marge > 0.0 && std.f64.min(loin_route(j, px, pz), abord(j, px, pz).d) < LARGE + marge { return false }
+        if !degage(j, px, pz, if solide { 13.0 } else { 9.0 }) { return false }
+    }
+    for k in 0..j.livre.circuits[t].nb_objets {
+        let o = j.livre.circuits[t].objets[k]
+        if std.f64.hypot(o.x - x, o.z - z) < d + (if fixe(j, o.nom) { 11.0 } else { 2.0 }) { return false }
+    }
+    ajouter_ligne(mut j, Ligne { nom, x: dixieme(x), z: dixieme(z), cap: centieme(c), haut: 0.0, passerelle: AUCUN })
+}
+
+/// Le long d'une rue, à `u` mètres du milieu de la façade et `creux` mètres du trottoir.
+priv fn face(mut j: Jeu, s: Sens, l: Lot, u: f64, creux: f64, nom: f64) -> bool {
+    batir_la(mut j, nom, l.x + s.x * (l.lot - creux) + s.z * u, l.z + s.z * (l.lot - creux) - s.x * u, s.cap, 2.4)
+}
+
+/// Une maison, parfois sa voiture, et ses arbres.
+priv fn jardin(mut j: Jeu, mut a: u32, s: Sens, l: Lot, u: f64) {
+    if !face(mut j, s, l, u, 9.5, PAVILLON) { return }
+    let garee = terrain.tirer(mut a) < 0.15
+    let devant = terrain.tirer(mut a) < 0.5
+    let derriere = terrain.tirer(mut a) < 0.5
+    if garee { planter_la(mut j, s, l, u + 9.6, 6.0, GAREE) }
+    if devant { planter_la(mut j, s, l, u - 8.6, 2.5, FEUILLU) }
+    if derriere { planter_la(mut j, s, l, u + 3.0, 19.0, FEUILLU) }
+}
+
+priv fn planter_la(mut j: Jeu, s: Sens, l: Lot, u: f64, recul: f64, nom: f64) {
+    let _ = batir_la(mut j, nom, l.x + s.x * (l.lot - recul) + s.z * u, l.z + s.z * (l.lot - recul) - s.x * u, s.cap + PI / 2.0, 2.4)
+}
+
+priv fn loger(mut j: Jeu, mut a: u32) {
+    let t = j.carte
+    let m = j.livre.circuits[t].mailles
+    let pas = m[1] - m[0]
+    for rang in 0..5 {
+        for i in 0..5 {
+            let l = Lot { x: m[i] + pas / 2.0, z: m[rang] + pas / 2.0, lot: pas / 2.0 - LARGE - TROTTOIR }
+            let quoi = j.livre.circuits[t].plan[rang * 5 + i]
+            for k in 0..4 { longer(mut j, mut a, quoi, k, l) }
+            if quoi == 1.0 { garer(mut j, mut a, l) }
+            if quoi == 2.0 { encombrer(mut j, mut a, l) }
+        }
+    }
+    fermer(mut j, pas)
+    for k in 0..j.terrains[t].nb_pistes { if j.batis[t].chemins[k] != AUCUN { border_rue(mut j, mut a, k) } }
+}
+
+/// Un côté d'un pâté de maisons. Les coins vont aux façades nord et sud.
+priv fn longer(mut j: Jeu, mut a: u32, quoi: f64, k: u64, l: Lot) {
+    let s = facade(k)
+    let n: u64 = if k < 2 { 4 } else { 2 }
+    let debut = if k < 2 { -1.5 } else { -0.5 }
+    if quoi == 0.0 {
+        for i in 0..n {
+            if terrain.tirer(mut a) < 0.94 { face(mut j, s, l, (debut + i.to_f64()) * 26.0, 8.0, if terrain.tirer(mut a) < 0.45 { TOUR } else { IMMEUBLE }) }
+        }
+    } else if quoi == 3.0 {
+        for i in 0..n { jardin(mut j, mut a, s, l, (debut + i.to_f64()) * 24.5) }
+    } else if quoi == 1.0 && k == 1 {
+        for i in 0..3 { face(mut j, s, l, (i.to_f64() - 1.0) * 33.0, 6.0, BOUTIQUE) }
+    } else if quoi == 1.0 && k > 1 {
+        let _ = face(mut j, s, l, -0.1 * 33.0, 6.0, BOUTIQUE)
+    } else if quoi == 4.0 {
+        for i in 0..5 {
+            let u = i.to_f64() * 2.0 - 4.0
+            face(mut j, s, l, u * 10.0, 3.0, FEUILLU)
+            if std.f64.abs(u) == 2.0 { face(mut j, s, l, u * 10.0 + 8.0, 1.0, MURET) }
+        }
+    }
+}
+
+/// Le parking des boutiques.
+priv fn garer(mut j: Jeu, mut a: u32, l: Lot) {
+    let rangs: [f64; 3] = [2.0, 14.0, 30.0]
+    for r in 0..3 {
+        for i in 0..7 {
+            let x = i.to_f64() - 3.0
+            if x == 0.0 || terrain.tirer(mut a) >= 0.4 { continue }
+            batir_la(mut j, GAREE, l.x + x * 6.5, l.z + rangs[r], PI / 2.0 + (if terrain.tirer(mut a) < 0.5 { PI } else { 0.0 }), 2.4)
+        }
+    }
+}
+
+/// Le chantier : conteneurs et murets.
+priv fn encombrer(mut j: Jeu, mut a: u32, l: Lot) {
+    let rangs: [f64; 4] = [-1.1, -0.4, 0.4, 1.1]
+    for i in 0..3 {
+        for r in 0..4 {
+            let nom = if terrain.tirer(mut a) < 0.75 { CONTENEUR } else { MURET }
+            let x = l.x + (i.to_f64() - 1.0) * 30.0 + terrain.tirer(mut a) * 8.0 - 4.0
+            batir_la(mut j, nom, x, l.z + rangs[r] * 32.0, if terrain.tirer(mut a) < 0.5 { 0.0 } else { PI / 2.0 }, 2.4)
+        }
+    }
+}
+
+/// L'autre côté des rues du bord.
+priv fn fermer(mut j: Jeu, pas: f64) {
+    let dernier = j.livre.circuits[j.carte].mailles[5]
+    for k in 0..4 {
+        let s = facade(k)
+        for i in 0..23 {
+            let u = i.to_f64() * 26.0 - 286.0
+            let n = calcul.borner(arrondi((u + 300.0) / pas - 0.5), 0.0, 4.0).to_u64()
+            let rang = if s.x > 0.0 { 4 - n } else if s.x < 0.0 { n } else if s.z > 0.0 { 4 } else { 0 }
+            let file = if s.x > 0.0 { 4 } else if s.x < 0.0 { 0 } else if s.z > 0.0 { n } else { 4 - n }
+            let maison = j.livre.circuits[j.carte].plan[rang * 5 + file] == 3.0
+            let d = dernier + LARGE + TROTTOIR + (if maison { 9.5 } else { 7.0 })
+            batir_la(mut j, if maison { PAVILLON } else { IMMEUBLE }, s.x * d + s.z * u, s.z * d - s.x * u, s.cap + PI, 2.4)
+        }
+    }
+}
+
+/// Le bord des trottoirs : lampadaires tournés vers la rue, voitures garées ; et dans les rues que la course ne prend pas, des travaux.
+priv fn border_rue(mut j: Jeu, mut a: u32, k: u64) {
+    let t = j.carte
+    let m = j.livre.circuits[t].mailles
+    let i: u64 = 7
+    while i < j.terrains[t].pistes[k].nombre.to_u64() {
+        let p = terrain.point_piste(j.terrains[t], k, i)
+        let c = terrain.cap_piste(j.terrains[t], k, i)
+        let cote = if i % 28 < 14 { 1.0 } else { -1.0 }
+        let sx = std.f64.sin(c)
+        let sz = std.f64.cos(c)
+        let pres_du_coin = false
+        for g in 0..6 {
+            let dx = std.f64.abs(p.x - m[g])
+            let dz = std.f64.abs(p.z - m[g])
+            if !(dx < 1.0 || dx > 15.0) || !(dz < 1.0 || dz > 15.0) { pres_du_coin = true }
+        }
+        let rang = i
+        i += 7
+        if pres_du_coin { continue }
+        let e = cote * (LARGE + 1.6)
+        if rang % 14 != 0 { batir_la(mut j, ARBRE, p.x + sx * e, p.z + sz * e, c + cote * PI / 2.0, 1.2) }
+        if terrain.tirer(mut a) < 0.22 {
+            let g = -cote * (LARGE - 1.1)
+            batir_la(mut j, GAREE, p.x + sx * g, p.z + sz * g, c + (if terrain.tirer(mut a) < 0.5 { PI } else { 0.0 }), 0.0)
+        }
+        if terrain.tirer(mut a) < 0.13 {
+            let x = p.x + sx * e
+            let z = p.z + sz * e
+            if batir_la(mut j, CAISSE, x + sz * 5.0, z - sx * 5.0, c, 0.4) {
+                batir_la(mut j, CAISSE, x + sz * 6.5, z - sx * 6.5, c, 0.4)
+                batir_la(mut j, if terrain.tirer(mut a) < 0.3 { BARIL } else { CAISSE }, x + sz * 8.2, z - sx * 8.2, c, 0.4)
+            }
+        }
+        if terrain.tirer(mut a) < 0.3 && loin_route(j, p.x, p.z) > 30.0 {
+            let nom = if terrain.tirer(mut a) < 0.6 { MURET } else { CONTENEUR }
+            let sens = if terrain.tirer(mut a) < 0.5 { 1.0 } else { -1.0 }
+            let g = sens * (3.4 + terrain.tirer(mut a) * 2.4)
+            batir_la(mut j, nom, p.x + sx * g, p.z + sz * g, c + (if terrain.tirer(mut a) < 0.5 { 0.0 } else { 0.5 }), 0.0)
+        }
+    }
+}

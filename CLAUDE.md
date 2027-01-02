@@ -2,7 +2,7 @@
 
 Réponds en français, court.
 
-**Projet en cours : le prototype `carnage/`, en JavaScript, qui passe peu à peu en Blood.** Lis `CONCEPT.md`. Pour toucher à `carnage/blood/`, lis aussi le skill Blood et les « Conventions » ci-dessous, puis lance `outils/noyau-carnage.sh` ; sinon, rien d'autre, ni `outils/verifier.sh`. Le joueur autorise le push direct sur `main`.
+**Projet en cours : le prototype `carnage/`, règles en Blood, image, son et page en JavaScript.** Lis `CONCEPT.md`. Pour toucher à `carnage/blood/`, lis aussi le skill Blood et les « Conventions » ci-dessous, puis lance `outils/noyau-carnage.sh` ; sinon, rien d'autre, ni `outils/verifier.sh`. Le joueur autorise le push direct sur `main`.
 
 # Docteur Bocal, en Blood (terminé, seulement si on te le demande)
 

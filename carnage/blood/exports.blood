@@ -1,243 +1,183 @@
-/// Ce que le jeu en JavaScript demande aux règles en Blood. Il garde l'adresse d'un `Terrain` par circuit,
-/// et une place où échanger des listes de nombres.
+/// Les portes d'entrée de la page. Elle garde l'adresse d'un `Jeu`, tout à zéro au départ, y écrit le livre, les réglages et la progression,
+/// puis appelle ces fonctions ; elle lit le reste sur place (voir outils/rangs.js) et vide `echo` après chaque appel qui change quelque chose.
 namespace jeux_blood.carnage
 
 @export("carnage_taille")
-pub fn carnage_taille() -> u32 { std.mem.size_of<terrain.Terrain>().to_u32() }
+pub fn carnage_taille() -> u32 { std.mem.size_of<regles.Jeu>().to_u32() }
 
-// ---------- Bâtir un circuit, dans cet ordre ----------
+priv fn oui(b: bool) -> u32 { if b { 1 } else { 0 } }
 
-@export("carnage_tracer")
-pub fn carnage_tracer(mut t: terrain.Terrain, points: [f64]) { terrain.tracer(mut t, points) }
+// ---------- Un instant de jeu : le début, des pas de physique tant qu'il en reste, la fin ----------
 
-@export("carnage_rue")
-pub fn carnage_rue(mut t: terrain.Terrain, debout: u32, g: f64, a: f64, b: f64) { terrain.rue(mut t, debout != 0, g, a, b) }
+@export("carnage_naitre")
+pub fn carnage_naitre(mut j: regles.Jeu) { regles.naitre(mut j) }
 
-@export("carnage_chemin")
-pub fn carnage_chemin(mut t: terrain.Terrain, points: [f64]) { terrain.chemin(mut t, points) }
-
-@export("carnage_piste_sous")
-pub fn carnage_piste_sous(mut t: terrain.Terrain, de: i32, a: i32, cote: f64, rampe: f64) {
-    terrain.piste_sous(mut t, de.to_i64(), a.to_i64(), cote, rampe)
-}
-
-@export("carnage_relever")
-pub fn carnage_relever(mut t: terrain.Terrain, graine: u32, relief: f64) { terrain.relever(mut t, graine, relief) }
-
-/// Écrit le départ de la passerelle (x, z, cap), puis x, z et hauteur de chaque point. Rend le nombre de points.
-@export("carnage_dresser")
-pub fn carnage_dresser(mut t: terrain.Terrain, de: i32, a: i32, cote: f64, rampe: f64, trou: f64, elan: f64, mut s: [f64]) -> u32 {
-    let p = terrain.dresser(mut t, de.to_i64(), a.to_i64(), cote, rampe, trou, elan)
-    s[0] = p.x
-    s[1] = p.z
-    s[2] = p.cap
-    for i in 0..=p.nombre {
-        s[3 + i * 3] = p.points[i * 2]
-        s[4 + i * 3] = p.points[i * 2 + 1]
-        s[5 + i * 3] = p.y[i]
-    }
-    p.nombre.to_u32() + 1
-}
-
-@export("carnage_quadriller")
-pub fn carnage_quadriller(mut t: terrain.Terrain) { terrain.quadriller(mut t) }
-
-@export("carnage_sans_rampes")
-pub fn carnage_sans_rampes(mut t: terrain.Terrain) { terrain.sans_rampes(mut t) }
-
-@export("carnage_rampe")
-pub fn carnage_rampe(mut t: terrain.Terrain, x: f64, z: f64, cap: f64, long: f64, y: f64, pente: f64) {
-    terrain.rampe(mut t, x, z, cap, long, y, pente)
-}
-
-// ---------- Relire ce qui est bâti ----------
-
-/// Les points de la route : x, z. Rend leur nombre.
-@export("carnage_lire_route")
-pub fn carnage_lire_route(t: terrain.Terrain, mut s: [f64]) -> u32 {
-    for i in 0..(t.nb_route * 2) { s[i] = t.route[i] }
-    t.nb_route.to_u32()
-}
-
-/// Les points d'une piste : x, z. Rend leur nombre.
-@export("carnage_lire_piste")
-pub fn carnage_lire_piste(t: terrain.Terrain, k: u32, mut s: [f64]) -> u32 {
-    let p = t.pistes[k]
-    for i in 0..(p.nombre * 2) { s[i] = t.points[p.debut * 2 + i] }
-    p.nombre
-}
-
-@export("carnage_lire_niveaux")
-pub fn carnage_lire_niveaux(t: terrain.Terrain, mut s: [f64]) {
-    for i in 0..(t.niveaux.len()) { s[i] = t.niveaux[i] }
-}
-
-/// Les dalles, sept nombres chacune : x, y, z, cap, longueur, pente, rang. Rend leur nombre.
-@export("carnage_lire_dalles")
-pub fn carnage_lire_dalles(t: terrain.Terrain, mut s: [f64]) -> u32 {
-    for i in 0..t.nb_dalles {
-        let d = t.dalles[i]
-        let l: [f64; 7] = [d.x, d.y, d.z, std.f64.atan2(d.sinus, d.cosinus), d.long, d.pente, d.rang]
-        for k in 0..7 { s[i * 7 + k] = l[k] }
-    }
-    t.nb_dalles.to_u32()
-}
-
-// ---------- Interroger ----------
-
-@export("carnage_hauteur")
-pub fn carnage_hauteur(t: terrain.Terrain, x: f64, z: f64) -> f64 { terrain.hauteur(t, x, z) }
-
-@export("carnage_sol")
-pub fn carnage_sol(t: terrain.Terrain, x: f64, z: f64, alt: f64) -> f64 { terrain.sol(t, x, z, alt) }
-
-@export("carnage_sur_route")
-pub fn carnage_sur_route(t: terrain.Terrain, x: f64, z: f64) -> u32 { terrain.sur_route(t, x, z).i.to_u32() }
-
-@export("carnage_sur_piste")
-pub fn carnage_sur_piste(t: terrain.Terrain, x: f64, z: f64, seule: u32) -> u32 { terrain.sur_piste(t, x, z, seule).i.to_u32() }
-
-@export("carnage_sable")
-pub fn carnage_sable(x: f64, z: f64) -> u32 { if terrain.sable(x, z) { 1 } else { 0 } }
-
-@export("carnage_tablier")
-pub fn carnage_tablier(t: terrain.Terrain, x: f64, z: f64, y: f64, sous: u32) -> u32 { terrain.tablier(t, x, z, y, sous != 0) }
-
-@export("carnage_haut_dalle")
-pub fn carnage_haut_dalle(t: terrain.Terrain, k: u32, x: f64, z: f64) -> f64 { terrain.haut_dalle(t, k.to_u64(), x, z) }
-
-@export("carnage_coince")
-pub fn carnage_coince(t: terrain.Terrain, x: f64, z: f64, y: f64) -> u32 { if terrain.coince(t, x, z, y) { 1 } else { 0 } }
-
-// ---------- Les petits chocs : voitures, blocs, zombies et morceaux ----------
-
-@export("carnage_tailles")
-pub fn carnage_tailles(mut s: [u32]) {
-    s[0] = std.mem.size_of<solides.Scene>().to_u32()
-    s[1] = std.mem.size_of<solides.Voiture>().to_u32()
-    s[2] = std.mem.size_of<solides.Bloc>().to_u32()
-    s[3] = std.mem.size_of<solides.Morceau>().to_u32()
-}
-
-@export("carnage_toucher")
-pub fn carnage_toucher(s: solides.Scene, voiture: u32, x: f64, y: f64, z: f64, r: f64, debout: u32, mut c: solides.Choc) -> u32 {
-    if solides.toucher(s.voitures[voiture], solides.Vec3 { x, y, z }, r, debout != 0) is .Some(v) {
-        c = v
-        1
-    } else {
-        0
-    }
-}
-
-@export("carnage_contacts")
-pub fn carnage_contacts(s: solides.Scene, x: f64, y: f64, z: f64, haut: f64, r: f64) -> u32 {
-    solides.contacts(s, solides.Vec3 { x, y, z }, haut, r)
-}
-
-@export("carnage_degager")
-pub fn carnage_degager(s: solides.Scene, mut p: solides.Vec3, r: f64) -> u32 { if solides.degager(s, mut p, r) { 1 } else { 0 } }
-
-@export("carnage_bousculer")
-pub fn carnage_bousculer(mut l: [solides.Zombie]) { solides.bousculer(mut l) }
-
-@export("carnage_bouger")
-pub fn carnage_bouger(s: solides.Scene, t: terrain.Terrain, mut l: [solides.Morceau], pesanteur: f64, dt: f64, graine: u32) {
-    let g = graine
-    for m in mut l { solides.bouger(s, t, mut m, pesanteur, dt, mut g) }
-}
-
-// ---------- La foule et les adversaires : la page écrit leur état, demande un instant de vie, et le relit ----------
-
-/// La taille de chaque ensemble de nombres que la page remplit : elle vérifie qu'elle les range comme ici.
-@export("carnage_rangs")
-pub fn carnage_rangs(mut s: [u32]) {
-    s[0] = std.mem.size_of<foule.Regles>().to_u32() / 8
-    s[1] = std.mem.size_of<foule.Bete>().to_u32() / 8
-    s[2] = std.mem.size_of<foule.Colosse>().to_u32() / 8
-    s[3] = std.mem.size_of<foule.Elan>().to_u32() / 8
-    s[4] = std.mem.size_of<pilotes.Course>().to_u32() / 8
-    s[5] = std.mem.size_of<pilotes.Pilote>().to_u32() / 8
-    s[6] = std.mem.size_of<conduite.Reglages>().to_u32() / 8
-    s[7] = std.mem.size_of<conduite.Auto>().to_u32() / 8
-    s[8] = std.mem.size_of<conduite.Instant>().to_u32() / 8
-}
-
-@export("carnage_vivre")
-pub fn carnage_vivre(s: solides.Scene, t: terrain.Terrain, r: foule.Regles, mut b: foule.Bete, px: f64, py: f64, pz: f64, vx: f64, vy: f64, vz: f64, vivant: u32, libre: u32, rang: f64, tour: u32) -> u32 {
-    foule.vivre(s, t, r, mut b, joueur(px, py, pz, vx, vy, vz, vivant, libre), rang, tour != 0)
-}
-
-priv fn joueur(px: f64, py: f64, pz: f64, vx: f64, vy: f64, vz: f64, vivant: u32, libre: u32) -> foule.Joueur {
-    foule.Joueur { p: solides.Vec3 { x: px, y: py, z: pz }, v: solides.Vec3 { x: vx, y: vy, z: vz }, vivant: vivant != 0, libre: libre != 0 }
-}
-
-/// La voiture en (px, py, pz), à la vitesse (vx, vy, vz), touche ce zombie. `vivant` et `libre` : ceux du joueur.
-@export("carnage_rencontrer")
-pub fn carnage_rencontrer(r: foule.Regles, mut b: foule.Bete, c: solides.Choc, px: f64, py: f64, pz: f64, vx: f64, vy: f64, vz: f64, masse: f64, mienne: u32, vivant: u32, libre: u32, mut e: foule.Elan) -> u32 {
-    let j = joueur(px, py, pz, vx, vy, vz, vivant, libre)
-    foule.rencontrer(r, mut b, c, foule.Auto { p: j.p, v: j.v, masse, mienne: mienne != 0 }, j, mut e)
-}
-
-@export("carnage_marcher")
-pub fn carnage_marcher(t: terrain.Terrain, mut c: foule.Colosse, px: f64, py: f64, pz: f64, vivant: u32, finie: u32, armer: f64, dt: f64) -> u32 {
-    foule.marcher(t, mut c, joueur(px, py, pz, 0.0, 0.0, 0.0, vivant, 0), finie != 0, armer, dt)
-}
-
-@export("carnage_conduire")
-pub fn carnage_conduire(t: terrain.Terrain, c: pilotes.Course, mut v: pilotes.Pilote) -> u32 { pilotes.conduire(t, c, mut v) }
-
-@export("carnage_piloter")
-pub fn carnage_piloter(t: terrain.Terrain, r: conduite.Reglages, mut a: conduite.Auto) -> u32 { conduite.piloter(t, r, mut a) }
-
-@export("carnage_constater")
-pub fn carnage_constater(r: conduite.Reglages, mut a: conduite.Auto, mut i: conduite.Instant) -> u32 { conduite.constater(r, mut a, mut i) }
-
-// ---------- La physique : tout se passe sur place, dans un `Monde` ----------
-
-@export("carnage_monde_tailles")
-pub fn carnage_monde_tailles(mut s: [u32]) {
-    s[0] = std.mem.size_of<solides.Monde>().to_u32()
-    s[1] = std.mem.size_of<solides.Corps>().to_u32()
-    s[2] = std.mem.size_of<solides.Forme>().to_u32()
-    s[3] = std.mem.size_of<solides.Contact>().to_u32()
-    s[4] = std.mem.size_of<solides.Vehicule>().to_u32()
-}
-
-@export("carnage_former")
-pub fn carnage_former(mut m: solides.Monde, i: u32) { solides.former(mut m, i.to_u64()) }
-
-@export("carnage_peser")
-pub fn carnage_peser(mut m: solides.Monde, i: u32) { solides.peser(mut m, i.to_u64()) }
-
-@export("carnage_encadrer")
-pub fn carnage_encadrer(mut m: solides.Monde, i: u32) { solides.encadrer(mut m, i.to_u64()) }
-
-@export("carnage_oublier")
-pub fn carnage_oublier(mut m: solides.Monde) { solides.oublier(mut m) }
-
-/// Un pas de physique se fait en cinq fois, car la page a son mot à dire entre chaque : elle apprend les chocs neufs,
-/// elle pilote, elle constate. D'abord les contacts ; rend leur nombre.
-@export("carnage_chercher")
-pub fn carnage_chercher(mut m: solides.Monde) -> u32 {
-    solides.chercher(mut m)
-    m.nb_contacts.to_u32()
-}
-
-@export("carnage_repondre")
-pub fn carnage_repondre(mut m: solides.Monde, pesanteur: f64, frottement: f64, rebond: f64, dt: f64) {
-    solides.repondre(mut m, solides.Milieu { pesanteur, frottement, rebond, dt })
-}
-
-@export("carnage_rouler")
-pub fn carnage_rouler(mut m: solides.Monde, vehicule: u32, dt: f64) { solides.rouler(mut m, vehicule.to_u64(), dt) }
+@export("carnage_debuter")
+pub fn carnage_debuter(mut j: regles.Jeu, reel: f64) -> f64 { regles.debuter(mut j, reel) }
 
 @export("carnage_avancer")
-pub fn carnage_avancer(mut m: solides.Monde, pesanteur: f64, dt: f64) {
-    solides.avancer(mut m, solides.Milieu { pesanteur, frottement: 0.0, rebond: 0.0, dt })
+pub fn carnage_avancer(mut j: regles.Jeu) -> u32 { oui(regles.avancer(mut j)) }
+
+@export("carnage_finir")
+pub fn carnage_finir(mut j: regles.Jeu, reel: f64, dt: f64) { regles.finir_instant(mut j, reel, dt) }
+
+// ---------- Le circuit et la partie ----------
+
+@export("carnage_charger")
+pub fn carnage_charger(mut j: regles.Jeu, k: u32) { regles.charger(mut j, k.to_u64()) }
+
+@export("carnage_batir")
+pub fn carnage_batir(mut j: regles.Jeu) { regles.batir(mut j) }
+
+@export("carnage_commencer")
+pub fn carnage_commencer(mut j: regles.Jeu) { regles.commencer(mut j) }
+
+@export("carnage_rentrer")
+pub fn carnage_rentrer(mut j: regles.Jeu) { regles.rentrer(mut j) }
+
+@export("carnage_encaisser")
+pub fn carnage_encaisser(mut j: regles.Jeu) -> f64 { regles.encaisser_credits(mut j) }
+
+@export("carnage_cloturer")
+pub fn carnage_cloturer(mut j: regles.Jeu) -> f64 { regles.cloturer(mut j) }
+
+@export("carnage_utiliser")
+pub fn carnage_utiliser(mut j: regles.Jeu) -> u32 { oui(regles.utiliser(mut j)) }
+
+@export("carnage_remettre")
+pub fn carnage_remettre(mut j: regles.Jeu, i: u32) { regles.remettre(mut j, i.to_u64()) }
+
+@export("carnage_reparer")
+pub fn carnage_reparer(mut j: regles.Jeu) -> u32 { oui(regles.payer_reparation(mut j)) }
+
+@export("carnage_poser")
+pub fn carnage_poser(mut j: regles.Jeu, nom: f64, x: f64, z: f64, cap: f64, haut: f64) {
+    regles.poser_objet(mut j, regles.Ligne { nom, x, z, cap, haut, passerelle: regles.AUCUN })
 }
 
-@export("carnage_bercer")
-pub fn carnage_bercer(mut m: solides.Monde, heure: f64) { solides.bercer(mut m, heure) }
+@export("carnage_oter")
+pub fn carnage_oter(mut j: regles.Jeu, k: u32) { regles.oter_objet(mut j, k.to_u64()) }
 
-@export("carnage_situer")
-pub fn carnage_situer(mut m: solides.Monde, t: f64) { solides.situer(mut m, t) }
+// ---------- Le garage ----------
+
+@export("carnage_choisir")
+pub fn carnage_choisir(mut j: regles.Jeu, k: u32, regard: f64) { regles.choisir_voiture(mut j, k.to_u64(), regard) }
+
+@export("carnage_essayer")
+pub fn carnage_essayer(mut j: regles.Jeu, k: u32) { regles.essayer(mut j, k.to_u64()) }
+
+@export("carnage_acheter")
+pub fn carnage_acheter(mut j: regles.Jeu) -> u32 { oui(regles.acheter(mut j)) }
+
+@export("carnage_acheter_special")
+pub fn carnage_acheter_special(mut j: regles.Jeu) -> u32 { oui(regles.acheter_special(mut j)) }
+
+@export("carnage_ameliorer")
+pub fn carnage_ameliorer(mut j: regles.Jeu, piece: u32) { regles.ameliorer(mut j, piece.to_u64()) }
+
+@export("carnage_changer_peinture")
+pub fn carnage_changer_peinture(mut j: regles.Jeu) { regles.changer_peinture(mut j) }
+
+@export("carnage_changer_mode")
+pub fn carnage_changer_mode(mut j: regles.Jeu) { regles.changer_mode(mut j) }
+
+@export("carnage_changer_stade")
+pub fn carnage_changer_stade(mut j: regles.Jeu, circuit: f64, niveau: f64) { regles.changer_stade(mut j, circuit, niveau) }
+
+// ---------- Ce que la page demande pour l'afficher : rien n'y change ----------
+
+@export("carnage_a_moi")
+pub fn carnage_a_moi(j: regles.Jeu, v: u32) -> u32 { oui(regles.a_moi(j, v.to_u64())) }
+
+@export("carnage_au_maximum")
+pub fn carnage_au_maximum(j: regles.Jeu, v: u32) -> u32 { oui(regles.au_maximum(j, v.to_u64())) }
+
+@export("carnage_a_special")
+pub fn carnage_a_special(j: regles.Jeu, v: u32) -> u32 { oui(regles.a_special(j, v.to_u64())) }
+
+@export("carnage_special_achetable")
+pub fn carnage_special_achetable(j: regles.Jeu, v: u32) -> u32 { oui(regles.special_achetable(j, v.to_u64())) }
+
+@export("carnage_niveau_suivant")
+pub fn carnage_niveau_suivant(j: regles.Jeu, v: u32, piece: u32) -> f64 { regles.niveau_suivant(j, v.to_u64(), piece.to_u64()) }
+
+@export("carnage_prix_piece")
+pub fn carnage_prix_piece(j: regles.Jeu, piece: u32) -> f64 { regles.prix_piece(j, piece.to_u64()) }
+
+@export("carnage_ameliorable")
+pub fn carnage_ameliorable(j: regles.Jeu, piece: u32) -> u32 { oui(regles.ameliorable(j, piece.to_u64())) }
+
+@export("carnage_peinture_gagnee")
+pub fn carnage_peinture_gagnee(j: regles.Jeu, k: u32) -> u32 { oui(regles.peinture_gagnee(j, k.to_u64())) }
+
+@export("carnage_tous_faits")
+pub fn carnage_tous_faits(j: regles.Jeu, circuit: u32) -> u32 { oui(regles.tous_faits(j, circuit.to_u64())) }
+
+@export("carnage_mission_ouverte")
+pub fn carnage_mission_ouverte(j: regles.Jeu, circuit: u32, niveau: u32) -> u32 { oui(regles.mission_ouverte(j, circuit.to_u64(), niveau.to_u64())) }
+
+@export("carnage_viser")
+pub fn carnage_viser(j: regles.Jeu, circuit: u32, zombies: u32) -> f64 { regles.viser3(j, circuit.to_u64(), zombies != 0) }
+
+@export("carnage_prime")
+pub fn carnage_prime(force: f64, gain: f64) -> f64 { regles.prime(force, gain) }
+
+@export("carnage_prix_reparation")
+pub fn carnage_prix_reparation(j: regles.Jeu) -> f64 { regles.prix_reparation(j) }
+
+@export("carnage_reparable")
+pub fn carnage_reparable(j: regles.Jeu) -> u32 { oui(regles.reparable(j)) }
+
+@export("carnage_depot_proche")
+pub fn carnage_depot_proche(j: regles.Jeu) -> f64 { regles.depot_proche(j) }
+
+@export("carnage_chargee")
+pub fn carnage_chargee(j: regles.Jeu) -> u32 { oui(regles.chargee(j)) }
+
+@export("carnage_pesanteur")
+pub fn carnage_pesanteur(j: regles.Jeu) -> f64 { regles.pesanteur(j) }
+
+@export("carnage_asseoir")
+pub fn carnage_asseoir(j: regles.Jeu, nom: f64, x: f64, z: f64, cap: f64, haut: f64, mut a: regles.Assise) { a = regles.asseoir(j, nom, x, z, cap, haut) }
+
+/// Où est un grimpeur accroché, vu de ma voiture.
+@export("carnage_lieu_prise")
+pub fn carnage_lieu_prise(prise: f64, monte: f64, mut p: solides.Vec3) { p = regles.lieu_prise(prise, monte) }
+
+// ---------- Le terrain, pour le dessin ----------
+
+@export("carnage_hauteur")
+pub fn carnage_hauteur(j: regles.Jeu, x: f64, z: f64) -> f64 { terrain.hauteur(j.terrains[j.carte], x, z) }
+
+@export("carnage_sol")
+pub fn carnage_sol(j: regles.Jeu, x: f64, z: f64, alt: f64) -> f64 { terrain.sol(j.terrains[j.carte], x, z, alt) }
+
+@export("carnage_sur_route")
+pub fn carnage_sur_route(j: regles.Jeu, x: f64, z: f64) -> u32 { terrain.sur_route(j.terrains[j.carte], x, z).i.to_u32() }
+
+@export("carnage_cap_route")
+pub fn carnage_cap_route(j: regles.Jeu, i: f64) -> f64 { regles.cap_route(j, i) }
+
+@export("carnage_nature")
+pub fn carnage_nature(j: regles.Jeu, x: f64, z: f64) -> f64 { regles.nature(j, x, z, regles.loin_route(j, x, z)) }
+
+@export("carnage_dalle")
+pub fn carnage_dalle(j: regles.Jeu, x: f64, z: f64) -> u32 { oui(regles.dalle(j, x, z)) }
+
+/// La passerelle au-dessus de ce point (`dessous`), ou sous lui : sa hauteur ici, ou -1e9.
+@export("carnage_tablier")
+pub fn carnage_tablier(j: regles.Jeu, x: f64, z: f64, y: f64, dessous: u32) -> f64 {
+    let k = terrain.tablier(j.terrains[j.carte], x, z, y, dessous != 0)
+    if k == terrain.RIEN { -1e9 } else { terrain.haut_dalle(j.terrains[j.carte], k.to_u64(), x, z) }
+}
+
+/// Une boule de feu : le film du crash en demande une, comme les règles.
+@export("carnage_flamber")
+pub fn carnage_flamber(mut j: regles.Jeu, x: f64, y: f64, z: f64, taille: f64) { regles.flamber(mut j, solides.Vec3 { x, y, z }, taille) }
+
+/// Un mur est-il là ? Une boule de rayon `r` y toucherait quelque chose.
+@export("carnage_gene")
+pub fn carnage_gene(j: regles.Jeu, x: f64, y: f64, z: f64, r: f64) -> u32 {
+    let p = solides.Vec3 { x, y, z }
+    oui(solides.degager(j.s, mut p, r))
+}

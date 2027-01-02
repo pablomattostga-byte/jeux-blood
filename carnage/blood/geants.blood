@@ -1,0 +1,324 @@
+/// Ma voiture et ce qui l'abîme ; les colosses ; les morceaux de toutes sortes.
+namespace regles
+
+// ---------- Ma voiture : chocs, coups et zombies dangereux l'abîment ; à zéro, elle explose et renaît plus loin ----------
+
+priv fn abimer(mut j: Jeu, k: f64) {
+    if j.autos[MOI].morte != 0.0 || j.partie.finie != 0.0 || j.partie.edition != 0.0 || j.partie.garage != 0.0 || j.heure < j.autos[MOI].abri { return }
+    let avant = j.autos[MOI].vie
+    let meute = j.partie.mission == MEUTE
+    let survie = j.partie.survie != 0.0
+    j.autos[MOI].vie -= k * j.autos[MOI].f.degats * j.degats * (if meute { 0.6 } else { 1.0 }) * (if survie { 1.0 + j.partie.duree / 300.0 * j.r.durcissement } else { 1.0 }) // en Survie, ça se corse
+    casser(mut j, MOI, avant, .None)
+    if j.autos[MOI].vie > 0.0 { return }
+    let c = corps_de(MOI)
+    j.autos[MOI].vie = 0.0
+    j.autos[MOI].morte = PAS
+    oublier_figures(mut j.autos[MOI].c)
+    souffler(mut j, lieu(j, MOI), true, 1.0)
+    j.m.corps[c].v.y += 8.0
+    j.m.corps[c].w = vec(hasard(mut j, 6.0), hasard(mut j, 3.0), hasard(mut j, 6.0))
+    j.autos[MOI].c.prevue = elan(j, MOI)
+    tole(mut j, CALCINER, MOI)
+    j.partie.detruite += 1.0
+    j.partie.combo = 0.0
+    j.lenteur = 0.7
+    if meute {
+        terminer(mut j, F_PERDU)
+    } else if !survie {
+        j.partie.chrono = std.f64.max(0.1, j.partie.chrono - (if j.r.depart != 0.0 { j.r.prix_epave } else { 0.0 }))
+        dire(mut j, P_DETRUITE, 0.0, 0.0, 0.0, 1.5, false)
+    } else {
+        j.partie.vies -= 1.0
+        if j.partie.vies > 0.0 { dire(mut j, P_DETRUITE, j.partie.vies, 0.0, 0.0, 1.5, false) } else { terminer(mut j, F_VIES) }
+    }
+}
+
+/// Comme neuve, sans bouger.
+priv fn reparer(mut j: Jeu) {
+    j.autos[MOI].vie = 1.0
+    j.autos[MOI].morte = 0.0
+    j.autos[MOI].feu = 0.0
+    j.autos[MOI].perdu = 0.0
+    tole(mut j, REFAIRE, MOI)
+}
+
+/// En Survie, au calme, loin des adversaires mais toujours avant la porte à passer ; contre la montre, juste un peu en arrière.
+priv fn renaitre_ailleurs(mut j: Jeu) {
+    let ou = j.autos[MOI].etape - 20.0
+    if j.partie.survie != 0.0 {
+        let mieux: f64 = -1.0
+        let p = lieu(j, MOI)
+        let n = j.terrains[j.carte].nb_route.to_f64()
+        for _ in 0..24 {
+            let e = indice_porte(j, j.partie.prochaine) - 12.0 - std.f64.floor(tirage(mut j) * n / 2.0)
+            let q = point_route(j, e)
+            let calme = std.f64.min(150.0, std.f64.hypot(q.x - p.x, q.z - p.z))
+            for k in 1..j.nb_voitures {
+                let a = j.voitures[k].to_u64()
+                let b = lieu(j, a)
+                if j.autos[a].morte == 0.0 { calme = std.f64.min(calme, std.f64.hypot(b.x - q.x, b.z - q.z)) }
+            }
+            if calme > mieux {
+                mieux = calme
+                ou = e
+            }
+        }
+    }
+    reparer(mut j)
+    sur_route_libre(mut j, MOI, ou)
+    regarder(mut j, cap_route(j, j.autos[MOI].etape))
+    envoyer(mut j.echo, RELIRE, [])
+    note(mut j, 440.0, 0.15, 0.2, TRIANGLE, 0.0)
+    note(mut j, 660.0, 0.3, 0.2, TRIANGLE, 0.12)
+}
+
+// ---------- Colosses : ils marchent vers moi, lèvent les bras, et écrasent ce qui est devant eux ----------
+
+/// Le coup tombe à cette distance devant lui, sur ce rayon.
+pub const PORTEE: f64 = 2.6
+pub const RAYON_COUP: f64 = 4.2
+const GENRE_GEANT: u64 = 7
+
+priv fn corps_geant(k: u64) -> u64 { TROUPE + 1 + k }
+
+priv fn creer_colosses(mut j: Jeu) {
+    for k in 0..GEANTS {
+        let c = corps_geant(k)
+        corps_neuf(mut j, c, 0.0, 0.01, 0.01)
+        j.m.corps[c].genre = solides.MENE
+        boite(mut j, c, vec(0.85, 1.7, 1.25), vec(0.0, 0.0, 0.0), droit(), 1.0, -1.0)
+        finir_corps(mut j, c)
+        j.m.corps[c].p = vec(0.0, -100.0, 0.0)
+        entrer(mut j, c)
+        j.colosses[k].absent = 1.0
+        j.colosses[k].vie = 1.0
+        j.colosses[k].coup = -9.0
+        j.colosses[k].b.y = -100.0
+    }
+}
+
+/// Une voiture lui rentre dedans : il encaissera au prochain instant.
+priv fn apprendre_coup(mut j: Jeu, k: u64, contact: u64, autre: u64) {
+    if autre == 0 || autre > TROUPE { return }
+    let i = autre - 1
+    let force = std.f64.abs(solides.impact(j.m, contact))
+    if force < 5.0 || j.heure - j.colosses[k].coup < 0.4 { return }
+    let poids = if i == MOI { j.autos[i].f.profil.masse * j.autos[i].f.coup } else { j.autos[i].f.profil.masse }
+    j.colosses[k].coup = j.heure
+    j.colosses[k].recu = 1.0
+    j.colosses[k].de = i.to_f64()
+    j.colosses[k].force = force * std.f64.sqrt(poids)
+    j.colosses[k].u = j.m.corps[autre].v
+}
+
+/// Un coup de pare-chocs ou une explosion.
+priv fn frapper_colosse(mut j: Jeu, k: u64, degats: f64, mien: bool) {
+    if j.colosses[k].absent != 0.0 { return }
+    let p = vec(j.colosses[k].b.x, j.colosses[k].b.y, j.colosses[k].b.z)
+    let cap = j.colosses[k].b.cap
+    j.colosses[k].vie -= degats / j.r.vie_colosse
+    for i in 0..14 {
+        let v = vec(hasard(mut j, 7.0), 3.0 + hasard(mut j, 3.0), hasard(mut j, 7.0))
+        jeter(mut j, vec(p.x, p.y + 1.8, p.z), v, teinte(if i % 2 != 0 { SANG } else { 0x7db942 }), 0.25, 1.0, 1.0, 0.0)
+    }
+    if j.colosses[k].vie > 0.0 { return }
+    let n = j.livre.genres[GENRE_GEANT].nb_pieces
+    let pieces = j.livre.genres[GENRE_GEANT].pieces
+    eparpiller(mut j, pieces[0..n], Dispersion { p, q: pivot(vec(0.0, 1.0, 0.0), cap), u: vec(std.f64.cos(cap) * -6.0, 0.0, std.f64.sin(cap) * 6.0), force: 1.0, taille: 1.0, dresse: 1.0, mous: 99 })
+    bruit_mou(mut j, 1.3)
+    bruit_de_choc(mut j, 0.6, 0.6, false)
+    renvoyer(mut j, k, 20.0)
+    if mien {
+        gagner_simple(mut j, G_COLOSSE, T_COLOSSE)
+        j.lenteur = std.f64.max(j.lenteur, 0.6 * j.r.ralenti)
+    }
+}
+
+priv fn renvoyer(mut j: Jeu, k: u64, attend: f64) {
+    j.colosses[k].absent = 1.0
+    j.colosses[k].b.t = attend
+    j.colosses[k].b.y = -100.0
+    j.colosses[k].recu = 0.0
+    j.m.corps[corps_geant(k)].p = vec(0.0, -100.0, 0.0)
+    j.m.corps[corps_geant(k)].perime = 1.0
+}
+
+/// Son coup touche le sol.
+priv fn pilonner(mut j: Jeu, k: u64) {
+    let c = j.colosses[k].b
+    let x = c.x + std.f64.cos(c.cap) * PORTEE
+    let z = c.z - std.f64.sin(c.cap) * PORTEE
+    let p = lieu(j, MOI)
+    let d = std.f64.hypot(p.x - c.x, p.z - c.z)
+    let ici = vec(x, sol_plat(j, x, z), z)
+    for i in 0..40 {
+        let a = i.to_f64() / 40.0 * 2.0 * PI
+        let v = vec(std.f64.cos(a) * 9.0, 2.0 + tirage(mut j) * 4.0, std.f64.sin(a) * 9.0)
+        jeter(mut j, ici, v, teinte(if i % 2 != 0 { 0xa89e90 } else { SABLE }), 0.5, 0.7, 0.4, 1.5)
+    }
+    let loin = if d < 4.0 { 0.0 } else { d }
+    let l = loin / 15.0
+    j.secousse = std.f64.max(j.secousse, 1.0 / (1.0 + l * l))
+    bruit_de_choc(mut j, 1.0 / (1.0 + loin / 30.0), 1.0, false)
+    for n in 0..j.nb_voitures {
+        let i = j.voitures[n].to_u64()
+        let e = moins(lieu(j, i), ici)
+        if j.autos[i].morte != 0.0 || std.f64.abs(e.y) > 3.5 || std.f64.hypot(e.x, e.z) > RAYON_COUP { continue }
+        j.m.corps[corps_de(i)].v.y += 5.0
+        j.autos[i].c.prevue = elan(j, i)
+        if i == MOI { abimer(mut j, j.r.coup_colosse / 100.0) } else { blesser(mut j, i, 999.0) }
+    }
+}
+
+priv fn animer_colosses(mut j: Jeu, dt: f64) {
+    let actifs = if j.partie.edition != 0.0 || j.partie.garage != 0.0 { 0.0 } else { combien(j, j.r.colosses, j.livre.genres[GENRE_GEANT].des) }
+    for k in 0..GEANTS {
+        if j.colosses[k].recu != 0.0 { encaisser_coup(mut j, k) }
+        if k.to_f64() >= actifs {
+            if j.colosses[k].absent == 0.0 { renvoyer(mut j, k, 5.0) }
+        } else if j.colosses[k].absent != 0.0 {
+            if j.partie.lancee == 0.0 { continue }
+            j.colosses[k].b.t -= dt
+            if j.colosses[k].b.t > 0.0 { continue }
+            let b = bord(mut j, 55.0, 60.0, 4.0, 6.0) // au bord de la route, assez loin devant
+            j.colosses[k].b.x = b.x
+            j.colosses[k].b.z = b.z
+            j.colosses[k].b.cap = b.cap + PI
+            j.colosses[k].b.etat = foule.MARCHE
+            j.colosses[k].b.repos = 1.0
+            j.colosses[k].b.bras = 0.0
+            j.colosses[k].vie = 1.0
+            j.colosses[k].absent = 0.0
+        } else {
+            let signal = foule.marcher(j.terrains[j.carte], mut j.colosses[k].b, joueur(j, false), j.partie.finie != 0.0, j.r.arme_colosse, dt)
+            if signal & foule.LOIN != 0 {
+                renvoyer(mut j, k, 3.0)
+                continue
+            }
+            if signal & foule.LEVE != 0 {
+                note(mut j, 70.0, j.r.arme_colosse, 0.35, SCIE, 0.0)
+                note(mut j, 74.0, j.r.arme_colosse, 0.3, SCIE, 0.0)
+            }
+            j.m.corps[corps_geant(k)].p = vec(j.colosses[k].b.x, j.colosses[k].b.y + 1.7, j.colosses[k].b.z)
+            j.m.corps[corps_geant(k)].q = pivot(vec(0.0, 1.0, 0.0), j.colosses[k].b.cap)
+            j.m.corps[corps_geant(k)].perime = 1.0
+            if signal & foule.ECRASE != 0 { pilonner(mut j, k) }
+        }
+    }
+}
+
+/// Il encaisse ; s'il cède, la voiture passe au travers.
+priv fn encaisser_coup(mut j: Jeu, k: u64) {
+    let i = j.colosses[k].de.to_u64()
+    let force = j.colosses[k].force
+    let u = j.colosses[k].u
+    j.colosses[k].recu = 0.0
+    frapper_colosse(mut j, k, force, i == MOI || par_moi(j, i))
+    if j.colosses[k].absent != 0.0 {
+        j.m.corps[corps_de(i)].v.x = u.x * 0.6
+        j.m.corps[corps_de(i)].v.z = u.z * 0.6
+        j.autos[i].c.prevue = elan(j, i)
+    } else if i == MOI {
+        choc(mut j, force * 0.6, 0.0, false)
+        if j.colosses[k].b.etat == foule.MARCHE { j.colosses[k].b.repos = 0.8 } // sonné un instant : le temps de reculer
+    }
+}
+
+// ---------- Morceaux : ils cognent le sol et les voitures, puis restent par terre ----------
+
+/// Comment des blocs volent en éclats.
+struct Dispersion {
+    p: solides.Vec3
+    q: solides.Quat
+    /// L'élan reçu, et la violence du coup.
+    u: solides.Vec3
+    force: f64
+    taille: f64
+    /// La part de sa hauteur : un corps déjà à terre éclate au ras du sol.
+    dresse: f64
+    /// Les premiers blocs sont de la chair, dessinée ronde.
+    mous: u64
+}
+
+/// Un morceau de plus ; la liste pleine, le plus ancien disparaît.
+priv fn ajouter(mut j: Jeu, e: Eclat) {
+    if j.nb_morceaux >= MAX_MORCEAUX {
+        let premier = j.morceaux[0]
+        for k in 1..j.nb_morceaux { j.morceaux[k - 1] = j.morceaux[k] }
+        j.nb_morceaux -= 1
+        j.morceaux[j.nb_morceaux] = premier
+    }
+    j.eclats[j.morceaux[j.nb_morceaux].to_u64()] = e.clone()
+    j.nb_morceaux += 1
+}
+
+/// Chaque bloc devient un vrai morceau.
+priv fn eparpiller(mut j: Jeu, blocs: [Piece], d: Dispersion) {
+    let f = d.force
+    let haut = std.f64.NEG_INFINITY
+    for b in blocs { haut = std.f64.max(haut, b.y) }
+    for i in 0..blocs.len() {
+        let b = blocs[i]
+        if b.h > 20.0 { continue } // le rayon du sablier n'est que de la lumière
+        let elan = 1.0 + (j.r.ejection - 1.0) * f + hasard(mut j, 0.3) * f
+        let large = 1.0 + 3.0 * f
+        let p = plus(tourner(d.q, fois(vec(b.x, b.y * d.dresse, b.z), d.taille)), d.p)
+        let v = vec(d.u.x * elan + hasard(mut j, large), (1.0 + b.y / haut * 4.0 + tirage(mut j) * 3.0) * f, d.u.z * elan + hasard(mut j, large)) // le haut part plus haut
+        let axe = unitaire(vec(hasard(mut j, 1.0), hasard(mut j, 1.0), hasard(mut j, 1.0)))
+        let tour = (5.0 + tirage(mut j) * 12.0) * f
+        let m = morceau(p, v, d.q, axe, tour, (b.l + b.h + b.e) / 6.0 * d.taille, std.f64.min(b.l, std.f64.min(b.h, b.e)) / 2.0 * d.taille)
+        m.couche = incliner(0.0, tirage(mut j) * 7.0, if b.h > b.l { PI / 2.0 } else { 0.0 })
+        m.tombe = 1.0
+        ajouter(mut j, Eclat { m, roue: 0.0, mou: calcul.vrai(i < d.mous), dim: fois(vec(b.l, b.h, b.e), d.taille), couleur: b.couleur })
+    }
+}
+
+priv fn animer_morceaux(mut j: Jeu, dt: f64) {
+    let garde: u64 = 0
+    for k in 0..j.nb_morceaux { // les trop vieux disparaissent
+        let e = j.morceaux[k]
+        if j.eclats[e.to_u64()].m.age > j.r.duree_morceaux { continue }
+        j.morceaux[k] = j.morceaux[garde]
+        j.morceaux[garde] = e
+        garde += 1
+    }
+    j.nb_morceaux = garde
+    placer_voitures(mut j) // les chocs avec les zombies viennent de les ralentir
+    let g = pesanteur(j)
+    let graine = (tirage(mut j) * 4294967296.0).to_u32()
+    let t = j.carte
+    for k in 0..j.nb_morceaux {
+        let e = j.morceaux[k].to_u64()
+        solides.bouger(j.s, j.terrains[t], mut j.eclats[e].m, g, dt, mut graine)
+        crisser(mut j, j.eclats[e].m.bruit)
+    }
+    for k in 0..j.nb_zombies {
+        if j.zombies[k].entier == 0.0 { continue }
+        solides.bouger(j.s, j.terrains[t], mut j.zombies[k].corps, g, dt, mut graine)
+        crisser(mut j, j.zombies[k].corps.bruit)
+    }
+    for n in 1..j.nb_voitures {
+        let i = j.voitures[n].to_u64()
+        if j.autos[i].coupee == 0.0 { continue }
+        solides.bouger(j.s, j.terrains[t], mut j.autos[i].arriere, g, dt, mut graine)
+        crisser(mut j, j.autos[i].arriere.bruit)
+    }
+}
+
+priv fn crisser(mut j: Jeu, force: f64) { if force != 0.0 { bruit_sec(mut j, calcul.borner(force / 25.0, 0.1, 1.0)) } }
+
+/// Où sont les voitures en ce moment, pour les petits chocs.
+priv fn placer_voitures(mut j: Jeu) {
+    j.s.nb_voitures = j.nb_voitures.to_u32()
+    for n in 0..j.nb_voitures {
+        let i = j.voitures[n].to_u64()
+        let a = j.autos[i].c
+        j.s.voitures[n].p = vue(j, i)
+        j.s.voitures[n].v = elan(j, i)
+        j.s.voitures[n].avant = a.avant
+        j.s.voitures[n].haut = a.haut
+        j.s.voitures[n].droite = a.droite
+        j.s.voitures[n].caisses = j.autos[i].caisses
+    }
+}

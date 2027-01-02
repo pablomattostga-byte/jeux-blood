@@ -1,0 +1,255 @@
+/// Les objets du circuit : où ils sont posés, ce qui les casse, et ce qu'ils donnent.
+namespace regles
+
+const MAX_OBJETS: u64 = 1800
+const MAX_BLOCS: u32 = 2048
+
+// ---------- Poser ----------
+
+/// Le même objet, au même endroit.
+priv fn pareille(a: Ligne, b: Ligne) -> bool { a.nom == b.nom && a.x == b.x && a.z == b.z && a.cap == b.cap && a.haut == b.haut }
+
+priv fn du_circuit(j: Jeu, l: Ligne) -> bool {
+    for k in 0..j.livre.circuits[j.carte].nb_objets { if pareille(j.livre.circuits[j.carte].objets[k], l) { return true } }
+    false
+}
+
+priv fn retiree(j: Jeu, l: Ligne) -> bool {
+    for k in 0..j.retouches[j.carte].nb_retraits { if pareille(j.retouches[j.carte].retraits[k], l) { return true } }
+    false
+}
+
+/// Un point d'une passerelle : `e` de 0 à 1 le long d'elle, `voie` en travers.
+priv fn sur_pont(j: Jeu, k: u64, l: Butin) -> Ligne {
+    let t = j.carte
+    let n = j.batis[t].ponts[k].nombre
+    let i = std.f64.min(n.to_f64() - 1.0, std.f64.floor(l.e * n.to_f64())).to_u64()
+    let f = l.e * n.to_f64() - i.to_f64()
+    let ax = j.batis[t].ponts[k].points[i * 2]
+    let az = j.batis[t].ponts[k].points[i * 2 + 1]
+    let ay = j.batis[t].ponts[k].y[i]
+    let bx = j.batis[t].ponts[k].points[i * 2 + 2]
+    let bz = j.batis[t].ponts[k].points[i * 2 + 3]
+    let by = j.batis[t].ponts[k].y[i + 1]
+    let cap = std.f64.atan2(-(bz - az), bx - ax)
+    let x = ax + (bx - ax) * f + std.f64.sin(cap) * l.voie
+    let z = az + (bz - az) * f + std.f64.cos(cap) * l.voie
+    Ligne { nom: l.nom, x, z, cap, haut: ay + (by - ay) * f + l.haut - terrain.hauteur(j.terrains[t], x, z), passerelle: k.to_f64() }
+}
+
+/// Comment un objet repose sur le relief.
+@repr(C)
+@derive(Copy)
+pub struct Assise {
+    pub y: f64
+    pub pente: f64
+    pub q: solides.Quat
+}
+
+pub fn asseoir(j: Jeu, nom: f64, x: f64, z: f64, cap: f64, haut: f64) -> Assise {
+    let t = j.carte
+    let y = terrain.hauteur(j.terrains[t], x, z) + haut
+    let pente = if j.livre.modeles[nom.to_u64()].rampe != 0.0 { (terrain.hauteur(j.terrains[t], x + std.f64.cos(cap) * 13.0, z - std.f64.sin(cap) * 13.0) - y) / 13.0 } else { 0.0 }
+    Assise { y, pente, q: enchainer(pivot(vec(0.0, 1.0, 0.0), cap), pivot(vec(0.0, 0.0, 1.0), std.f64.atan(pente))) }
+}
+
+/// Remet tout en place, comme neuf.
+pub fn batir(mut j: Jeu) {
+    let t = j.carte
+    for k in 0..j.nb_objets {
+        let c = j.objets[k].corps
+        if c == AUCUN { continue }
+        rendre_place(mut j, c.to_u64())
+        j.habitants[c.to_u64()] = 0
+    }
+    j.nb_objets = 0
+    j.s.nb_blocs = 0
+    terrain.sans_rampes(mut j.terrains[t])
+    let compte = [AUCUN; 21]
+    for k in 0..j.batis[t].nb_semees { poser(mut j, mut compte, j.batis[t].semees[k]) }
+    for k in 0..j.livre.circuits[t].nb_objets { poser(mut j, mut compte, j.livre.circuits[t].objets[k]) }
+    for k in 0..j.batis[t].nb_ponts {
+        let p = Ligne { nom: ENVOL, x: j.batis[t].ponts[k].x, z: j.batis[t].ponts[k].z, cap: j.batis[t].ponts[k].cap, haut: 0.0, passerelle: AUCUN }
+        poser(mut j, mut compte, p)
+        for b in 0..j.livre.circuits[t].ponts[k].nb_bonus {
+            let l = sur_pont(j, k, j.livre.circuits[t].ponts[k].bonus[b])
+            poser(mut j, mut compte, l)
+        }
+    }
+    for k in 0..j.retouches[t].nb_ajouts {
+        let l = j.retouches[t].ajouts[k]
+        if !du_circuit(j, l) { poser(mut j, mut compte, l) }
+    }
+    envoyer(mut j.echo, GARNIR, compte)
+}
+
+priv fn poser(mut j: Jeu, mut compte: [f64], l: Ligne) {
+    if retiree(j, l) || j.nb_objets == MAX_OBJETS { return }
+    let sorte = l.nom.to_u64()
+    compte[sorte] += 1.0
+    if compte[sorte] >= 200.0 { return }
+    let a = asseoir(j, l.nom, l.x, l.z, l.cap, l.haut)
+    let k = j.nb_objets
+    j.objets[k] = Objet {
+        nom: l.nom, rang: compte[sorte], casse: 0.0, x: l.x, y: a.y, z: l.z, cap: l.cap, pente: a.pente, q: a.q, corps: AUCUN, bloc: AUCUN, meche: 0.0, mien: 0.0, lance: 0.0, elan: vec(0.0, 0.0, 0.0), ligne: l,
+    }
+    j.nb_objets += 1
+    if j.livre.modeles[sorte].masse >= 0.0 { incarner(mut j, k) }
+    montrer(mut j, k)
+}
+
+/// Lui donne un corps, qui dort tant qu'on n'y touche pas.
+priv fn incarner(mut j: Jeu, k: u64) {
+    let sorte = j.objets[k].nom.to_u64()
+    let masse = j.livre.modeles[sorte].masse
+    let milieu = j.livre.modeles[sorte].milieu
+    let c = prendre_place(mut j)
+    corps_neuf(mut j, c, masse, 0.01, 0.2)
+    j.m.corps[c].lim_vitesse = 0.6
+    j.m.corps[c].lim_temps = 0.6
+    for n in 0..j.livre.modeles[sorte].nb_blocs {
+        let b = j.livre.modeles[sorte].blocs[n]
+        boite(mut j, c, vec(b.l / 2.0, b.h / 2.0, b.e / 2.0), vec(b.x, b.y - milieu, b.z), pivot(vec(0.0, 0.0, 1.0), b.angle), 1.0, -1.0)
+    }
+    finir_corps(mut j, c)
+    j.m.corps[c].p = vec(j.objets[k].x, j.objets[k].y + milieu + (if masse > 0.0 { 0.02 } else { 0.0 }), j.objets[k].z)
+    j.m.corps[c].q = j.objets[k].q
+    entrer(mut j, c)
+    j.habitants[c] = k.to_u32() + 1
+    j.objets[k].corps = c.to_f64()
+    let rampe = j.livre.modeles[sorte].rampe
+    if masse > 0.0 { solides.endormir(mut j.m.corps[c]) } else { j.m.corps[c].dalle = 1.0 } // ignoré tant qu'aucune voiture n'est près
+    if rampe != 0.0 {
+        let o = j.objets[k]
+        terrain.rampe(mut j.terrains[j.carte], o.x, o.z, o.cap, rampe, o.y, o.pente)
+    } else if j.s.nb_blocs < MAX_BLOCS {
+        j.objets[k].bloc = j.s.nb_blocs.to_f64()
+        j.s.nb_blocs += 1
+        placer_bloc(mut j, k)
+    }
+}
+
+/// Ce que zombies et morceaux trouvent sur leur chemin. Cassé, il ne gêne plus personne.
+priv fn placer_bloc(mut j: Jeu, k: u64) {
+    let o = j.objets[k]
+    if o.bloc == AUCUN { return }
+    let sorte = o.nom.to_u64()
+    let b = j.livre.modeles[sorte].blocs[0]
+    let p = j.m.corps[o.corps.to_u64()].p
+    j.s.blocs[o.bloc.to_u64()] = solides.Bloc {
+        x: p.x, z: p.z, cosinus: std.f64.cos(o.cap), sinus: std.f64.sin(o.cap), long: if o.casse != 0.0 { -1e9 } else { b.l / 2.0 }, large: b.e / 2.0, sommet: o.y + b.y + b.h / 2.0, mur: calcul.vrai(j.livre.modeles[sorte].masse == 0.0),
+    }
+}
+
+// ---------- L'éditeur ----------
+
+pub fn poser_objet(mut j: Jeu, l: Ligne) {
+    if j.retouches[j.carte].nb_ajouts == 256 { return }
+    j.retouches[j.carte].ajouts[j.retouches[j.carte].nb_ajouts] = l
+    j.retouches[j.carte].nb_ajouts += 1
+    batir(mut j)
+}
+
+pub fn oter_objet(mut j: Jeu, k: u64) {
+    let l = j.objets[k].ligne
+    let garde: u64 = 0
+    for n in 0..j.retouches[j.carte].nb_ajouts { // un objet du joueur s'en va ; un objet du circuit est noté comme retiré
+        if pareille(j.retouches[j.carte].ajouts[n], l) { continue }
+        j.retouches[j.carte].ajouts[garde] = j.retouches[j.carte].ajouts[n]
+        garde += 1
+    }
+    let sien = garde < j.retouches[j.carte].nb_ajouts
+    j.retouches[j.carte].nb_ajouts = garde
+    if (!sien || du_circuit(j, l)) && j.retouches[j.carte].nb_retraits < 256 {
+        j.retouches[j.carte].retraits[j.retouches[j.carte].nb_retraits] = l
+        j.retouches[j.carte].nb_retraits += 1
+    }
+    batir(mut j)
+}
+
+// ---------- Casser ----------
+
+/// Le premier contact : assez fort, il éclatera à l'instant suivant.
+priv fn apprendre_casse(mut j: Jeu, k: u64, autre: u64) {
+    let casse = j.livre.modeles[j.objets[k].nom.to_u64()].casse
+    if casse == 0.0 { return }
+    let u = j.m.corps[autre].v
+    let w = j.m.corps[j.objets[k].corps.to_u64()].v
+    if norme(moins(u, w)) < casse || j.objets[k].meche != 0.0 { return }
+    let i = if autre >= 1 && autre <= TROUPE && j.autos[autre - 1].absente == 0.0 { autre - 1 } else { TROUPE }
+    let mien = i == MOI || i < TROUPE && par_moi(j, i)
+    j.objets[k].meche = PAS
+    j.objets[k].mien = calcul.vrai(mien)
+    j.objets[k].lance = 1.0
+    j.objets[k].elan = if i < TROUPE { u } else { w }
+}
+
+priv fn briser(mut j: Jeu, k: u64) {
+    let sorte = j.objets[k].nom.to_u64()
+    let c = j.objets[k].corps.to_u64()
+    let mien = j.objets[k].mien != 0.0
+    j.objets[k].casse = 1.0
+    sortir_du_monde(mut j, c)
+    placer_bloc(mut j, k)
+    montrer(mut j, k)
+    let p = j.m.corps[c].p
+    let q = j.m.corps[c].q
+    let u = if j.objets[k].lance != 0.0 { j.objets[k].elan } else { vec(hasard(mut j, 6.0), 0.0, hasard(mut j, 6.0)) }
+    let loin = ecart(p, lieu(j, MOI))
+    let d = Dispersion { p: plus(tourner(q, vec(0.0, -j.livre.modeles[sorte].milieu, 0.0)), p), q, u, force: calcul.borner(norme(u) / 28.0, 0.4, 1.2), taille: 1.0, dresse: 1.0, mous: 0 }
+    let plante = j.livre.circuits[j.carte].nb_debris
+    if j.objets[k].nom == ARBRE && plante > 0 {
+        let l = j.livre.circuits[j.carte].debris
+        eparpiller(mut j, l[0..plante], d)
+    } else {
+        let l = j.livre.modeles[sorte].eclats
+        eparpiller(mut j, l[0..j.livre.modeles[sorte].nb_eclats], d)
+    }
+    if mien { gagner(mut j, G_CASSE, j.livre.modeles[sorte].secondes * j.r.gain_casse, j.livre.modeles[sorte].points, SANS_TITRE, 0.0, 0.0) }
+    let explose = j.livre.modeles[sorte].explose
+    if explose != 0.0 {
+        j.barile = 1.0
+        souffler(mut j, p, mien, explose)
+        j.barile = 0.0
+    } else {
+        bouffee(mut j, 0.8 / (1.0 + loin / 20.0), 420.0, 0.16)
+    }
+    for n in 0..j.nb_objets { // rien ne flotte
+        let a = j.objets[n]
+        if a.corps == AUCUN || a.casse != 0.0 || j.livre.modeles[a.nom.to_u64()].masse == 0.0 { continue }
+        if ecart(j.m.corps[a.corps.to_u64()].p, p) < 4.0 { solides.reveiller(mut j.m.corps[a.corps.to_u64()]) }
+    }
+}
+
+priv fn animer_objets(mut j: Jeu, dt: f64) {
+    for k in 0..j.nb_objets {
+        let o = j.objets[k]
+        if o.casse != 0.0 { continue }
+        let sorte = o.nom.to_u64()
+        if o.corps == AUCUN {
+            if j.livre.modeles[sorte].prime == 0.0 { continue }
+            let p = lieu(j, MOI)
+            if norme(vec(p.x - o.x, p.y - o.y - 1.5, p.z - o.z)) < 3.6 && j.partie.edition == 0.0 {
+                j.objets[k].casse = 1.0
+                let l = j.livre.modeles[sorte].eclats
+                let u = elan(j, MOI)
+                eparpiller(mut j, l[0..j.livre.modeles[sorte].nb_eclats], Dispersion { p: vec(o.x, o.y, o.z), q: droit(), u, force: 0.8, taille: 1.0, dresse: 1.0, mous: 0 })
+                if o.nom == CAISSON {
+                    montrer(mut j, k)
+                    ouvrir(mut j, o.rang.to_u64() % PROPRES)
+                    return
+                }
+                gagner_simple(mut j, G_SABLIER, SANS_TITRE)
+                note(mut j, 1319.0, 0.4, 0.2, TRIANGLE, 0.0)
+                note(mut j, 1760.0, 0.6, 0.2, TRIANGLE, 0.1)
+            }
+            montrer(mut j, k)
+        } else if o.meche != 0.0 {
+            j.objets[k].meche -= dt
+            if j.objets[k].meche <= 0.0 { briser(mut j, k) }
+        } else if j.livre.modeles[sorte].masse > 0.0 && j.m.corps[o.corps.to_u64()].sommeil != solides.DORT {
+            placer_bloc(mut j, k)
+            montrer(mut j, k)
+        }
+    }
+}

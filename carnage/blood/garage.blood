@@ -1,0 +1,187 @@
+/// Le garage : acheter, améliorer, peindre, essayer, choisir sa voiture, son circuit et son mode.
+namespace regles
+
+pub const MOTEUR: u64 = 0
+pub const PARECHOCS: u64 = 1
+pub const BLINDAGE: u64 = 2
+/// Ce que l'on regarde de la voiture montrée : une pièce en plus, son pouvoir, ou rien.
+pub const SON_POUVOIR: f64 = 3.0
+
+pub fn a_moi(j: Jeu, v: u64) -> bool { j.livre.vehicules[v].prix == 0.0 && j.livre.vehicules[v].trophee == AUCUN || j.progres.voitures[v] != 0.0 }
+pub fn niveau(j: Jeu, v: u64, piece: u64) -> f64 { j.progres.atelier[v * 3 + piece] }
+pub fn au_maximum(j: Jeu, v: u64) -> bool { niveau(j, v, 0) >= 3.0 && niveau(j, v, 1) >= 3.0 && niveau(j, v, 2) >= 3.0 }
+pub fn a_special(j: Jeu, v: u64) -> bool { j.progres.beta != 0.0 || j.progres.speciaux[v] != 0.0 }
+pub fn special_achetable(j: Jeu, v: u64) -> bool { !a_special(j, v) && au_maximum(j, v) && j.progres.credits >= j.r.prix_special }
+
+/// Celui de la voiture montrée ; rend vrai si c'est fait.
+pub fn acheter_special(mut j: Jeu) -> bool {
+    let v = j.progres.voiture.to_u64()
+    if !special_achetable(j, v) { return false }
+    j.progres.credits -= j.r.prix_special
+    j.progres.speciaux[v] = 1.0
+    garder(mut j)
+    true
+}
+
+/// Après le dernier, zéro : seulement en bêta.
+pub fn niveau_suivant(j: Jeu, v: u64, piece: u64) -> f64 { (niveau(j, v, piece) + 1.0) % 4.0 }
+
+/// Une peinture par circuit dont tous les défis sont faits ; la dernière, pour une finale gagnée.
+pub fn peinture_gagnee(j: Jeu, k: u64) -> bool {
+    if j.progres.beta == 0.0 && k != CHEFS { return tous_faits(j, k) }
+    for n in 0..4 { if j.progres.couronnes[n] != 0.0 { return true } }
+    false
+}
+
+/// La suivante parmi les gagnées, puis celle d'origine.
+pub fn changer_peinture(mut j: Jeu) {
+    let k = j.progres.peinture
+    loop {
+        k = if k >= CHEFS.to_f64() { AUCUN } else { k + 1.0 }
+        if k < 0.0 || peinture_gagnee(j, k.to_u64()) { break }
+    }
+    j.progres.peinture = k
+    garder(mut j)
+}
+
+/// La voiture telle que l'atelier l'a faite ; `regard` : avec cette pièce en plus, ou son pouvoir, pour voir.
+pub fn amelioree(j: Jeu, v: u64, regard: f64) -> Fiche {
+    let f = j.livre.vehicules[v].clone()
+    let p = j.progres.peinture
+    if p >= 0.0 && peinture_gagnee(j, p.to_u64()) {
+        f.couleur = j.livre.peintures[p.to_u64() * 2]
+        f.metal = j.livre.peintures[p.to_u64() * 2 + 1]
+    }
+    if !a_special(j, v) && regard != SON_POUVOIR { f.special = AUCUN }
+    for k in 0..3 { f.niveaux[k] = if regard == k.to_f64() { niveau_suivant(j, v, k) } else { niveau(j, v, k) } }
+    f.profil.vitesse *= std.f64.pow(j.livre.par[0], f.niveaux[MOTEUR])
+    f.profil.acceleration *= std.f64.pow(j.livre.par[1], f.niveaux[MOTEUR])
+    f.coup *= std.f64.pow(j.livre.par[2], f.niveaux[PARECHOCS])
+    f.degats *= std.f64.pow(j.livre.par[3], f.niveaux[BLINDAGE])
+    f
+}
+
+pub fn choisir_voiture(mut j: Jeu, k: u64, regard: f64) {
+    if j.partie.essai != 0.0 { // on range après la démonstration
+        commencer(mut j)
+        j.partie.garage = 1.0
+    }
+    j.progres.voiture = k.to_f64()
+    j.progres.vue = regard
+    habiller(mut j, MOI, amelioree(j, k, regard))
+    sur_la_route(mut j, MOI, -12.0, 0.0) // un peu en retrait de la grille
+    if a_moi(j, k) { envoyer(mut j.echo, CHOISIR, [k.to_f64()]) }
+}
+
+/// Son pouvoir, joué pour de vrai sur trois voitures et quelques zombies ; rien n'est gagné ni perdu.
+pub fn essayer(mut j: Jeu, k: u64) {
+    choisir_voiture(mut j, k, SON_POUVOIR)
+    let arene = j.livre.circuits[j.carte].arene > 0.0
+    sur_la_route(mut j, MOI, -30.0, 0.0)
+    let places: [f64; 6] = [-26.0, 1.2, -35.0, -1.5, -22.0, -2.2]
+    let n: u64 = 0
+    for i in 1..j.nb_voitures {
+        let v = j.voitures[i].to_u64()
+        if n == 3 || !arene && v == CHEF { continue }
+        renaitre(mut j, v, places[n * 2], places[n * 2 + 1], 1.0)
+        n += 1
+    }
+    let h = point_route(j, -24.0)
+    j.horde = Coin { x: h.x, y: 0.0, z: h.z, large: 4.0, reste: 8.0 }
+    let s = le_sien(j, MOI)
+    j.pouvoirs[s] = std.f64.min(6.0, duree_de(j, s))
+    j.partie.essai = j.pouvoirs[s] + 1.5
+    lancer(mut j, MOI, s)
+}
+
+/// Elle avance doucement, pour que l'on voie le pouvoir à l'œuvre.
+priv fn animer_essai(mut j: Jeu, dt: f64) {
+    let q = point_route(j, j.autos[MOI].etape + 5.0)
+    let p = lieu(j, MOI)
+    let x = q.x - p.x
+    let z = q.z - p.z
+    let avant = j.autos[MOI].c.avant
+    let droite = j.autos[MOI].c.droite
+    let a = std.f64.atan2(x * droite.x + z * droite.z, x * avant.x + z * avant.z)
+    let k = le_sien(j, MOI)
+    if k != BOND && k != ONDE && k != CORTEGE && k != DARD {
+        let allure = j.autos[MOI].c.allure
+        j.autos[MOI].c.cmd.volant = calcul.borner(a * 2.0, -1.0, 1.0)
+        j.autos[MOI].c.cmd.gaz = calcul.vrai(allure < 9.0 && j.partie.essai > 1.5)
+        j.autos[MOI].c.cmd.frein = calcul.vrai(j.partie.essai < 1.5)
+    }
+    j.partie.essai -= dt
+    if j.partie.essai <= 0.0 {
+        j.partie.essai = -1.0 // déjà fini, mais encore à ranger
+        choisir_voiture(mut j, j.progres.voiture.to_u64(), SON_POUVOIR)
+    }
+}
+
+/// La voiture montrée ; rend vrai si c'est fait.
+pub fn acheter(mut j: Jeu) -> bool {
+    let v = j.progres.voiture.to_u64()
+    let prix = j.livre.vehicules[v].prix
+    if !(j.progres.credits >= prix) { return false }
+    j.progres.credits -= prix
+    j.progres.voitures[v] = 1.0
+    garder(mut j)
+    true
+}
+
+/// Le prix de la pièce suivante ; -1 : elle est au dernier niveau.
+pub fn prix_piece(j: Jeu, piece: u64) -> f64 {
+    let n = niveau(j, j.progres.voiture.to_u64(), piece)
+    if j.progres.beta != 0.0 { 0.0 } else if n >= 3.0 { AUCUN } else { j.livre.prix[piece * 3 + n.to_u64()] }
+}
+
+pub fn ameliorable(j: Jeu, piece: u64) -> bool {
+    let prix = prix_piece(j, piece)
+    prix >= 0.0 && prix <= j.progres.credits
+}
+
+pub fn ameliorer(mut j: Jeu, piece: u64) {
+    if !ameliorable(j, piece) { return }
+    let v = j.progres.voiture.to_u64()
+    j.progres.credits -= prix_piece(j, piece)
+    j.progres.atelier[v * 3 + piece] = niveau_suivant(j, v, piece)
+    garder(mut j)
+}
+
+// ---------- Le circuit et le mode ----------
+
+/// La course ouvre sa mission ; l'arène n'a que la sienne.
+pub fn mission_ouverte(j: Jeu, circuit: u64, n: u64) -> bool {
+    circuit.to_f64() <= (if j.livre.circuits[circuit].arene > 0.0 { j.progres.ouverts[n] } else { j.progres.courses[n] })
+}
+
+/// Contre la montre, survie, mission.
+pub fn changer_mode(mut j: Jeu) {
+    if j.livre.circuits[j.carte].arene > 0.0 { return }
+    let survie = j.progres.survie
+    j.progres.survie = calcul.vrai(survie == 0.0 && j.progres.mission == 0.0)
+    j.progres.mission = survie
+    garder(mut j)
+}
+
+pub fn changer_stade(mut j: Jeu, circuit: f64, n: f64) {
+    let autre = circuit != j.progres.circuit
+    j.progres.circuit = circuit
+    j.progres.niveau = n
+    garder(mut j)
+    if autre { charger(mut j, circuit.to_u64()) }
+}
+
+/// Retour au garage ; une victoire mène au circuit qu'elle vient d'ouvrir.
+pub fn rentrer(mut j: Jeu) {
+    if j.partie.nouveau != AUCUN {
+        encaisser_credits(mut j)
+        j.partie.duree = 0.0
+        let circuit = j.partie.nouveau
+        j.partie.nouveau = AUCUN
+        j.progres.mission = j.partie.nouvelle_mission
+        if j.partie.nouvelle_mission != 0.0 { j.progres.survie = 0.0 }
+        changer_stade(mut j, circuit, j.partie.nouveau_niveau)
+    }
+    commencer(mut j)
+    j.partie.garage = 1.0
+}

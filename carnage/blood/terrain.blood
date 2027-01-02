@@ -92,7 +92,7 @@ pub struct Terrain {
     passerelles: [Ligne; 16]
     /// Les points des passerelles, 128 places pour chacune ; et de quelle passerelle est chaque dalle.
     reperes: [f64; 4096]
-    dalles_de: [u32; 256]
+    pub dalles_de: [u32; 256]
 }
 
 /// Le point le plus proche dans une liste, et sa distance au carré.
@@ -337,6 +337,7 @@ pub fn sable(x: f64, z: f64) -> bool {
 // ---------- Les passerelles : des dalles posées bout à bout ----------
 
 /// Le départ d'une passerelle et ses hauteurs, pour ceux qui la posent.
+@repr(C)
 pub struct Passerelle {
     pub x: f64
     pub z: f64

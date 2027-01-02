@@ -333,12 +333,12 @@ const MISSIONS = [
   { type: 'chef', nom: 'Dernière sortie', temps: 120, ordre: 'Abats le chef !', mot: 'Le chef quitte la ville dans deux minutes. Détruis-le avant.', perdu: 'Il a quitté la ville' },
   { type: 'finale', nom: 'La finale', temps: 300, ensemble: 2, ordre: 'Qu’il n’en reste qu’un : toi !', mot: 'Les quatre chefs, dans une arène fermée. Deux d’abord, puis un nouveau à chaque épave.', perdu: 'La foule réclame un autre champion' },
 ];
-// Les défis : si(partie, moi) dit s'il est réussi. Les trois d'un circuit donnent sa peinture, pour toutes les voitures ; metal : 0 = comme d'origine, 1 = miroir
+// Les défis, dont les règles sont dans blood/partie.blood. Les trois d'un circuit donnent sa peinture, pour toutes les voitures ; metal : 0 = comme d'origine, 1 = miroir
 const DEFIS = [
-  [{ mot: 'Coupe une voiture en deux', si: p => p.coupee > 0 }, { mot: 'Reste 2 s en l’air d’un seul vol', si: p => p.volMax >= 2 }, { mot: 'Gagne sans payer de réparation', si: p => p.gagnee && !p.soigne }],
-  [{ mot: 'Détruis trois rivaux avec des barils', si: p => p.parBaril >= 3 }, { mot: 'Enchaîne jusqu’à ×20', si: p => p.meilleur >= 20 }, { mot: 'Trouve quatre caissons en une partie', si: p => p.caisson >= 4 }],
-  [{ mot: 'Prends trois passerelles jusqu’au bout', si: p => p.passerelle >= 3 }, { mot: 'Réussis trois figures différentes en un seul vol', si: p => p.varie >= 3 }, { mot: 'Gagne avec moins de 30 % de vie', si: (p, moi) => p.gagnee && !moi.morte && moi.vie < 0.3 }],
-  [{ mot: 'Écrase cinq rivaux contre un mur', si: p => p.ecrase >= 5 }, { mot: 'Détruis trois rivaux en 20 secondes', si: p => p.epaves.length > 2 && p.epaves.at(-1) - p.epaves.at(-3) <= 20 }, { mot: 'Boucle trois tours en moins de trois minutes', si: p => p.tour >= 3 && p.duree < 180 }],
+  [{ mot: 'Coupe une voiture en deux' }, { mot: 'Reste 2 s en l’air d’un seul vol' }, { mot: 'Gagne sans payer de réparation' }],
+  [{ mot: 'Détruis trois rivaux avec des barils' }, { mot: 'Enchaîne jusqu’à ×20' }, { mot: 'Trouve quatre caissons en une partie' }],
+  [{ mot: 'Prends trois passerelles jusqu’au bout' }, { mot: 'Réussis trois figures différentes en un seul vol' }, { mot: 'Gagne avec moins de 30 % de vie' }],
+  [{ mot: 'Écrase cinq rivaux contre un mur' }, { mot: 'Détruis trois rivaux en 20 secondes' }, { mot: 'Boucle trois tours en moins de trois minutes' }],
   [],
 ];
 export const PEINTURES = [{ nom: 'Or des sables', couleur: '#d99a24', metal: 0.85 }, { nom: 'Givre', couleur: '#bfe3f2', metal: 0.5 }, { nom: 'Braise', couleur: '#a8160c', metal: 0.7 }, { nom: 'Chrome', couleur: '#d5d9dc', metal: 1 }, { nom: 'Nuit royale', couleur: '#43158a', metal: 0.9 }]; // une par circuit ; la dernière, pour qui gagne la finale
@@ -359,3 +359,12 @@ export const CIRCUITS = [
   { nom: 'L’Arène', arene: 118, plante: 'arbreMort', graine: 77, relief: 0, allure: 1.1, ambiance: 'arene', revetement: 'asphalte', obstacles: [], sol: ['#7a6248', '#6d563f', '#a5845a', '#987950'], piste: ['#5f4a38', '#6b543f'], but: { tour: 3, zombie: 80 }, mission: MISSIONS[4], // arene : son rayon ; pas de course ici, seulement la finale
     route: Array.from({ length: 12 }, (_, i) => [Math.round(80 * Math.cos(i * Math.PI / 6)), Math.round(-80 * Math.sin(i * Math.PI / 6))]), musique: { tempo: 150, ton: -5 }, chemins: [], passerelles: [], objets: OBJETS_ARENE },
 ].map((c, i) => ({ ...c, defis: DEFIS[i] }));
+
+// ---------- Ce que les règles et la page partagent ----------
+export const NEUTRE = { masse: 1, vitesse: 1, acceleration: 1, direction: 1, adherence: 1, coup: 1, controle: 1, courbe: 1, angle: 1, charge: 1, turbo: 1, terrain: 1, degats: 1, frein: 1, roulis: 1, plus: [] };
+export const PALIERS = [null, { couleur: '#4ab8ff', duree: 0.6, prime: [0.5, 20] }, { couleur: '#ff9a1f', duree: 1.1, prime: [1, 50] }, { couleur: '#ff4fd8', duree: 1.7, prime: [2, 120] }]; // les trois turbos du dérapage ; prime : secondes et points
+export const BUTS = { tour: ['Tours', 2], zombie: ['Zombies', 1.5] }, VAGUES = 2; // trois façons de gagner un circuit : les tours, les zombies, ou plus aucun rival ; combien de fois plus en Survie, et ses vagues
+for (const t of Object.values(TYPES)) {
+  t.eclats ??= t.blocs;
+  t.milieu = t.masse ? t.blocs[0][1] / 2 + (t.blocs[0][4] - t.blocs[0][1] / 2) : 0; // un corps mobile tourne autour de son centre
+}

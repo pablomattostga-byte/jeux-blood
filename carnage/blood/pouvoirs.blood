@@ -1,0 +1,134 @@
+/// Les pouvoirs des caissons, et ce que tous les pouvoirs ont en commun : leur durée, leur fin, le sol qui tremble.
+namespace regles
+
+/// Un caisson s'ouvre, ou un porteur l'a lâché.
+priv fn ouvrir(mut j: Jeu, k: u64) {
+    let fige = j.partie.survie != 0.0 || j.partie.mission != AUCUN // rien ne rallonge une mission
+    gagner(mut j, G_CAISSON, if k == RALLONGE && !fige { j.r.temps_caisson } else { 0.0 }, 100.0, T_POUVOIR, k.to_f64(), calcul.vrai(fige))
+    if k == RALLONGE && fige { reparer(mut j) }
+    let notes: [f64; 4] = [523.0, 659.0, 784.0, 1047.0]
+    for i in 0..4 { note(mut j, notes[i], 0.25, 0.2, CARRE, i.to_f64() * 0.08) }
+    if j.livre.durees[k] != 0.0 {
+        if k == LOURD && !actif(j, LOURD) { // quatre fois plus lourde, et le sol ne la freine plus
+            j.leger = j.autos[MOI].f.clone()
+            j.autos[MOI].f.profil.masse *= 4.0
+            j.autos[MOI].f.coup *= 2.5
+            j.autos[MOI].f.terrain = 0.0
+            peser_moi(mut j)
+        }
+        j.pouvoirs[k] = j.livre.durees[k] * j.r.duree_pouvoir
+    }
+    if k == SEISME { secouer(mut j, lieu(j, MOI), 45.0, 11.0, j.livre.couleurs[SEISME], 8.0, false) }
+}
+
+priv fn peser_moi(mut j: Jeu) {
+    j.m.corps[corps_de(MOI)].masse = 1000.0 * j.autos[MOI].f.profil.masse
+    solides.peser(mut j.m, corps_de(MOI))
+}
+
+/// Tout s'envole autour. `retourner` : les voitures retombent sur le toit.
+priv fn secouer(mut j: Jeu, ici: solides.Vec3, rayon: f64, fort: f64, couleur: f64, degats: f64, retourner: bool) {
+    j.secousse = 1.0
+    bruit_de_choc(mut j, 1.0, 2.0, false)
+    for i in 0..90 {
+        let a = i.to_f64() / 90.0 * 2.0 * PI
+        let k = rayon * 0.71
+        let v = vec(std.f64.cos(a) * k, 2.0 + tirage(mut j) * 3.0, std.f64.sin(a) * k)
+        jeter(mut j, ici, v, if i % 2 != 0 { teinte(SABLE) } else { couleur }, 0.7, 0.9, 0.2, 1.0)
+    }
+    for n in 1..j.nb_voitures {
+        let i = j.voitures[n].to_u64()
+        if j.autos[i].morte != 0.0 || !pousser(mut j, corps_de(i), ici, rayon, fort) { continue }
+        if retourner { j.m.corps[corps_de(i)].w = fois(j.autos[i].c.avant, calcul.signe(hasard(mut j, 1.0)) * PI * pesanteur(j) / (2.0 * fort) * 1.15) }
+        j.autos[i].heurte = j.heure
+        j.autos[i].c.prevue = elan(j, i)
+        blesser(mut j, i, degats)
+    }
+    for k in 0..j.nb_objets {
+        let o = j.objets[k]
+        if o.corps != AUCUN && o.casse == 0.0 && j.livre.modeles[o.nom.to_u64()].masse > 0.0 { pousser(mut j, o.corps.to_u64(), ici, rayon, fort * 0.8) }
+    }
+    for k in 0..j.nb_zombies {
+        let dx = j.zombies[k].b.x - ici.x
+        let dz = j.zombies[k].b.z - ici.z
+        let l = longueur(dx, dz)
+        if j.zombies[k].vol == 0.0 && l < rayon { faucher(mut j, k, dx / l * 20.0, dz / l * 20.0, true) }
+    }
+    for k in 0..GEANTS { if geant_a(j, k, ici) < rayon { frapper_colosse(mut j, k, j.r.vie_colosse * 0.6, true) } }
+}
+
+/// Jamais nulle : on s'en sert pour diviser.
+priv fn longueur(x: f64, z: f64) -> f64 {
+    let l = std.f64.hypot(x, z)
+    if l > 0.0 { l } else { 1.0 }
+}
+
+/// À quelle distance est un colosse, à plat.
+priv fn geant_a(j: Jeu, k: u64, p: solides.Vec3) -> f64 { std.f64.hypot(j.colosses[k].b.x - p.x, j.colosses[k].b.z - p.z) }
+
+priv fn pousser(mut j: Jeu, c: u64, ici: solides.Vec3, rayon: f64, fort: f64) -> bool {
+    let d = moins(j.m.corps[c].p, ici)
+    let n = norme(d)
+    let l = if n > 0.0 { n } else { 1.0 }
+    if l > rayon { return false }
+    solides.reveiller(mut j.m.corps[c])
+    j.m.corps[c].v.x += d.x / l * fort
+    j.m.corps[c].v.z += d.z / l * fort
+    j.m.corps[c].v.y += fort
+    j.m.corps[c].w = vec(hasard(mut j, 4.0), hasard(mut j, 2.0), hasard(mut j, 4.0))
+    true
+}
+
+/// La fin d'un pouvoir.
+priv fn eteindre(mut j: Jeu, k: u64) {
+    j.pouvoirs[k] = 0.0
+    if k == LOURD {
+        j.autos[MOI].f = j.leger.clone()
+        peser_moi(mut j)
+    }
+    if k == CORTEGE { dissoudre(mut j, MOI) }
+    if k == BOND { j.autos[MOI].bond.oui = 0.0 }
+    if k == PIETINEMENT { j.m.corps[corps_de(MOI)].masque = -1.0 }
+}
+
+priv fn animer_pouvoirs(mut j: Jeu, dt: f64) {
+    for k in 0..21 {
+        if j.pouvoirs[k] == 0.0 { continue }
+        j.pouvoirs[k] -= dt
+        if j.pouvoirs[k] > 0.0 { continue }
+        eteindre(mut j, k)
+        note(mut j, 330.0, 0.2, 0.15, TRIANGLE, 0.0)
+    }
+    if actif(j, NITRO) { j.autos[MOI].c.turbo = std.f64.max(j.autos[MOI].c.turbo, 0.1) } // turbo sans fin
+    for k in 0..j.nb_petards { j.petards[k].t -= dt }
+    for _ in 0..2 { sauter(mut j) } // deux explosions par instant, pas plus
+    // on ne voit pas les caissons, mais on les entend : le tintement s'accélère en approchant
+    j.tinte -= dt
+    if j.tinte > 0.0 || j.partie.edition != 0.0 || j.partie.garage != 0.0 { return }
+    let d = std.f64.INFINITY
+    let p = lieu(j, MOI)
+    for k in 0..j.nb_objets {
+        let o = j.objets[k]
+        if o.nom == CAISSON && o.casse == 0.0 { d = std.f64.min(d, std.f64.hypot(o.x - p.x, o.z - p.z)) }
+    }
+    if d < j.r.entendre {
+        note(mut j, 1568.0, 0.12, 0.1 * (1.2 - d / j.r.entendre), TRIANGLE, 0.0)
+        j.tinte = 0.2 + d / j.r.entendre
+    } else {
+        j.tinte = 0.3
+    }
+}
+
+/// La première explosion dont l'heure est venue.
+priv fn sauter(mut j: Jeu) {
+    let i: u64 = 0
+    while i < j.nb_petards && j.petards[i].t > 0.0 { i += 1 }
+    if i == j.nb_petards { return }
+    let p = j.petards[i].p
+    let taille = if j.petards[i].taille != 0.0 { j.petards[i].taille } else { 0.3 }
+    let blesse = j.petards[i].blesse != 0.0
+    for k in (i + 1)..j.nb_petards { j.petards[k - 1] = j.petards[k] }
+    j.nb_petards -= 1
+    souffler(mut j, p, true, taille)
+    if blesse && !actif(j, EXPLOSIF) && ecart(p, lieu(j, MOI)) < 6.5 { abimer(mut j, j.r.degats_kamikaze / 100.0) }
+}

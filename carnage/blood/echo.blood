@@ -1,0 +1,226 @@
+/// Ce que les règles ont à montrer, à faire entendre ou à faire garder : une file de nombres que la page lit et vide.
+/// Chaque annonce : son code, combien de nombres suivent, puis ces nombres. Une couleur s'écrit 0xRRGGBB.
+namespace regles
+
+pub const NOTE: f64 = 1.0
+pub const BOUFFEE: f64 = 2.0
+pub const TOLE: f64 = 3.0
+pub const MOU: f64 = 4.0
+pub const SEC: f64 = 5.0
+pub const JETER: f64 = 6.0
+pub const REGARDER: f64 = 8.0
+pub const VETIR: f64 = 9.0
+pub const BOSSELER: f64 = 10.0
+pub const CALCINER: f64 = 11.0
+pub const REFAIRE: f64 = 12.0
+pub const ARRACHER: f64 = 13.0
+pub const COUPER: f64 = 14.0
+pub const FILMER: f64 = 15.0
+pub const PAYSAGE: f64 = 16.0
+pub const MONTRER: f64 = 17.0
+pub const GARNIR: f64 = 18.0
+pub const DIRE: f64 = 19.0
+pub const DECOMPTER: f64 = 20.0
+pub const RELIRE: f64 = 21.0
+pub const GARDER: f64 = 22.0
+pub const CHOISIR: f64 = 24.0
+pub const CERCLER: f64 = 7.0
+
+// Les formes d'onde d'une note.
+pub const TRIANGLE: f64 = 0.0
+pub const CARRE: f64 = 1.0
+pub const SCIE: f64 = 2.0
+pub const SINUS: f64 = 3.0
+
+// Les phrases : la page les compose avec les nombres qui suivent.
+pub const P_GAIN: f64 = 0.0
+pub const P_FIGURES: f64 = 1.0
+pub const P_RATE: f64 = 2.0
+pub const P_RENFORT: f64 = 3.0
+pub const P_A_TOI: f64 = 4.0
+pub const P_PRIME: f64 = 5.0
+pub const P_PORTEUR: f64 = 7.0
+pub const P_TRAQUEUR: f64 = 9.0
+pub const P_PRET: f64 = 12.0
+pub const P_PROPRE: f64 = 13.0
+pub const P_CHEF: f64 = 14.0
+pub const P_DETRUITE: f64 = 15.0
+pub const P_GRIMPEURS: f64 = 16.0
+pub const P_VAGUE: f64 = 18.0
+pub const P_MISSION: f64 = 19.0
+pub const P_RETOUR: f64 = 20.0
+pub const P_DEFI: f64 = 21.0
+pub const P_DEPOT: f64 = 22.0
+pub const P_SERRE: f64 = 23.0
+
+// Les titres d'un gain.
+pub const SANS_TITRE: f64 = 0.0
+pub const T_TURBO: f64 = 1.0
+pub const T_FIGURE: f64 = 2.0
+pub const T_FIGURES: f64 = 3.0
+pub const T_VOL: f64 = 4.0
+pub const T_ECRASEE: f64 = 5.0
+pub const T_VEHICULE: f64 = 6.0
+pub const T_EN_DEUX: f64 = 7.0
+pub const T_CARACTERE: f64 = 8.0
+pub const T_GENRE: f64 = 9.0
+pub const T_COLOSSE: f64 = 10.0
+pub const T_POUVOIR: f64 = 11.0
+pub const T_GRILLEE: f64 = 12.0
+pub const T_FAUCHEE: f64 = 13.0
+pub const T_PIQUEE: f64 = 14.0
+pub const T_DECOUPEE: f64 = 15.0
+pub const T_PULVERISEE: f64 = 16.0
+pub const T_CHECK: f64 = 17.0
+pub const T_RACCOURCI: f64 = 18.0
+
+/// Ce qui ne fait que passer à l'écran s'arrête avant le reste : une annonce n'est jamais perdue pour une étincelle.
+const DECOR: u64 = 50000
+const PLEIN: u64 = 60000
+
+priv fn envoyer(mut e: Echo, code: f64, l: [f64]) {
+    let n = l.len()
+    if e.nb + n + 2 > (if code == JETER { DECOR } else { PLEIN }) { return }
+    e.l[e.nb] = code
+    e.l[e.nb + 1] = n.to_f64()
+    for i in 0..n { e.l[e.nb + 2 + i] = l[i] }
+    e.nb += n + 2
+}
+
+// ---------- Petits calculs ----------
+
+priv fn vec(x: f64, y: f64, z: f64) -> solides.Vec3 { solides.Vec3 { x, y, z } }
+priv fn plus(a: solides.Vec3, b: solides.Vec3) -> solides.Vec3 { vec(a.x + b.x, a.y + b.y, a.z + b.z) }
+priv fn moins(a: solides.Vec3, b: solides.Vec3) -> solides.Vec3 { vec(a.x - b.x, a.y - b.y, a.z - b.z) }
+priv fn fois(a: solides.Vec3, k: f64) -> solides.Vec3 { vec(a.x * k, a.y * k, a.z * k) }
+priv fn norme(a: solides.Vec3) -> f64 { std.f64.sqrt(a.x * a.x + a.y * a.y + a.z * a.z) }
+priv fn ecart(a: solides.Vec3, b: solides.Vec3) -> f64 { norme(moins(b, a)) }
+priv fn a_plat(a: solides.Vec3, b: solides.Vec3) -> f64 { std.f64.hypot(a.x - b.x, a.z - b.z) }
+
+/// De longueur 1 ; rien reste rien.
+priv fn unitaire(a: solides.Vec3) -> solides.Vec3 {
+    let n = norme(a)
+    fois(a, if n > 0.0 { 1.0 / n } else { 1.0 })
+}
+
+/// Une rotation faite de trois : autour de x, puis de y, puis de z.
+priv fn incliner(x: f64, y: f64, z: f64) -> solides.Quat {
+    let a = std.f64.cos(x / 2.0)
+    let b = std.f64.cos(y / 2.0)
+    let c = std.f64.cos(z / 2.0)
+    let d = std.f64.sin(x / 2.0)
+    let e = std.f64.sin(y / 2.0)
+    let f = std.f64.sin(z / 2.0)
+    solides.Quat { x: d * b * c + a * e * f, y: a * e * c - d * b * f, z: a * b * f + d * e * c, w: a * b * c - d * e * f }
+}
+
+/// Le vecteur `v`, tourné par `q`.
+priv fn tourner(q: solides.Quat, v: solides.Vec3) -> solides.Vec3 {
+    let tx = 2.0 * (q.y * v.z - q.z * v.y)
+    let ty = 2.0 * (q.z * v.x - q.x * v.z)
+    let tz = 2.0 * (q.x * v.y - q.y * v.x)
+    vec(v.x + q.w * tx + q.y * tz - q.z * ty, v.y + q.w * ty + q.z * tx - q.x * tz, v.z + q.w * tz + q.x * ty - q.y * tx)
+}
+
+/// Les deux rotations l'une après l'autre : `b`, puis `a`.
+priv fn enchainer(a: solides.Quat, b: solides.Quat) -> solides.Quat {
+    solides.Quat {
+        x: a.x * b.w + a.w * b.x + a.y * b.z - a.z * b.y,
+        y: a.y * b.w + a.w * b.y + a.z * b.x - a.x * b.z,
+        z: a.z * b.w + a.w * b.z + a.x * b.y - a.y * b.x,
+        w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
+    }
+}
+
+/// Autour d'un axe de longueur 1.
+priv fn pivot(axe: solides.Vec3, angle: f64) -> solides.Quat {
+    let s = std.f64.sin(angle / 2.0)
+    solides.Quat { x: axe.x * s, y: axe.y * s, z: axe.z * s, w: std.f64.cos(angle / 2.0) }
+}
+
+/// Un point donné depuis la voiture, placé dans le monde : `p` et `q`, où elle est et comment elle est tournée.
+priv fn situer(p: solides.Vec3, q: solides.Quat, v: solides.Vec3) -> solides.Vec3 {
+    let x2 = q.x + q.x
+    let y2 = q.y + q.y
+    let z2 = q.z + q.z
+    let xx = q.x * x2
+    let xy = q.x * y2
+    let xz = q.x * z2
+    let yy = q.y * y2
+    let yz = q.y * z2
+    let zz = q.z * z2
+    let wx = q.w * x2
+    let wy = q.w * y2
+    let wz = q.w * z2
+    vec(
+        (1.0 - (yy + zz)) * v.x + (xy - wz) * v.y + (xz + wy) * v.z + p.x,
+        (xy + wz) * v.x + (1.0 - (xx + zz)) * v.y + (yz - wx) * v.z + p.y,
+        (xz - wy) * v.x + (yz + wx) * v.y + (1.0 - (xx + yy)) * v.z + p.z,
+    )
+}
+
+priv fn droit() -> solides.Quat { solides.Quat { x: 0.0, y: 0.0, z: 0.0, w: 1.0 } }
+
+/// Combien de fois pour « tant que i est plus petit que x ».
+priv fn compter_jusqua(x: f64) -> u64 { std.f64.max(0.0, std.f64.ceil(x)).to_u64() }
+priv fn arrondi(x: f64) -> f64 { std.f64.floor(x + 0.5) }
+priv fn teinte(c: u32) -> f64 { c.to_f64() }
+
+// ---------- Le hasard : une seule suite, semée par la page ----------
+
+/// De 0 à 1.
+priv fn tirage(mut j: Jeu) -> f64 { terrain.tirer(mut j.graine) }
+/// De part et d'autre de zéro, jusqu'à `a`.
+priv fn hasard(mut j: Jeu, a: f64) -> f64 { (tirage(mut j) * 2.0 - 1.0) * a }
+/// Une chance sur `1 / p`.
+priv fn chance(mut j: Jeu, p: f64) -> bool { tirage(mut j) < p }
+
+// ---------- Les annonces ----------
+
+priv fn note(mut j: Jeu, hz: f64, duree: f64, volume: f64, forme: f64, attente: f64) { envoyer(mut j.echo, NOTE, [hz, duree, volume, forme, attente]) }
+
+/// Des notes qui se suivent, chacune `pas` secondes après l'autre.
+priv fn fanfare(mut j: Jeu, l: [f64], duree: f64, forme: f64, pas: f64) {
+    for i in 0..l.len() { note(mut j, l[i], duree, 0.25, forme, i.to_f64() * pas) }
+}
+priv fn bouffee(mut j: Jeu, volume: f64, grave: f64, duree: f64) { envoyer(mut j.echo, BOUFFEE, [volume, grave, duree]) }
+priv fn bruit_de_choc(mut j: Jeu, force: f64, longueur: f64, metal: bool) { envoyer(mut j.echo, TOLE, [force, longueur, calcul.vrai(metal)]) }
+priv fn bruit_mou(mut j: Jeu, force: f64) { envoyer(mut j.echo, MOU, [force]) }
+priv fn bruit_sec(mut j: Jeu, force: f64) { envoyer(mut j.echo, SEC, [force]) }
+
+/// Une étincelle, une goutte, un peu de poussière. `poids` : 1 tombe, 0 flotte ; `gonfle` : elle grossit.
+priv fn jeter(mut j: Jeu, p: solides.Vec3, v: solides.Vec3, couleur: f64, taille: f64, duree: f64, poids: f64, gonfle: f64) {
+    envoyer(mut j.echo, JETER, [p.x, p.y, p.z, v.x, v.y, v.z, couleur, taille, duree, poids, gonfle])
+}
+/// Un zombie crie : des cercles autour de lui.
+priv fn cri(mut j: Jeu, z: u64, couleur: u32) { onde(mut j, vec(j.zombies[z].b.x, j.zombies[z].b.y, j.zombies[z].b.z), teinte(couleur)) }
+/// Des cercles qui s'élargissent autour d'un point.
+priv fn onde(mut j: Jeu, p: solides.Vec3, couleur: f64) { envoyer(mut j.echo, CERCLER, [p.x, p.y, p.z, couleur]) }
+priv fn regarder(mut j: Jeu, cap: f64) { envoyer(mut j.echo, REGARDER, [cap]) }
+priv fn bosseler(mut j: Jeu, i: u64, p: solides.Vec3, force: f64) { envoyer(mut j.echo, BOSSELER, [i.to_f64(), p.x, p.y, p.z, force]) }
+
+/// Une annonce sur une voiture, et rien de plus.
+priv fn tole(mut j: Jeu, code: f64, i: u64) { envoyer(mut j.echo, code, [i.to_f64()]) }
+priv fn arracher(mut j: Jeu, i: u64, face: u64) { envoyer(mut j.echo, ARRACHER, [i.to_f64(), face.to_f64()]) }
+priv fn filmer(mut j: Jeu, i: u64, force: f64) { envoyer(mut j.echo, FILMER, [i.to_f64(), force]) }
+priv fn montrer(mut j: Jeu, o: u64) { envoyer(mut j.echo, MONTRER, [o.to_f64()]) }
+
+/// Un mot à l'écran : une phrase, et jusqu'à trois nombres dont elle a besoin.
+priv fn dire(mut j: Jeu, phrase: f64, a: f64, b: f64, c: f64, taille: f64, important: bool) {
+    envoyer(mut j.echo, DIRE, [taille, calcul.vrai(important), phrase, a, b, c])
+}
+priv fn garder(mut j: Jeu) { envoyer(mut j.echo, GARDER, []) }
+
+// ---------- Chocs : tremblement et bruit ----------
+
+/// `force` en m/s environ : 2, un frôlement ; 15, énorme.
+priv fn choc(mut j: Jeu, force: f64, loin: f64, metal: bool) {
+    if force < 1.5 { return }
+    if loin == 0.0 {
+        j.secousse = std.f64.min(1.0, std.f64.max(j.secousse, 0.2 + force / 14.0))
+        j.chocs += 1.0
+    }
+    if j.heure - j.bruit < 0.09 && !metal { return }
+    j.bruit = j.heure
+    bruit_de_choc(mut j, calcul.borner(force / 12.0, 0.1, 1.0) / (1.0 + loin / 20.0), 0.0, metal)
+}

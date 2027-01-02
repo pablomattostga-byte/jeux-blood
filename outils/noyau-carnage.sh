@@ -9,4 +9,5 @@ blood check
 blood lint
 blood build jeux_blood.carnage --target wasm32-unknown-unknown --emit cdylib -o build/carnage.wasm
 printf '// Écrit par outils/noyau-carnage.sh à partir de carnage/blood/ : ne pas modifier à la main.\nexport default "%s";\n' "$(base64 -w0 build/carnage.wasm)" > carnage/noyau.js
+node outils/rangs.js >> carnage/noyau.js # où chaque champ est rangé, pour que la page lise l'état sur place
 echo "ok : carnage/noyau.js ($(wc -c < carnage/noyau.js) octets)"

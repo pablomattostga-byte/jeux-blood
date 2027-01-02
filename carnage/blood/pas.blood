@@ -1,0 +1,156 @@
+/// Un instant de jeu, en trois temps : le début, autant de pas de physique qu'il en faut (la page garde l'œil sur sa montre), la fin.
+namespace regles
+
+/// Une fois pour toutes, quand la page a donné le livre, les réglages et la progression.
+pub fn naitre(mut j: Jeu) {
+    for k in 0..2031 { j.libres[k] = (2047 - k).to_u32() } // les dix-sept premières places sont prises : le vide, les voitures, les colosses
+    j.nb_libres = 2031
+    for k in 0..MAX_MORCEAUX { j.morceaux[k] = k.to_u32() }
+    j.elle = AUCUN
+    j.partie.mission = AUCUN
+    j.partie.nouveau = AUCUN
+    j.partie.proie = AUCUN
+    creer_voitures(mut j)
+    creer_colosses(mut j)
+}
+
+/// Le sol sous mes roues, une fois par image ; un toit ou un tremplin roule comme la route.
+priv fn tater(mut j: Jeu) {
+    let t = j.carte
+    let p = lieu(j, MOI)
+    let u = elan(j, MOI)
+    let ici = etape_ici(j, p.x, p.z)
+    let q = point_route(j, ici)
+    let d = std.f64.hypot(q.x - p.x, q.z - p.z)
+    let ou = if p.y - terrain.hauteur(j.terrains[t], p.x, p.z) > 1.5 { ROUTE } else { nature(j, p.x, p.z, d) }
+    let c = cap_route(j, ici)
+    j.autos[MOI].etape = ici
+    j.autos[MOI].loin = d
+    j.autos[MOI].voie = (p.x - q.x) * std.f64.sin(c) + (p.z - q.z) * std.f64.cos(c)
+    j.autos[MOI].piste = AUCUN
+    if d > LARGE && terrain.tablier(j.terrains[t], p.x, p.z, p.y, false) == terrain.RIEN {
+        let a = abord(j, p.x, p.z)
+        if a.piste != AUCUN && a.d < 10.0 {
+            let cap = terrain.cap_piste(j.terrains[t], a.piste.to_u64(), a.rang.to_u64())
+            j.autos[MOI].piste = a.piste
+            j.autos[MOI].rang = a.rang
+            if j.autos[MOI].c.allure > 2.0 { j.autos[MOI].sens_piste = if u.x * std.f64.cos(cap) - u.z * std.f64.sin(cap) < 0.0 { -1.0 } else { 1.0 } }
+        }
+    }
+    let freine = if ou == ROUTE { 0.0 } else if ou == SABLEUX { j.r.sable } else if ou == EN_PISTE { j.r.piste } else { j.r.terre }
+    let perte = if ou == ROUTE { 0.0 } else { calcul.borner(freine / 100.0 * j.autos[MOI].f.terrain, 0.0, 0.75) }
+    let mordue = j.autos[MOI].mordue
+    if mordue != 0.0 { perte = std.f64.min(0.85, perte + mordue * j.r.poids_mort / 100.0) }
+    j.autos[MOI].c.perte = perte
+    // la poussière le montre
+    if ou == ROUTE || perte == 0.0 || j.autos[MOI].c.au_sol == 0.0 || j.autos[MOI].c.allure <= 8.0 || !chance(mut j, if ou == SABLEUX { 0.7 } else { 0.25 }) { return }
+    let derriere = moins(p, fois(j.autos[MOI].c.avant, 1.5))
+    let droite = j.autos[MOI].c.droite
+    let bas = fois(j.autos[MOI].c.haut, 0.4)
+    let la = moins(plus(derriere, fois(droite, hasard(mut j, 0.9))), bas)
+    let v = vec(u.x * 0.4 + hasard(mut j, 1.0), 1.0 + tirage(mut j), u.z * 0.4 + hasard(mut j, 1.0))
+    jeter(mut j, la, v, teinte(if ou == SABLEUX { 0xe6cb8f } else { 0xa89e90 }), 0.28, 0.5, 0.2, 2.0)
+}
+
+/// Ce que les roues peuvent toucher : le sol, et ce qui est près d'une voiture.
+priv fn trier(mut j: Jeu) {
+    for n in 0..j.m.nb {
+        let k = j.m.ordre[n].to_u64()
+        let pres = j.m.corps[k].relief != 0.0
+        for v in 0..j.nb_voitures {
+            if pres { break }
+            let p = lieu(j, j.voitures[v].to_u64())
+            pres = std.f64.abs(p.x - j.m.corps[k].p.x) < 28.0 && std.f64.abs(p.z - j.m.corps[k].p.z) < 28.0
+        }
+        j.m.corps[k].pres = calcul.vrai(pres)
+    }
+}
+
+/// Le début d'un instant. Rend le temps qui va s'écouler dans le jeu.
+pub fn debuter(mut j: Jeu, reel: f64) -> f64 {
+    let dt = if j.lenteur > 0.0 { reel * 0.2 } else { reel } // les gros chocs ralentissent le temps
+    j.lenteur -= reel
+    for n in 1..j.nb_voitures {
+        let i = j.voitures[n].to_u64()
+        let m = j.r.masse_cible * j.autos[i].f.profil.masse
+        if j.m.corps[corps_de(i)].masse == m { continue }
+        j.m.corps[corps_de(i)].masse = m
+        solides.peser(mut j.m, corps_de(i))
+    }
+    if j.partie.lancee == 0.0 && j.partie.essai == 0.0 { lacher(mut j) }
+    tater(mut j)
+    trier(mut j)
+    j.conduite.pesanteur = pesanteur(j)
+    j.conduite.dt = PAS
+    j.retard += dt
+    dt
+}
+
+/// Un pas de physique, s'il en reste à faire.
+pub fn avancer(mut j: Jeu) -> bool {
+    if j.retard < PAS { return false }
+    let poids = -pesanteur(j)
+    solides.chercher(mut j.m)
+    for k in 0..j.m.nb_contacts {
+        if j.m.contacts[k].neuf == 0.0 { continue }
+        let a = j.m.contacts[k].i.to_u64()
+        let b = j.m.contacts[k].j.to_u64()
+        apprendre(mut j, a, k, b)
+        apprendre(mut j, b, k, a)
+    }
+    // le frottement se compte par pas et non par seconde : sans ce PAS, tout colle au moindre contact
+    solides.repondre(mut j.m, solides.Milieu { pesanteur: poids, frottement: 0.2 * std.f64.abs(poids * PAS), rebond: 0.15, dt: PAS })
+    for n in 0..j.nb_avant {
+        let k = j.avant[n]
+        if k != CONDUITE { solides.rouler(mut j.m, k.to_u64(), PAS) } else { conduire_tous(mut j) }
+    }
+    solides.avancer(mut j.m, solides.Milieu { pesanteur: poids, frottement: 0.0, rebond: 0.0, dt: PAS })
+    for n in 0..j.nb_voitures { constater(mut j, j.voitures[n].to_u64()) }
+    if j.elle >= 0.0 { heurter(mut j) }
+    j.elle = AUCUN
+    for n in 0..j.nb_bosses {
+        let b = j.bosses[n]
+        bosseler(mut j, b.de.to_u64(), b.p, b.force)
+    }
+    j.nb_bosses = 0
+    solides.bercer(mut j.m, j.heure)
+    j.retard -= PAS
+    true
+}
+
+/// Le corps `c` vient de toucher `autre`.
+priv fn apprendre(mut j: Jeu, c: u64, contact: u64, autre: u64) {
+    if c == 0 { return }
+    if c <= TROUPE { apprendre_choc(mut j, c - 1, contact, autre) } else if c <= TROUPE + GEANTS { apprendre_coup(mut j, c - TROUPE - 1, contact, autre) } else if j.habitants[c] != 0 { apprendre_casse(mut j, j.habitants[c].to_u64() - 1, autre) }
+}
+
+priv fn conduire_tous(mut j: Jeu) {
+    encadrer_course(mut j, PAS)
+    for n in 1..j.nb_voitures { conduire(mut j, j.voitures[n].to_u64(), PAS) }
+    for n in 0..j.nb_voitures { piloter(mut j, j.voitures[n].to_u64()) }
+}
+
+/// La fin d'un instant : tout ce qui n'est pas de la physique.
+pub fn finir_instant(mut j: Jeu, reel: f64, dt: f64) {
+    j.retard = j.retard % PAS
+    solides.situer(mut j.m, j.retard / PAS)
+    j.heure += dt
+    frotter(mut j, dt)
+    for n in 1..j.nb_voitures {
+        let i = j.voitures[n].to_u64()
+        if j.autos[i].morte == 0.0 { continue }
+        j.autos[i].morte += dt
+        if j.autos[i].morte > 4.0 && j.autos[i].vaincu == 0.0 { renaitre_loin(mut j, i, 1.0) }
+    }
+    placer_voitures(mut j)
+    compter(mut j, dt)
+    animer_pouvoirs(mut j, dt)
+    animer_speciaux(mut j, dt)
+    animer_objets(mut j, dt)
+    animer_zombies(mut j, dt)
+    animer_colosses(mut j, dt)
+    animer_morceaux(mut j, dt)
+    animer_course(mut j)
+    animer_mission(mut j, dt)
+    if j.partie.garage == 0.0 || j.partie.essai != 0.0 { j.secousse = std.f64.max(0.0, j.secousse - reel * 1.8) }
+}

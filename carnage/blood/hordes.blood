@@ -1,0 +1,566 @@
+/// Les zombies : d'où ils viennent, ce qu'on en voit et ce qu'on en entend, et comment ils finissent.
+/// Ce que chacun veut et où il va se décide dans foule.blood.
+namespace regles
+
+const TAILLE: f64 = 1.15
+const MILIEU: f64 = 1.05
+pub const MAX_ZOMBIES: u64 = 150
+const SANG: u32 = 0x4c7a20
+
+// ---------- D'où ils viennent ----------
+
+/// Combien il en faut de cette sorte, d'après les réglages ; ils arrivent peu à peu avec la difficulté.
+priv fn combien(j: Jeu, reglage: f64, des: f64) -> f64 {
+    let p = palier(j)
+    if p < des || j.livre.circuits[j.carte].arene > 0.0 { 0.0 } else { std.f64.ceil(reglage * std.f64.min(1.25, 0.5 + 0.25 * (p - des))) }
+}
+
+/// Une meute est au complet dès qu'elle vient, mais plus petite à ses débuts.
+priv fn effectif(j: Jeu, g: u64) -> f64 {
+    let r = j.r
+    let reglage = match g {
+        1 => r.enrages
+        2 => r.traqueurs
+        3 => r.gonfles
+        4 => r.hurleurs
+        5 => r.porteurs
+        _ => r.kamikazes
+    }
+    let des = j.livre.genres[g].des
+    let p = palier(j)
+    if j.livre.genres[g].meute == 0.0 { combien(j, reglage, des) } else if p < des { 0.0 } else { std.f64.min(reglage, if p > des { 99.0 } else { 4.0 }) }
+}
+
+/// Un endroit au bord de la route, devant moi : de `loin` à `loin + plage` points, à `ecart` mètres ou un peu plus.
+priv fn bord(mut j: Jeu, loin: f64, plage: f64, ecart: f64, jeu: f64) -> Bord {
+    let e = j.autos[MOI].etape + loin + std.f64.floor(tirage(mut j) * plage)
+    let q = point_route(j, e)
+    let c = cap_route(j, e)
+    let cote = calcul.signe(hasard(mut j, 1.0)) * (ecart + tirage(mut j) * jeu)
+    Bord { x: q.x + std.f64.sin(c) * cote, z: q.z + std.f64.cos(c) * cote, cap: c }
+}
+
+@derive(Copy)
+struct Bord {
+    x: f64
+    z: f64
+    cap: f64
+}
+
+/// Il rejoint une horde, à bonne distance du joueur.
+priv fn lever(mut j: Jeu, k: u64) {
+    j.zombies[k].b.genre = foule.ERRANT
+    j.zombies[k].prise = AUCUN
+    j.zombies[k].spectre = AUCUN
+    j.zombies[k].furie = 0.0
+    j.zombies[k].b.vu = 0.0
+    j.zombies[k].bond = AUCUN
+    j.zombies[k].b.cible = AUCUN
+    j.zombies[k].b.repos = 0.0
+    j.zombies[k].b.course = 0.0
+    for g in 1..7 { // d'abord ceux qui sortent du lot
+        let meute = j.livre.genres[g].meute != 0.0
+        let en_horde = j.livre.genres[g].en_horde != 0.0
+        let la: f64 = 0.0
+        for n in 0..j.nb_zombies { if n != k && j.zombies[n].b.genre == g.to_f64() { la += 1.0 } }
+        let force = effectif(j, g)
+        if j.heure < j.attente[g] || la >= force { continue }
+        if meute { // elle vient d'un bloc, et seulement quand la précédente est finie
+            if la == 0.0 { j.meute.reste = force }
+            j.meute.reste -= 1.0
+            if j.meute.reste < 0.0 { continue }
+        }
+        let x = j.horde.x + hasard(mut j, j.horde.large * 0.6)
+        let y = j.horde.z + hasard(mut j, j.horde.large * 0.6)
+        if !en_horde { // un isolé, au bord de la route
+            let b = bord(mut j, 40.0, 90.0, 9.0, 14.0)
+            x = b.x
+            y = b.z
+        }
+        if meute {
+            if la == 0.0 {
+                j.meute.x = x
+                j.meute.z = y
+            }
+            x = j.meute.x + hasard(mut j, 4.0)
+            y = j.meute.z + hasard(mut j, 4.0)
+            j.zombies[k].b.repos = tirage(mut j)
+        }
+        j.zombies[k].b.genre = g.to_f64()
+        planter(mut j, k, vec(x, if en_horde { j.horde.y } else { 0.0 }, y), x, y, 12.0)
+        return
+    }
+    j.horde.reste -= 1.0
+    if j.horde.reste < 0.0 { deplacer_horde(mut j) }
+    let x = j.horde.x + hasard(mut j, j.horde.large)
+    let y = j.horde.z + hasard(mut j, j.horde.large)
+    planter(mut j, k, vec(x, j.horde.y, y), j.horde.x, j.horde.z, j.horde.large * 2.0)
+}
+
+/// Il sort de terre à cet endroit, et flânera autour de (x, z).
+priv fn planter(mut j: Jeu, k: u64, p: solides.Vec3, x: f64, z: f64, large: f64) {
+    let cap = tirage(mut j) * 7.0
+    let phase = tirage(mut j) * 7.0
+    j.zombies[k].b.x = p.x
+    j.zombies[k].b.y = p.y
+    j.zombies[k].b.z = p.z
+    j.zombies[k].b.chez_x = x
+    j.zombies[k].b.chez_z = z
+    j.zombies[k].b.large = large
+    j.zombies[k].b.cap = cap
+    j.zombies[k].b.phase = phase
+    j.zombies[k].b.pousse = 0.0
+    j.zombies[k].vol = 0.0
+    j.zombies[k].entier = 0.0
+}
+
+/// La prochaine horde : à l'un des endroits prévus, ou au bord de la route un peu plus loin.
+priv fn deplacer_horde(mut j: Jeu) {
+    let p = lieu(j, MOI)
+    let bons: f64 = 0.0
+    for n in 0..j.nb_objets { if coin_de_horde(j, n, p) { bons += 1.0 } }
+    j.horde.y = 0.0
+    j.horde.large = 6.0
+    j.horde.reste = 9.0
+    if bons > 0.0 && chance(mut j, 0.5) {
+        let choisi = std.f64.floor(tirage(mut j) * bons)
+        for n in 0..j.nb_objets {
+            if !coin_de_horde(j, n, p) { continue }
+            if choisi > 0.0 {
+                choisi -= 1.0
+                continue
+            }
+            j.horde.x = j.objets[n].x
+            j.horde.z = j.objets[n].z
+            if j.objets[n].ligne.passerelle != AUCUN {
+                j.horde.y = j.objets[n].y
+                j.horde.large = 3.5
+            }
+            return
+        }
+    }
+    let b = bord(mut j, 28.0, 50.0, 13.0, 9.0) // à l'écart, sinon la meute les fauche avant moi
+    j.horde.x = b.x
+    j.horde.z = b.z
+}
+
+priv fn coin_de_horde(j: Jeu, n: u64, p: solides.Vec3) -> bool {
+    j.objets[n].nom == HORDE && std.f64.abs(std.f64.hypot(j.objets[n].x - p.x, j.objets[n].z - p.z) - 130.0) < 80.0
+}
+
+// ---------- Comment ils finissent ----------
+
+/// Trois effets selon la vitesse du coup : renversé d'un bloc, disloqué, ou pulvérisé. (ux, uz) : l'élan reçu.
+priv fn faucher(mut j: Jeu, k: u64, ux: f64, uz: f64, credit: bool) {
+    let p = lieu(j, MOI)
+    let g = j.zombies[k].b.genre.to_u64()
+    let ici = vec(j.zombies[k].b.x, j.zombies[k].b.y, j.zombies[k].b.z)
+    let cap = j.zombies[k].b.cap
+    let loin = std.f64.hypot(ici.x - p.x, ici.z - p.z)
+    let vite = std.f64.hypot(ux, uz)
+    let kmh = vite * 3.6
+    let mien = credit && j.zombies[k].spectre == AUCUN // déjà compté de son vivant
+    j.zombies[k].spectre = AUCUN
+    let a_terre = j.zombies[k].entier != 0.0
+    let special = j.livre.genres[g].plus != 0.0
+    let entier = kmh < j.r.vitesse_eclat && !a_terre && !special
+    let f = if entier { 0.25 } else { calcul.borner(0.35 + (kmh - j.r.vitesse_eclat) / 70.0, 0.35, 1.3) } // violence : 1 vers 95 km/h
+    if !a_terre { j.attente[g] = j.heure + j.livre.genres[g].attente }
+    if mien && !a_terre && j.zombies[k].b.genre != foule.PORTEUR { gagner(mut j, G_ZOMBIE, j.r.gain_zombie * j.livre.genres[g].fois, j.livre.genres[g].points, T_GENRE, g.to_f64(), 0.0) }
+    if mien && actif(j, EXPLOSIF) { amorcer(mut j, vec(ici.x, ici.y + 1.0, ici.z), 0.08 + tirage(mut j) * 0.15, 0.0, false) }
+    bruit_mou(mut j, f / (1.0 + loin / 15.0))
+    j.zombies[k].vol = 0.001
+    j.zombies[k].prise = AUCUN
+    j.zombies[k].bond = AUCUN
+    j.zombies[k].b.cible = AUCUN
+    let q = pivot(vec(0.0, 1.0, 0.0), cap)
+    if entier { // il bascule vers le capot
+        let v = vec(ux * 1.1 + hasard(mut j, 0.6), 1.0 + vite * 0.12, uz * 1.1 + hasard(mut j, 0.6))
+        j.zombies[k].corps = morceau(vec(ici.x, ici.y + MILIEU, ici.z), v, q, unitaire(vec(-uz, 0.0, ux)), 3.0 + vite * 0.25, 0.42, 0.24)
+        j.zombies[k].entier = 1.0
+        return
+    }
+    let dresse = if a_terre { 0.3 } else { 1.0 } // déjà à terre : les morceaux partent du sol
+    j.zombies[k].entier = 0.0
+    if special { finir(mut j, k, mien) }
+    let sorte = if j.zombies[k].furie > j.heure { foule.ENRAGE.to_u64() } else { g }
+    let n = j.livre.genres[sorte].nb_pieces
+    let pieces = j.livre.genres[sorte].pieces
+    eparpiller(mut j, pieces[0..n], Dispersion { p: ici, q, u: vec(ux, 0.0, uz), force: f, taille: TAILLE * j.livre.genres[g].taille, dresse, mous: if g == 3 { 99 } else { 6 } })
+    for _ in 0..compter_jusqua(8.0 * f) {
+        let v = vec(ux * 0.6 + hasard(mut j, 5.0 * f), 3.0 * f + hasard(mut j, 2.0), uz * 0.6 + hasard(mut j, 5.0 * f))
+        jeter(mut j, vec(ici.x, ici.y + 1.2 * dresse, ici.z), v, teinte(SANG), 0.16, 0.9, 1.0, 0.0)
+    }
+}
+
+/// La dernière action de ceux qui portent quelque chose.
+priv fn finir(mut j: Jeu, k: u64, mien: bool) {
+    let b = j.zombies[k].b
+    let x = b.x
+    let z = b.z
+    let genre = b.genre
+    let ici = vec(x, b.y + 1.2, z)
+    let d = ecart(ici, lieu(j, MOI))
+    if genre == foule.PORTEUR {
+        if mien { ouvrir(mut j, if chance(mut j, 0.4) { RALLONGE } else { std.f64.floor(tirage(mut j) * 6.0).to_u64() }) }
+    } else if genre == foule.KAMIKAZE {
+        amorcer(mut j, ici, 0.0, 1.1, true)
+    } else if genre == foule.GONFLE {
+        for i in 0..34 {
+            let v = vec(hasard(mut j, 6.0), 1.0 + hasard(mut j, 3.0), hasard(mut j, 6.0))
+            jeter(mut j, ici, v, teinte(if i % 3 == 0 { 0xb5d83a } else if i % 3 == 1 { 0x8fbf2a } else { 0xd8ee6a }), 0.9, 2.2, 0.05, 1.6)
+        }
+        bruit_mou(mut j, 1.3 / (1.0 + d / 20.0))
+        if d < 9.0 { j.brume = std.f64.max(j.brume, j.r.brouillard) }
+        for n in 0..j.nb_zombies {
+            let dx = j.zombies[n].b.x - x
+            let dz = j.zombies[n].b.z - z
+            let h = std.f64.hypot(dx, dz)
+            let l = if h > 0.0 { h } else { 1.0 }
+            if n != k && j.zombies[n].vol == 0.0 && j.zombies[n].prise == AUCUN && l < 6.5 { faucher(mut j, n, dx / l * 17.0, dz / l * 17.0, mien) }
+        }
+    }
+}
+
+/// Une explosion dans `t` secondes. `taille` nulle : celle d'un zombie explosif.
+priv fn amorcer(mut j: Jeu, p: solides.Vec3, t: f64, taille: f64, blesse: bool) {
+    if j.nb_petards == 256 { return }
+    j.petards[j.nb_petards] = Petard { p, t, taille, blesse: calcul.vrai(blesse) }
+    j.nb_petards += 1
+}
+
+// ---------- Un instant de la horde ----------
+
+priv fn animer_zombies(mut j: Jeu, dt: f64) {
+    let voulus = std.f64.min(j.r.nombre, MAX_ZOMBIES.to_f64()).to_u64()
+    while j.nb_zombies < voulus {
+        let k = j.nb_zombies
+        j.zombies[k].b.bip = 0.0
+        j.zombies[k].cri = 0.0
+        j.zombies[k].monte = 0.0
+        lever(mut j, k)
+        j.nb_zombies += 1
+    }
+    j.nb_zombies = voulus
+    j.tic += 1.0
+    se_bousculer(mut j)
+    regler_foule(mut j, dt)
+    for k in 0..j.nb_zombies {
+        let z = j.zombies[k]
+        if z.entier != 0.0 { // renversé : un seul bloc, qu'on peut encore éclater en repassant dessus
+            let m = z.corps.p
+            let r = z.corps.r
+            let age = z.corps.age
+            let u = elan(j, MOI)
+            j.zombies[k].vol += dt
+            if age > 0.6 && norme(u) * 3.6 > j.r.vitesse_eclat && solides.toucher(j.s.voitures[0], m, r, false) is .Some(_) {
+                j.zombies[k].b.x = m.x
+                j.zombies[k].b.z = m.z
+                j.zombies[k].b.y = sol_ici(j, m.x, m.z, m.y)
+                faucher(mut j, k, u.x, u.z, true)
+            } else if age > j.r.duree_morceaux {
+                lever(mut j, k)
+            }
+        } else if z.vol != 0.0 {
+            j.zombies[k].vol += dt
+            if j.zombies[k].vol > 3.0 { lever(mut j, k) }
+        } else if z.prise != AUCUN {
+            mordre(mut j, k, dt)
+        } else if z.bond != AUCUN {
+            bondir(mut j, k, dt)
+        } else if z.spectre != AUCUN {
+            hanter(mut j, k, dt)
+        } else {
+            vivre(mut j, k, dt)
+        }
+    }
+    j.brume = std.f64.max(0.0, j.brume - dt)
+    let pris: f64 = 0.0
+    for k in 0..j.nb_zombies { if j.zombies[k].prise != AUCUN { pris += 1.0 } }
+    j.autos[MOI].mordue = pris
+}
+
+priv fn se_bousculer(mut j: Jeu) {
+    let l = [solides.Zombie { x: 0.0, z: 0.0, debout: 0.0 }; 150]
+    let n = j.nb_zombies
+    for k in 0..n { l[k] = solides.Zombie { x: j.zombies[k].b.x, z: j.zombies[k].b.z, debout: calcul.vrai(j.zombies[k].vol == 0.0 && j.zombies[k].prise == AUCUN) } }
+    solides.bousculer(mut l[0..n])
+    for k in 0..n {
+        j.zombies[k].b.x = l[k].x
+        j.zombies[k].b.z = l[k].z
+    }
+}
+
+priv fn regler_foule(mut j: Jeu, dt: f64) {
+    let r = j.r
+    j.foule = foule.Regles {
+        heure: j.heure, dt, vitesse: r.vitesse_zombies, reaction: r.reaction, v_enrage: r.vitesse_enrage, v_kamikaze: r.vitesse_kamikaze, v_porteur: r.vitesse_porteur, v_traqueur: r.vitesse_traqueur, rayon: r.rayon_traque,
+        lache: r.lache_pas / 3.6, renverse: r.vitesse_renverse / 3.6, resiste: r.resiste_traqueur / 3.6, poids: r.masse_zombie, finie: calcul.vrai(j.partie.finie != 0.0), mortes: 0.0, absentes: 0.0,
+    }
+}
+
+/// Leurs vitesses changent au fil des chocs : le traqueur vise avec les dernières.
+priv fn actualiser(mut j: Jeu) {
+    let mortes: u32 = 0
+    for n in 0..j.nb_voitures {
+        let i = j.voitures[n].to_u64()
+        j.s.voitures[n].v = elan(j, i)
+        if j.autos[i].morte != 0.0 { mortes = mortes | 1 << n.to_u32() }
+    }
+    j.foule.mortes = mortes.to_f64()
+}
+
+priv fn joueur(j: Jeu, libre: bool) -> foule.Joueur { foule.Joueur { p: lieu(j, MOI), v: elan(j, MOI), vivant: j.autos[MOI].morte == 0.0, libre } }
+
+priv fn vivre(mut j: Jeu, k: u64, dt: f64) {
+    let g = j.zombies[k].b.genre
+    let sorte = g.to_u64()
+    let furieux = g == foule.ENRAGE || j.zombies[k].furie > j.heure
+    let taille = j.livre.genres[sorte].taille
+    let large = j.livre.genres[sorte].large
+    if g == foule.TRAQUEUR { actualiser(mut j) }
+    let moi = joueur(j, g == foule.ENRAGE && prendre(j) != AUCUN)
+    j.zombies[k].b.furieux = calcul.vrai(furieux)
+    j.zombies[k].b.taille = taille
+    j.zombies[k].b.carrure = large
+    let i = k.to_f64()
+    let signal = foule.vivre(j.s, j.terrains[j.carte], j.foule, mut j.zombies[k].b, moi, i, (i + j.tic) % 4.0 == 0.0)
+    let touche = j.zombies[k].b.touche.to_u32()
+    if signal != 0 { signaler(mut j, k, signal, j.zombies[k].b.loin, dt) }
+    for n in 0..j.nb_voitures {
+        if touche & 1 << n.to_u32() == 0 { continue }
+        let b = j.zombies[k].b
+        let p = vec(b.x, calcul.borner(j.s.voitures[n].p.y, b.y, b.y + 1.9 * taille), b.z)
+        if solides.toucher(j.s.voitures[n], p, large, true) is .Some(c) { if rencontrer(mut j, k, j.voitures[n].to_u64(), c, dt) { return } }
+    }
+}
+
+// Où les enragés s'accrochent : capot et portières.
+
+@derive(Copy)
+struct Prise {
+    x: f64
+    y: f64
+    z: f64
+    cap: f64
+}
+
+priv fn prise(k: f64) -> Prise {
+    if k == 0.0 { Prise { x: 2.1, y: -0.35, z: -0.5, cap: PI } } else if k == 1.0 { Prise { x: 2.1, y: -0.35, z: 0.5, cap: PI } } else if k == 2.0 { Prise { x: 0.0, y: -0.35, z: 1.3, cap: PI / 2.0 } } else {
+        Prise { x: 0.0, y: -0.35, z: -1.3, cap: -PI / 2.0 }
+    }
+}
+
+/// Une place libre sur ma voiture, ou -1.
+priv fn prendre(j: Jeu) -> f64 {
+    for p in 0..4 {
+        let pris = false
+        for k in 0..j.nb_zombies { if j.zombies[k].prise == p.to_f64() || j.zombies[k].bond == p.to_f64() { pris = true } }
+        if !pris { return p.to_f64() }
+    }
+    AUCUN
+}
+
+/// Accroché, il rampe : du pare-chocs vers le pare-brise, ou du bas de la portière vers le toit.
+pub fn lieu_prise(p: f64, monte: f64) -> solides.Vec3 {
+    let k = std.f64.min(1.0, monte)
+    let a = prise(p)
+    if a.x != 0.0 { vec(a.x + 0.25 - 0.95 * k, a.y - 0.25 + 0.6 * k, a.z) } else { vec(a.x, a.y - 0.3 + 0.6 * k, a.z * (1.12 - 0.17 * k)) }
+}
+
+/// Un point de ma voiture, là où on la voit.
+priv fn sur_moi(j: Jeu, p: solides.Vec3) -> solides.Vec3 { situer(vue(j, MOI), j.m.corps[corps_de(MOI)].vu_q, p) }
+
+/// Ce qu'il fait savoir.
+priv fn signaler(mut j: Jeu, k: u64, signal: u32, d: f64, dt: f64) {
+    if signal & foule.LOIN != 0 {
+        lever(mut j, k)
+    } else if signal & foule.SAUTE != 0 {
+        let libre = prendre(j)
+        j.zombies[k].b.phase = 1.5 * PI
+        j.zombies[k].bond = libre
+        j.zombies[k].bond_t = 0.0
+        j.zombies[k].depart = vec(j.zombies[k].b.x, j.zombies[k].b.y, j.zombies[k].b.z)
+        hurler(mut j, d)
+    }
+    if signal & foule.BIPE != 0 { note(mut j, 1200.0, 0.05, 0.16 * (1.1 - d / 55.0), CARRE, 0.0) }
+    if signal & foule.VU != 0 {
+        dire(mut j, P_PORTEUR, 0.0, 0.0, 0.0, 1.0, false)
+        note(mut j, 1568.0, 0.15, 0.15, TRIANGLE, 0.0)
+        note(mut j, 2093.0, 0.2, 0.15, TRIANGLE, 0.12)
+    }
+    if signal & foule.CRIE != 0 { crier(mut j, k, d, dt) }
+    if signal & foule.REPERE != 0 {
+        let moi = j.zombies[k].b.cible == 0.0
+        if moi || d < 80.0 {
+            let v = 0.5 / (1.0 + d / 40.0)
+            cri(mut j, k, 0xff5a2b)
+            note(mut j, 70.0, 0.8, v, SCIE, 0.0)
+            note(mut j, 93.0, 0.7, v, SCIE, 0.05)
+            note(mut j, 52.0, 0.9, v, CARRE, 0.1)
+        }
+        if moi { dire(mut j, P_TRAQUEUR, 0.0, 0.0, 0.0, 1.1, false) }
+    }
+    if signal & foule.PIETINE != 0 { // ses pas, de plus en plus près
+        let p = vue(j, MOI)
+        let v = 0.5 * (1.1 - std.f64.min(1.0, std.f64.hypot(p.x - j.zombies[k].b.x, p.z - j.zombies[k].b.z) / j.r.rayon_traque))
+        note(mut j, 58.0, 0.16, v, SINUS, 0.0)
+        note(mut j, 46.0, 0.2, v, SINUS, 0.12)
+    }
+}
+
+/// Une voiture le touche ; rend vrai s'il n'est plus debout.
+priv fn rencontrer(mut j: Jeu, k: u64, i: u64, c: solides.Choc, dt: f64) -> bool {
+    let libre = if j.zombies[k].b.genre == foule.ENRAGE && i == MOI { prendre(j) } else { AUCUN }
+    let u = elan(j, i)
+    let auto = foule.Auto { p: lieu(j, i), v: u, masse: j.m.corps[corps_de(i)].masse, mienne: i == MOI }
+    let moi = joueur(j, libre != AUCUN)
+    let zero = vec(0.0, 0.0, 0.0)
+    let e = foule.Elan { vx: 0.0, vz: 0.0, coup: zero, ou: zero }
+    let suite = foule.rencontrer(j.foule, mut j.zombies[k].b, c, auto, moi, mut e)
+    let quoi = suite & 7
+    let mien = i == MOI || par_moi(j, i)
+    if quoi == foule.ECLATE {
+        faucher(mut j, k, u.x, u.z, mien)
+        return true
+    }
+    if quoi == foule.AGRIPPE {
+        agripper(mut j, k, libre)
+        return true
+    }
+    if suite & foule.MORD != 0 { abimer(mut j, j.r.morsure / 200.0 * dt) } // la horde en furie tape sur la tôle
+    if quoi == foule.FAUCHE { // la voiture encaisse le poids du corps, là où il a tapé
+        let w = elan(j, i)
+        faucher(mut j, k, w.x, w.z, mien)
+        solides.frapper(mut j.m.corps[corps_de(i)], e.coup, e.ou)
+        j.autos[i].c.prevue = elan(j, i)
+        if i == MOI { j.secousse = std.f64.min(1.0, std.f64.max(j.secousse, 0.15 + norme(w) / 55.0)) }
+        return true
+    }
+    j.m.corps[corps_de(i)].v.x += e.vx
+    j.m.corps[corps_de(i)].v.z += e.vz
+    if quoi != foule.POUSSE { j.autos[i].c.prevue = elan(j, i) } // le traqueur tient bon
+    if quoi == foule.COGNE && j.autos[i].morte == 0.0 { cogner(mut j, k, i, c) }
+    false
+}
+
+/// Le cri du grimpeur.
+priv fn hurler(mut j: Jeu, d: f64) {
+    let v = 0.3 / (1.0 + d / 20.0)
+    note(mut j, 1180.0, 0.5, v, SCIE, 0.0)
+    note(mut j, 1420.0, 0.35, v * 0.8, SCIE, 0.07)
+    note(mut j, 760.0, 0.5, v * 0.7, CARRE, 0.16)
+}
+
+/// Un saut d'une demi-seconde vers sa prise ; elle bouge, il la suit.
+priv fn bondir(mut j: Jeu, k: u64, dt: f64) {
+    let libre = j.zombies[k].bond
+    let pied = sur_moi(j, lieu_prise(libre, 0.0))
+    j.zombies[k].bond_t += dt / 0.55
+    let t = j.zombies[k].bond_t
+    let d = j.zombies[k].depart
+    j.zombies[k].b.x = d.x + (pied.x - d.x) * t
+    j.zombies[k].b.z = d.z + (pied.z - d.z) * t
+    j.zombies[k].b.y = d.y + (pied.y - d.y) * t + 7.0 * t * (1.0 - t)
+    if t < 1.0 { return }
+    j.zombies[k].bond = AUCUN
+    j.zombies[k].b.repos = 2.5
+    if std.f64.hypot(pied.x - d.x, pied.z - d.z) < 20.0 && j.autos[MOI].morte == 0.0 && j.partie.finie == 0.0 && norme(elan(j, MOI)) < j.r.lache_pas / 3.6 { agripper(mut j, k, libre) }
+}
+
+priv fn agripper(mut j: Jeu, k: u64, ou: f64) {
+    j.zombies[k].prise = ou
+    j.zombies[k].tient = 1.0
+    j.zombies[k].b.pousse = 1.0
+    j.zombies[k].monte = 0.0
+    j.zombies[k].b.phase = 0.0
+    if j.autos[MOI].mordue == 0.0 { dire(mut j, P_GRIMPEURS, 0.0, 0.0, 0.0, 1.0, false) }
+    hurler(mut j, 0.0)
+    bruit_de_choc(mut j, 0.4, 0.0, true)
+    j.secousse = std.f64.max(j.secousse, 0.45)
+}
+
+/// Le coup du traqueur : la voiture part de côté.
+priv fn cogner(mut j: Jeu, k: u64, i: u64, c: solides.Choc) {
+    let n = corps_de(i)
+    let force = 8.0 / std.f64.sqrt(j.m.corps[n].masse / 1000.0)
+    j.zombies[k].b.repos = 1.5
+    j.zombies[k].b.course = 0.0
+    j.m.corps[n].v.x -= c.dir.x * force
+    j.m.corps[n].v.z -= c.dir.z * force
+    j.m.corps[n].v.y += 2.5
+    j.m.corps[n].w.y += (if chance(mut j, 0.5) { -1.0 } else { 1.0 }) * 2.2
+    let u = elan(j, i)
+    j.autos[i].c.prevue = u
+    let p = vec(j.zombies[k].b.x, j.zombies[k].b.y, j.zombies[k].b.z)
+    bosseler(mut j, i, vec(p.x, p.y + 1.5, p.z), 20.0)
+    for a in 0..14 {
+        let v = vec(u.x + hasard(mut j, 6.0), 3.0 + hasard(mut j, 3.0), u.z + hasard(mut j, 6.0))
+        jeter(mut j, vec(p.x, p.y + 1.8, p.z), v, if a % 2 != 0 { teinte(ETINCELLE) } else { j.autos[i].f.couleur }, 0.18, 0.6, 1.0, 0.0)
+    }
+    if i != MOI {
+        blesser(mut j, i, 30.0)
+        return
+    }
+    j.autos[i].c.travers = std.f64.max(j.autos[i].c.travers, 0.5)
+    choc(mut j, 12.0, 0.0, true)
+    j.secousse = 1.0
+    note(mut j, 65.0, 0.4, 0.4, CARRE, 0.0)
+    abimer(mut j, j.r.coup_traqueur / 100.0)
+}
+
+/// La horde alentour devient enragée tant qu'il tient debout.
+priv fn crier(mut j: Jeu, k: u64, d: f64, dt: f64) {
+    let x = j.zombies[k].b.x
+    let z = j.zombies[k].b.z
+    for n in 0..j.nb_zombies {
+        if j.zombies[n].b.genre == foule.ERRANT && j.zombies[n].vol == 0.0 && std.f64.hypot(j.zombies[n].b.x - x, j.zombies[n].b.z - z) < 22.0 { j.zombies[n].furie = j.heure + 0.6 }
+    }
+    j.zombies[k].cri -= dt
+    if j.zombies[k].cri > 0.0 { return }
+    j.zombies[k].cri = 0.9
+    cri(mut j, k, 0xd9c8ff)
+    let v = 0.22 / (1.0 + d / 25.0)
+    note(mut j, 620.0, 0.5, v, SCIE, 0.0)
+    note(mut j, 655.0, 0.5, v, SCIE, 0.0)
+    note(mut j, 930.0, 0.35, v * 0.6, SCIE, 0.1)
+}
+
+/// Accroché à ma voiture : il l'alourdit et l'abîme ; une glissade, un vol, une figure ou un gros choc le décroche.
+priv fn mordre(mut j: Jeu, k: u64, dt: f64) {
+    let u = elan(j, MOI)
+    let ou = j.zombies[k].prise
+    j.zombies[k].monte += dt / 1.1
+    let pied = sur_moi(j, lieu_prise(ou, j.zombies[k].monte))
+    let avant = j.autos[MOI].c.avant
+    let glisse = j.autos[MOI].c.glisse
+    let en_lair = if j.autos[MOI].c.figure != 0.0 { 5.0 } else if j.autos[MOI].c.temps_air > 0.25 { 1.6 } else { 0.0 }
+    let choque = if j.chocs != j.chocs_vus && j.secousse > 0.6 { 0.5 } else { 0.0 }
+    j.zombies[k].b.x = pied.x
+    j.zombies[k].b.y = pied.y
+    j.zombies[k].b.z = pied.z
+    let coups = std.f64.floor(j.zombies[k].b.phase / PI - 0.5)
+    j.zombies[k].b.phase += dt * 7.0
+    j.zombies[k].b.cap = std.f64.atan2(-avant.z, avant.x) + prise(ou).cap
+    j.zombies[k].tient -= dt * ((if glisse > 3.5 { glisse / 5.0 } else { 0.0 }) + en_lair) + choque
+    let tient = j.zombies[k].tient
+    let frappe = j.zombies[k].monte >= 1.0 && std.f64.floor(j.zombies[k].b.phase / PI - 0.5) != coups
+    let dernier = true
+    for n in (k + 1)..j.nb_zombies { if j.zombies[n].prise != AUCUN { dernier = false } }
+    if dernier { j.chocs_vus = j.chocs }
+    if j.autos[MOI].morte != 0.0 || j.partie.finie != 0.0 || tient <= 0.0 {
+        let s = if ou == 2.0 { 1.0 } else if ou == 3.0 { -1.0 } else { calcul.signe(hasard(mut j, 1.0)) }
+        let d = j.autos[MOI].c.droite
+        faucher(mut j, k, u.x + d.x * s * 14.0, u.z + d.z * s * 14.0, tient <= 0.0)
+        return
+    }
+    if !frappe { return }
+    abimer(mut j, j.r.morsure / 100.0 * PI / 7.0) // arrivé en haut, il martèle, un bras après l'autre : chaque bras qui s'abat blesse
+    bruit_de_choc(mut j, 0.25, 0.0, true)
+    j.secousse = std.f64.max(j.secousse, 0.3)
+    if chance(mut j, 0.15) { hurler(mut j, 3.0) }
+    for a in 0..9 {
+        let v = vec(u.x + hasard(mut j, 4.0), 3.0 + hasard(mut j, 2.0), u.z + hasard(mut j, 4.0))
+        jeter(mut j, vec(pied.x, pied.y + 1.0, pied.z), v, teinte(if a % 2 != 0 { ETINCELLE } else { 0xdfe8ee }), 0.12, 0.5, 1.0, 0.0)
+    }
+}

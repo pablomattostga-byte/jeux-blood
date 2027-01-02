@@ -1,0 +1,861 @@
+/// Tout l'état du jeu, d'un seul tenant : le monde physique, les circuits, les voitures, la foule, la partie et ce que le joueur a gagné.
+/// La page garde l'adresse d'un `Jeu` et le lit sur place ; ce que les règles ont à lui montrer l'attend dans `echo`.
+/// Presque tout est en f64 : 0 ou 1 pour oui ou non, -1 pour « aucun ». Mètres, secondes, radians ; x et z à plat, y vers le haut.
+namespace regles
+
+pub const PAS: f64 = 1.0 / 120.0
+pub const PI: f64 = 3.141592653589793
+pub const BORD: f64 = 345.0
+/// Demi-largeur de la route, bords compris, et du trottoir en ville.
+pub const LARGE: f64 = 8.4
+pub const TROTTOIR: f64 = 3.6
+pub const RAYON: f64 = 0.42
+pub const MAX_MORCEAUX: u64 = 480
+/// Toutes les voitures, même celles qui ne courent pas ; les colosses. Leur corps est à la place qui suit leur numéro.
+pub const TROUPE: u64 = 12
+pub const MOI: u64 = 0
+pub const CHEF: u64 = 1
+pub const GEANTS: u64 = 4
+pub const PORTES: u64 = 10
+pub const CIRCUITS: u64 = 5
+/// Combien de voitures de chef : une par circuit, l'arène exceptée.
+pub const CHEFS: u64 = 4
+pub const AUCUN: f64 = -1.0
+
+// Les types d'objets, dans l'ordre de `TYPES` (monde.js).
+pub const TREMPLIN: f64 = 0.0
+pub const ENVOL: f64 = 1.0
+pub const IMMEUBLE: f64 = 5.0
+pub const TOUR: f64 = 6.0
+pub const BOUTIQUE: f64 = 7.0
+pub const PAVILLON: f64 = 8.0
+pub const MURET: f64 = 9.0
+pub const ROCHER: f64 = 10.0
+pub const CONTENEUR: f64 = 11.0
+pub const GAREE: f64 = 12.0
+pub const CAISSE: f64 = 14.0
+pub const BARIL: f64 = 15.0
+pub const ARBRE: f64 = 16.0
+pub const FEUILLU: f64 = 17.0
+pub const HORDE: f64 = 18.0
+pub const SABLIER: f64 = 19.0
+pub const CAISSON: f64 = 20.0
+
+// Les pouvoirs : ceux des caissons (`POUVOIRS`), puis ceux des voitures (`SPECIAUX`) à partir de 7.
+pub const NITRO: u64 = 0
+pub const LUNE: u64 = 1
+pub const SEISME: u64 = 2
+pub const LOURD: u64 = 3
+pub const EXPLOSIF: u64 = 4
+pub const PANNE: u64 = 5
+pub const RALLONGE: u64 = 6
+pub const PROPRES: u64 = 7
+pub const RAGE: u64 = 7
+pub const BOND: u64 = 8
+pub const ONDE: u64 = 9
+pub const ARC: u64 = 10
+pub const TOURBILLON: u64 = 11
+pub const DARD: u64 = 12
+pub const SOUFFLE: u64 = 13
+pub const COUPERET: u64 = 14
+pub const PIETINEMENT: u64 = 15
+pub const MOISSON: u64 = 16
+pub const MACHOIRES: u64 = 17
+pub const FEU: u64 = 18
+pub const CORTEGE: u64 = 19
+pub const BOULET: u64 = 20
+
+// Les caractères, dans l'ordre de `CARACTERES` (monde.js) ; les missions.
+pub const EN_CHEF: f64 = 0.0
+pub const FROUSSARD: f64 = 7.0
+pub const FUITE: f64 = 0.0
+pub const DEPOTS: f64 = 1.0
+pub const MEUTE: f64 = 2.0
+pub const TETE: f64 = 3.0
+pub const FINALE: f64 = 4.0
+
+/// Ce qui rapporte, dans l'ordre de `Partie.comptes`.
+pub const G_ZOMBIE: u64 = 0
+pub const G_COUP: u64 = 1
+pub const G_ECRASE: u64 = 2
+pub const G_TOIT: u64 = 3
+pub const G_EXPLOSION: u64 = 4
+pub const G_PORTE: u64 = 5
+pub const G_TOUR: u64 = 6
+pub const G_PASSERELLE: u64 = 7
+pub const G_COLOSSE: u64 = 8
+pub const G_SABLIER: u64 = 9
+pub const G_CASSE: u64 = 10
+pub const G_DERAPAGE: u64 = 11
+pub const G_VOL: u64 = 12
+pub const G_FIGURE: u64 = 13
+pub const G_CAISSON: u64 = 14
+
+/// Les valeurs de reglages.js dont les règles se servent, telles quelles.
+@repr(C)
+pub struct Reglages {
+    pub saut: f64
+    pub duree_figure: f64
+    pub boost_figure: f64
+    pub boost_air: f64
+    pub gain_figure: f64
+    pub turbo: f64
+    pub duree_turbo: f64
+    pub controle: f64
+    pub courbe: f64
+    pub amorce: f64
+    pub charge: f64
+    pub sortie: f64
+    pub gain_derapage: f64
+    pub gain_vol: f64
+    pub duree_pouvoir: f64
+    pub temps_caisson: f64
+    pub entendre: f64
+    pub score_special: f64
+    pub recharge: f64
+    pub prix_special: f64
+    pub pouvoir_chef: f64
+    pub depart: f64
+    pub compte: f64
+    pub arceaux: f64
+    pub largeur_porte: f64
+    pub gain_porte: f64
+    pub gain_passerelle: f64
+    pub gain_tour: f64
+    pub gain_sablier: f64
+    pub gain_casse: f64
+    pub gain_zombie: f64
+    pub gain_coup: f64
+    pub gain_toit: f64
+    pub gain_explosion: f64
+    pub gain_combo: f64
+    pub temps_mission: f64
+    pub durcissement: f64
+    pub temps_combo: f64
+    pub beta: f64
+    pub vies: f64
+    pub fragilite: f64
+    pub renaissance: f64
+    pub prix_reparation: f64
+    pub credit_score: f64
+    pub credit_victoire: f64
+    pub credit_mission: f64
+    pub credit_defi: f64
+    pub prime_rival: f64
+    pub nombre: f64
+    pub reaction: f64
+    pub vitesse_zombies: f64
+    pub vitesse_renverse: f64
+    pub vitesse_eclat: f64
+    pub masse_zombie: f64
+    pub ejection: f64
+    pub coupure: f64
+    pub duree_morceaux: f64
+    pub enrages: f64
+    pub vitesse_enrage: f64
+    pub lache_pas: f64
+    pub morsure: f64
+    pub poids_mort: f64
+    pub traqueurs: f64
+    pub vitesse_traqueur: f64
+    pub rayon_traque: f64
+    pub coup_traqueur: f64
+    pub resiste_traqueur: f64
+    pub colosses: f64
+    pub vie_colosse: f64
+    pub arme_colosse: f64
+    pub coup_colosse: f64
+    pub gonfles: f64
+    pub brouillard: f64
+    pub hurleurs: f64
+    pub porteurs: f64
+    pub vitesse_porteur: f64
+    pub kamikazes: f64
+    pub vitesse_kamikaze: f64
+    pub degats_kamikaze: f64
+    pub reparation: f64
+    pub prix_epave: f64
+    pub projection: f64
+    pub soulevement: f64
+    pub culbute: f64
+    pub percee: f64
+    pub ralenti: f64
+    pub allure_cible: f64
+    pub agressivite: f64
+    pub suiveurs: f64
+    pub brutalite: f64
+    pub meute: f64
+    pub masse_cible: f64
+    pub solidite: f64
+    pub ecrasement: f64
+    pub usure: f64
+    pub acharnement: f64
+    pub temps_toit: f64
+    pub acceleration: f64
+    pub vitesse_max: f64
+    pub freinage: f64
+    pub piste: f64
+    pub terre: f64
+    pub sable: f64
+    pub braquage: f64
+    pub braquage_vite: f64
+    pub vivacite: f64
+    pub adherence: f64
+    pub arriere: f64
+    pub derapage: f64
+    pub angle_derapage: f64
+    pub elan: f64
+    pub roulis: f64
+    pub raideur: f64
+    pub amorti: f64
+    pub gravite: f64
+    pub controle_air: f64
+    pub stabilite_air: f64
+    pub glissade: f64
+    pub rattrape: f64
+    pub redresse: f64
+}
+
+// ---------- Le livre : les tables de monde.js, données une fois pour toutes par la page ----------
+
+/// Un bloc d'objet, de zombie ou de tôle : ses tailles, sa place, sa couleur (0xRRGGBB), et de combien il penche.
+@repr(C)
+@derive(Copy)
+pub struct Piece {
+    pub l: f64
+    pub h: f64
+    pub e: f64
+    pub x: f64
+    pub y: f64
+    pub z: f64
+    pub couleur: f64
+    pub angle: f64
+}
+
+/// Un véhicule : sa forme, son caractère sur la route, et ce qu'il vaut comme adversaire.
+@repr(C)
+pub struct Fiche {
+    pub nom: f64
+    pub profil: conduite.Profil
+    pub coup: f64
+    pub terrain: f64
+    pub degats: f64
+    /// Longueur, hauteur, largeur ; puis celles de la cabine, et son avancée.
+    pub caisse: [f64; 3]
+    pub cabine: [f64; 4]
+    /// Son pouvoir (0 : rage…), ou -1.
+    pub special: f64
+    pub couleur: f64
+    pub metal: f64
+    pub prix: f64
+    /// Le circuit dont c'est la voiture du chef, ou -1 ; et ce qu'elle pèse quand il la conduit.
+    pub trophee: f64
+    pub masse_chef: f64
+    pub solidite: f64
+    pub allure: f64
+    pub caractere: f64
+    /// Le palier de difficulté où il arrive.
+    pub des: f64
+    /// Moteur, pare-chocs, blindage.
+    pub niveaux: [f64; 3]
+}
+
+@repr(C)
+pub struct Modele {
+    /// 0 : fixe ; -1 : pas de corps.
+    pub masse: f64
+    /// La vitesse du choc qui le brise ; 0 : incassable.
+    pub casse: f64
+    /// Ce qu'il rapporte : 1, puis secondes et points ; 0 : rien.
+    pub prime: f64
+    pub secondes: f64
+    pub points: f64
+    pub explose: f64
+    pub rampe: f64
+    /// Un corps mobile tourne autour de son centre, à cette hauteur.
+    pub milieu: f64
+    pub nb_blocs: u64
+    pub blocs: [Piece; 10]
+    pub nb_eclats: u64
+    pub eclats: [Piece; 10]
+}
+
+/// Une sorte de zombie. Le dernier est le colosse.
+@repr(C)
+pub struct Genre {
+    pub nombre: f64
+    pub des: f64
+    pub attente: f64
+    pub meute: f64
+    pub en_horde: f64
+    pub taille: f64
+    pub large: f64
+    /// Ce qu'il rapporte : combien de fois le temps d'un zombie, et les points.
+    pub fois: f64
+    pub points: f64
+    /// Il porte quelque chose : il éclate au moindre choc, et finit à sa façon.
+    pub plus: f64
+    pub nb_pieces: u64
+    pub pieces: [Piece; 14]
+}
+
+@repr(C)
+@derive(Copy)
+pub struct Butin {
+    pub nom: f64
+    pub e: f64
+    pub voie: f64
+    pub haut: f64
+}
+
+@repr(C)
+pub struct Chemin {
+    pub nb_par: u64
+    pub par: [f64; 20]
+    pub nb_butin: u64
+    pub butin: [Butin; 6]
+}
+
+@repr(C)
+pub struct Pont {
+    pub de: f64
+    pub a: f64
+    pub cote: f64
+    pub trou: f64
+    pub elan: f64
+    pub nb_bonus: u64
+    pub bonus: [Butin; 6]
+}
+
+/// Un objet à poser. `passerelle` : celle qui le porte, ou -1.
+@repr(C)
+@derive(Copy)
+pub struct Ligne {
+    pub nom: f64
+    pub x: f64
+    pub z: f64
+    pub cap: f64
+    pub haut: f64
+    pub passerelle: f64
+}
+
+@repr(C)
+pub struct Circuit {
+    pub graine: f64
+    pub relief: f64
+    pub allure: f64
+    pub ville: f64
+    /// Le rayon de l'arène, ou 0.
+    pub arene: f64
+    pub tours: f64
+    pub zombies: f64
+    pub renforts: f64
+    pub mission: f64
+    pub temps: f64
+    pub combien: f64
+    pub proie: f64
+    pub ensemble: f64
+    pub nb_defis: f64
+    pub nb_obstacles: u64
+    pub obstacles: [f64; 4]
+    pub mailles: [f64; 6]
+    /// Les pâtés de maisons, rang par rang : 0 tours, 1 boutiques, 2 chantier, 3 maisons, 4 parc.
+    pub plan: [f64; 25]
+    pub nb_route: u64
+    pub route: [f64; 160]
+    pub nb_chemins: u64
+    pub chemins: [Chemin; 10]
+    pub nb_ponts: u64
+    pub ponts: [Pont; 6]
+    pub nb_objets: u64
+    pub objets: [Ligne; 160]
+    /// Ce que laisse sa plante une fois cassée ; aucun : les éclats de l'arbre.
+    pub nb_debris: u64
+    pub debris: [Piece; 6]
+}
+
+@repr(C)
+pub struct Livre {
+    pub vehicules: [Fiche; 14]
+    pub rivaux: [Fiche; 10]
+    pub modeles: [Modele; 21]
+    pub genres: [Genre; 8]
+    pub caracteres: [pilotes.Caractere; 8]
+    pub primes: [f64; 8]
+    pub gains: [f64; 4]
+    /// Par palier, de 0 à 9 : agressivité, allure, solidité, brutalité, dégâts.
+    pub durete: [f64; 50]
+    pub chef_des: f64
+    /// L'atelier : trois prix par pièce.
+    pub prix: [f64; 9]
+    /// Ce que chaque niveau multiplie : vitesse, accélération, coup, dégâts.
+    pub par: [f64; 4]
+    /// Durée et couleur de chaque pouvoir ; 0 : effet immédiat.
+    pub durees: [f64; 21]
+    pub couleurs: [f64; 21]
+    /// Les turbos : couleur, durée, secondes et points, pour les paliers 0 à 3.
+    pub paliers: [f64; 16]
+    /// La couleur et le métal de chaque peinture.
+    pub peintures: [f64; 10]
+    /// Combien de fois plus de tours, et de zombies, en Survie ; et combien de vagues.
+    pub survie: [f64; 2]
+    pub vagues: f64
+    pub saut: Chemin
+    pub butin: Chemin
+    pub circuits: [Circuit; 5]
+}
+
+// ---------- Les circuits une fois bâtis ----------
+
+@repr(C)
+@derive(Copy)
+pub struct Porte {
+    pub x: f64
+    pub z: f64
+    pub cap: f64
+    /// 0 : celle des réglages.
+    pub large: f64
+}
+
+/// Une dalle de passerelle : son corps, sa longueur, celle de ses bords, et ses piliers (place du corps et hauteur ; -1 : aucun).
+@repr(C)
+@derive(Copy)
+pub struct Dalle {
+    pub corps: f64
+    pub portee: f64
+    pub bord: f64
+    pub piliers: [f64; 2]
+    pub hauts: [f64; 2]
+}
+
+@repr(C)
+pub struct Bati {
+    pub pret: f64
+    /// Demi-largeur des pistes : en ville, les rues libres ont celle de la route.
+    pub piste: f64
+    /// Le chemin de chaque piste (ce qui y traîne), ou -1 si elle suit une passerelle.
+    pub chemins: [f64; 24]
+    pub nb_portes: u64
+    pub portes: [Porte; 40]
+    pub nb_ponts: u64
+    pub ponts: [terrain.Passerelle; 6]
+    pub nb_semees: u64
+    pub semees: [Ligne; 1600]
+}
+
+// ---------- Ce qui bouge ----------
+
+/// Ce qu'une voiture est en train de faire en l'air, quand la Puce bondit sur sa proie.
+@repr(C)
+pub struct Saut {
+    pub oui: f64
+    pub cible: f64
+    pub but: solides.Vec3
+    pub elan: f64
+    pub reste: f64
+    pub vx: f64
+    pub vz: f64
+}
+
+@repr(C)
+pub struct Auto {
+    /// Sa conduite ; `p`, `q`, `v` et `w` n'y sont que des copies de son corps.
+    pub c: conduite.Auto
+    pub f: Fiche
+    /// Qui elle joue : 0, elle-même ; sinon un chef, ou mon rival. Ce qui change l'oblige à se rhabiller.
+    pub role: f64
+    pub absente: f64
+    /// La force de mon rival attitré, si c'est lui.
+    pub rival: f64
+    pub caisses: [solides.Caisse; 2]
+    pub vie: f64
+    /// Depuis quand elle est détruite ; 0 : elle roule.
+    pub morte: f64
+    pub vaincu: f64
+    pub plate: f64
+    pub tranchee: f64
+    /// La force du dernier coup que je lui ai donné, et quand ; puis quand je l'ai touchée, même à peine.
+    pub force: f64
+    pub coup: f64
+    pub heurte: f64
+    pub cogne: f64
+    pub ecrasee: f64
+    pub mur: f64
+    pub perdu: f64
+    /// Son arrière, parti de son côté.
+    pub coupee: f64
+    pub arriere: solides.Morceau
+    pub etape: f64
+    pub voie: f64
+    pub loin: f64
+    pub piste: f64
+    pub rang: f64
+    pub sens_piste: f64
+    pub sens_route: f64
+    pub guet: f64
+    pub attaque: f64
+    pub humeur: f64
+    pub rancune: f64
+    pub recule: f64
+    pub bloquee: f64
+    pub colle: f64
+    pub affront: f64
+    pub calee: f64
+    pub feu: f64
+    /// Le pouvoir du chef : ce qu'il en reste, et le temps avant le suivant.
+    pub actif: f64
+    pub repit: f64
+    pub gros: f64
+    pub fauchee: f64
+    pub abri: f64
+    /// Combien de grimpeurs elle porte.
+    pub mordue: f64
+    pub bond: Saut
+    pub chute: f64
+    pub seme: f64
+    pub pique: f64
+    pub ronde: f64
+    pub proie: f64
+    pub tranche: f64
+    /// Quand et où elle a été remise en place.
+    pub remise: f64
+    pub remise_x: f64
+    pub remise_z: f64
+}
+
+@repr(C)
+pub struct Zombie {
+    pub b: foule.Bete
+    /// Depuis quand il est en l'air ou à terre ; 0 : debout.
+    pub vol: f64
+    /// Renversé d'un seul bloc : son corps.
+    pub entier: f64
+    pub corps: solides.Morceau
+    /// La prise où il s'accroche à ma voiture, ou -1 ; combien de temps il tient, et jusqu'où il est monté.
+    pub prise: f64
+    pub tient: f64
+    pub monte: f64
+    /// Il saute vers cette prise, ou -1.
+    pub bond: f64
+    pub bond_t: f64
+    pub depart: solides.Vec3
+    /// Un revenant : à quelle voiture il obéit, ou -1.
+    pub spectre: f64
+    pub furie: f64
+    pub cri: f64
+}
+
+@repr(C)
+pub struct Colosse {
+    pub b: foule.Colosse
+    pub absent: f64
+    pub vie: f64
+    pub coup: f64
+    /// Le pare-chocs qu'il vient de prendre : 1, puis la voiture, la force, et sa vitesse d'avant.
+    pub recu: f64
+    pub de: f64
+    pub force: f64
+    pub u: solides.Vec3
+    pub boule: f64
+}
+
+@repr(C)
+pub struct Eclat {
+    pub m: solides.Morceau
+    pub roue: f64
+    pub mou: f64
+    pub dim: solides.Vec3
+    pub couleur: f64
+}
+
+@repr(C)
+pub struct Objet {
+    pub nom: f64
+    pub rang: f64
+    pub casse: f64
+    pub x: f64
+    pub y: f64
+    pub z: f64
+    pub cap: f64
+    pub pente: f64
+    pub q: solides.Quat
+    /// Sa place dans le monde physique, et parmi les blocs qui arrêtent zombies et morceaux ; -1 : aucune.
+    pub corps: f64
+    pub bloc: f64
+    /// Le temps avant qu'il éclate ; 0 : rien ne l'a touché. À mon crédit, ou non.
+    pub meche: f64
+    pub mien: f64
+    pub lance: f64
+    pub elan: solides.Vec3
+    pub ligne: Ligne
+}
+
+@repr(C)
+pub struct Retouches {
+    pub nb_ajouts: u64
+    pub ajouts: [Ligne; 256]
+    pub nb_retraits: u64
+    pub retraits: [Ligne; 256]
+}
+
+@repr(C)
+@derive(Copy)
+pub struct Flamme {
+    pub x: f64
+    pub y: f64
+    pub z: f64
+    pub cx: f64
+    pub cz: f64
+    pub reste: f64
+    pub de: f64
+}
+
+/// Une explosion à retardement.
+@repr(C)
+@derive(Copy)
+pub struct Petard {
+    pub p: solides.Vec3
+    pub t: f64
+    pub taille: f64
+    pub blesse: f64
+}
+
+/// Un choc sur une voiture : où, et de quelle force.
+@repr(C)
+@derive(Copy)
+pub struct Bosse {
+    pub de: f64
+    pub p: solides.Vec3
+    pub force: f64
+}
+
+/// Un endroit où des zombies apparaissent encore.
+@repr(C)
+@derive(Copy)
+pub struct Coin {
+    pub x: f64
+    pub y: f64
+    pub z: f64
+    pub large: f64
+    pub reste: f64
+}
+
+// ---------- La partie, et ce qui dure d'une partie à l'autre ----------
+
+@repr(C)
+pub struct Depot {
+    pub x: f64
+    pub z: f64
+    pub saute: f64
+    pub nb: f64
+    pub barils: [f64; 8]
+}
+
+/// Ce qui vient de s'ouvrir, à annoncer à la fin : 0, une peinture ; 1, un circuit ; 2, une mission ; 3, un circuit `a` au niveau `b`.
+@repr(C)
+@derive(Copy)
+pub struct Ouvert {
+    pub genre: f64
+    pub a: f64
+    pub b: f64
+}
+
+@repr(C)
+pub struct Partie {
+    pub comptes: [f64; 15]
+    pub mission: f64
+    pub proie: f64
+    pub nb_depots: u64
+    pub depots: [Depot; 16]
+    pub sautes: f64
+    pub vague: f64
+    pub releve: f64
+    pub survie: f64
+    pub vies: f64
+    pub gagnee: f64
+    pub verse: f64
+    pub titre: f64
+    pub chrono: f64
+    pub duree: f64
+    pub score: f64
+    pub jauge: f64
+    pub muet: f64
+    pub combo: f64
+    pub meilleur: f64
+    pub dernier: f64
+    pub lancee: f64
+    pub compte: f64
+    pub dit: f64
+    pub finie: f64
+    pub edition: f64
+    pub garage: f64
+    pub pause: f64
+    pub essai: f64
+    pub prochaine: f64
+    pub arceaux: f64
+    pub nb_recents: f64
+    pub recents: [f64; 3]
+    pub vol_max: f64
+    pub detruite: f64
+    pub passage: f64
+    pub coupee: f64
+    pub par_baril: f64
+    pub varie: f64
+    pub soigne: f64
+    pub nb_epaves: f64
+    /// Quand les trois dernières épaves sont tombées.
+    pub epaves: [f64; 3]
+    /// Les défis réussis dans cette partie, un par bit.
+    pub defis: f64
+    pub nb_ouverts: u64
+    pub ouverts: [Ouvert; 6]
+    pub nb_renforts: u64
+    pub renforts: [f64; 12]
+    pub arrivee: f64
+    pub restants: f64
+    pub rival_battu: f64
+    pub consigne: f64
+    /// Le rival qui a filé, et sa prime.
+    pub suite: f64
+    pub suite_prime: f64
+    /// Où mène le bouton de fin : le circuit, le niveau, et si c'est une mission ; -1 : nulle part.
+    pub nouveau: f64
+    pub nouveau_niveau: f64
+    pub nouvelle_mission: f64
+}
+
+@repr(C)
+pub struct Carriere {
+    pub parties: f64
+    pub victoires: f64
+    pub temps: f64
+    pub record: f64
+    pub primes: f64
+    pub epaves: f64
+    pub zombies: f64
+    pub tours: f64
+    pub coupees: f64
+    pub caissons: f64
+}
+
+@repr(C)
+pub struct Progres {
+    pub beta: f64
+    pub credits: f64
+    /// Le niveau de chaque pièce, trois par voiture ; puis les voitures et les pouvoirs achetés, 0 ou 1.
+    pub atelier: [f64; 42]
+    pub voitures: [f64; 14]
+    pub speciaux: [f64; 14]
+    /// Mon rival attitré (-1 : aucun), sa force, et ce qu'il a perdu.
+    pub rival: f64
+    pub force: f64
+    pub perdu: f64
+    /// Les défis gagnés, trois par circuit ; la finale gagnée, par niveau.
+    pub defis: [f64; 15]
+    pub couronnes: [f64; 4]
+    pub peinture: f64
+    /// Par niveau, le dernier circuit ouvert et la dernière course gagnée ; -1 : aucun.
+    pub ouverts: [f64; 4]
+    pub courses: [f64; 4]
+    pub circuit: f64
+    pub niveau: f64
+    pub survie: f64
+    pub mission: f64
+    pub carriere: Carriere
+    /// La voiture montrée au garage, et la pièce regardée : -1, aucune ; 3, son pouvoir.
+    pub voiture: f64
+    pub vue: f64
+}
+
+/// Ce que les règles ont à montrer ou à faire entendre, à la suite : un code, puis ses nombres (voir echo.blood).
+@repr(C)
+pub struct Echo {
+    pub nb: u64
+    pub l: [f64; 60000]
+}
+
+@repr(C)
+pub struct Jeu {
+    pub graine: u32
+    pub reserve: u32
+    pub heure: f64
+    /// Le temps réel que la physique n'a pas encore rattrapé.
+    pub retard: f64
+    pub carte: u64
+    pub r: Reglages
+    pub conduite: conduite.Reglages
+    pub course: pilotes.Course
+    pub foule: foule.Regles
+    /// Ce que le palier de difficulté multiplie.
+    pub agressivite: f64
+    pub allure: f64
+    pub solidite: f64
+    pub brutalite: f64
+    pub degats: f64
+    pub lenteur: f64
+    pub secousse: f64
+    pub chocs: f64
+    pub brume: f64
+    /// Le dernier bruit de choc ; le dernier coup entre voitures ; les chocs déjà vus par les grimpeurs.
+    pub bruit: f64
+    pub heurt: f64
+    pub chocs_vus: f64
+    /// Le choc entre ma voiture et une autre, pendant ce pas : elle (-1 : aucune), où, et nos vitesses d'avant.
+    pub elle: f64
+    pub point: solides.Vec3
+    pub ma_vitesse: solides.Vec3
+    pub sa_vitesse: solides.Vec3
+    /// Les tôles à enfoncer à la fin du pas.
+    pub nb_bosses: u64
+    pub bosses: [Bosse; 64]
+    /// Ce qui explose est soufflé par un baril.
+    pub barile: f64
+    pub tic: f64
+    pub tinte: f64
+    pub pouvoirs: [f64; 21]
+    /// Ma voiture, avant de devenir un poids lourd.
+    pub leger: Fiche
+    pub attente: [f64; 8]
+    pub horde: Coin
+    pub meute: Coin
+    /// Celles qui courent, dans l'ordre : la mienne d'abord.
+    pub nb_voitures: u64
+    pub voitures: [u32; 16]
+    /// L'ordre de ce qui se fait avant chaque pas : les roues de chaque voiture, et la conduite (99).
+    pub nb_avant: u64
+    pub avant: [u32; 16]
+    pub autos: [Auto; 12]
+    pub nb_zombies: u64
+    pub zombies: [Zombie; 150]
+    pub colosses: [Colosse; 4]
+    pub nb_flammes: u64
+    pub flammes: [Flamme; 161]
+    pub nb_petards: u64
+    pub petards: [Petard; 256]
+    /// Les morceaux, dans l'ordre : leur place dans `eclats`.
+    pub nb_morceaux: u64
+    pub morceaux: [u32; 480]
+    pub eclats: [Eclat; 480]
+    pub nb_objets: u64
+    pub objets: [Objet; 1800]
+    pub nb_dalles: u64
+    pub dalles: [Dalle; 256]
+    /// Les corps fixes du circuit : le sol, les dalles et leurs piliers.
+    pub nb_decor: u64
+    pub decor: [u32; 768]
+    pub nb_libres: u64
+    pub libres: [u32; 2048]
+    /// À qui est chaque corps : le rang de l'objet, plus un.
+    pub habitants: [u32; 2048]
+    pub noms: f64
+    /// Ce que le joueur a changé à chaque circuit.
+    pub retouches: [Retouches; 5]
+    pub partie: Partie
+    pub progres: Progres
+    pub livre: Livre
+    pub batis: [Bati; 5]
+    pub terrains: [terrain.Terrain; 5]
+    pub s: solides.Scene
+    pub m: solides.Monde
+    pub echo: Echo
+}

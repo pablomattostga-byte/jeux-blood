@@ -1,0 +1,377 @@
+/// Les règles de la partie, du garage et des morceaux. Un `Jeu` pèse plus de onze mégaoctets, trop pour la pile : chaque scène le reçoit
+/// par la porte des exports, comme la page, dans une mémoire toute à zéro.
+namespace regles
+
+shareable extern service Scenes { fn jouer(mut j: [u8], scene: u32, graine: u32) -> u32 = "carnage_scene" }
+
+/// `l` : un seul jeu ; ou aucun, et il ne se passe rien.
+@export("carnage_scene")
+pub fn carnage_scene(mut l: [Jeu], scene: u32, graine: u32) -> u32 {
+    if l.len() == 0 { return 0 }
+    mettre_en_scene(mut l[0], scene, graine)
+    1
+}
+
+priv fn mettre_en_scene(mut j: Jeu, scene: u32, graine: u32) {
+    naitre(mut j)
+    preparer(mut j, graine)
+    match scene {
+        0 => au_garage(mut j)
+        1 => enchainer_gains(mut j)
+        2 => laisser_passer(mut j)
+        3 => verser(mut j)
+        4 => ouvrir_la_suite(mut j)
+        5 => relever_un_defi(mut j)
+        6 => semer_des_morceaux(mut j)
+        7 => annoncer_trop(mut j)
+        8 => passer_des_portes(mut j)
+        9 => perdre_du_temps(mut j)
+        10 => poursuivre_un_rival(mut j)
+        11 => peindre(mut j)
+        _ => assert false
+    }
+}
+
+/// Joue une scène. Chaque test écrit quand même un appel direct, jamais fait : sans lui, la scène ne serait pas compilée avec lui.
+priv fn rejouer(scene: u32, graine: u32) -> bool needs { Scenes } {
+    let memoire = Vec.zeroed_u8(std.mem.size_of<Jeu>())
+    Scenes.jouer(mut memoire, scene, graine) == 1
+}
+
+priv fn au_hasard(mut random: std.Tape) -> u32 { random.pick(1000000).to_u32() + 1 }
+
+/// Un nombre entier de 0 à n - 1.
+priv fn parmi(mut j: Jeu, n: f64) -> u64 { std.f64.floor(tirage(mut j) * n).to_u64() }
+
+/// Une partie lancée contre la montre sur le premier circuit, et de quoi tenir boutique.
+priv fn preparer(mut j: Jeu, graine: u32) {
+    j.graine = graine
+    j.r.temps_combo = 3.0
+    j.r.depart = 90.0
+    j.r.arceaux = 3.0
+    j.r.durcissement = 1.0
+    j.r.score_special = 1000000.0
+    j.r.prix_special = 3000.0
+    j.r.credit_score = 2.0
+    j.r.credit_victoire = 500.0
+    j.r.credit_mission = 800.0
+    j.r.credit_defi = 300.0
+    j.r.prix_epave = 10.0
+    j.r.duree_morceaux = 6.0
+    for k in 0..14 {
+        j.livre.vehicules[k].nom = k.to_f64()
+        j.livre.vehicules[k].prix = k.to_f64() * 700.0
+        j.livre.vehicules[k].trophee = AUCUN
+        j.livre.vehicules[k].special = k.to_f64()
+    }
+    for k in 0..9 { j.livre.prix[k] = 300.0 * (k % 3 + 1).to_f64() }
+    for k in 0..4 {
+        j.livre.gains[k] = 1.0 + k.to_f64() * 0.5
+        j.livre.par[k] = 1.1
+        j.progres.ouverts[k] = AUCUN
+        j.progres.courses[k] = AUCUN
+    }
+    for k in 0..5 {
+        j.livre.circuits[k].nb_defis = if k < 4 { 3.0 } else { 0.0 }
+        j.livre.circuits[k].tours = 2.0
+        j.livre.circuits[k].zombies = 40.0
+    }
+    j.livre.circuits[4].arene = 90.0
+    j.livre.survie = [2.0, 1.5]
+    j.progres.ouverts[0] = 0.0
+    j.progres.peinture = AUCUN
+    j.progres.rival = AUCUN
+    j.partie.mission = AUCUN
+    j.partie.nouveau = AUCUN
+    j.partie.passage = AUCUN
+    j.partie.dernier = -99.0
+    j.partie.chrono = 90.0
+    j.partie.lancee = 1.0
+    for k in 0..TROUPE { j.autos[k].vie = 1.0 }
+}
+
+// ---------- Le garage ----------
+
+test "au garage, on ne dépense jamais ce qu'on n'a pas, et rien de ce qu'on a ne se perd" (seed: u64, mut random: std.Tape) {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(0, au_hasard(mut random)) }
+}
+
+priv fn au_garage(mut j: Jeu) {
+    j.progres.credits = std.f64.floor(tirage(mut j) * 30000.0)
+    for _ in 0..300 {
+        let avant = j.progres.clone()
+        let piece = parmi(mut j, 3.0)
+        let geste = parmi(mut j, 5.0)
+        if geste == 0 { j.progres.voiture = parmi(mut j, 14.0).to_f64() } else if geste == 1 {
+            if !a_moi(j, j.progres.voiture.to_u64()) { let _ = acheter(mut j) }
+        } else if geste == 2 { let _ = acheter_special(mut j) } else { ameliorer(mut j, piece) }
+        assert j.progres.credits >= 0.0
+        assert j.progres.credits <= avant.credits
+        for v in 0..14 {
+            assert j.progres.voitures[v] >= avant.voitures[v]
+            assert j.progres.speciaux[v] >= avant.speciaux[v]
+            assert j.progres.speciaux[v] == 0.0 || au_maximum(j, v)
+            for k in 0..3 { assert niveau(j, v, k) >= avant.atelier[v * 3 + k] && niveau(j, v, k) <= 3.0 }
+        }
+    }
+}
+
+test "une peinture ne se choisit que si elle est gagnée, et l'on revient toujours à celle d'origine" (seed: u64, mut random: std.Tape) {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(11, au_hasard(mut random)) }
+}
+
+priv fn peindre(mut j: Jeu) {
+    for k in 0..15 { j.progres.defis[k] = calcul.vrai(chance(mut j, 0.7)) }
+    for k in 0..4 { j.progres.couronnes[k] = calcul.vrai(chance(mut j, 0.3)) }
+    let origine: u64 = 0
+    for _ in 0..12 {
+        changer_peinture(mut j)
+        if j.progres.peinture == AUCUN { origine += 1 } else { assert peinture_gagnee(j, j.progres.peinture.to_u64()) }
+    }
+    assert origine >= 2
+}
+
+// ---------- Ce qui rapporte ----------
+
+test "l'enchaînement multiplie les points, et s'arrête quand on attend trop" {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(1, 1) }
+}
+
+priv fn enchainer_gains(mut j: Jeu) {
+    j.partie.duree = 10.0
+    for k in 1..=4 {
+        gagner(mut j, G_COUP, 1.0, 100.0, SANS_TITRE, 0.0, 0.0)
+        assert j.partie.combo == k.to_f64()
+        j.partie.duree += 2.0
+    }
+    assert j.partie.score == 1000.0 // 100 × (1 + 2 + 3 + 4)
+    gagner(mut j, G_FIGURE, 0.0, 100.0, SANS_TITRE, 0.0, 0.0) // une figure en profite sans le nourrir
+    assert j.partie.combo == 4.0 && j.partie.score == 1400.0
+    j.partie.duree += 1.5 // trois secondes et demie depuis le dernier vrai coup
+    gagner(mut j, G_COUP, 1.0, 100.0, SANS_TITRE, 0.0, 0.0)
+    assert j.partie.combo == 1.0 && j.partie.meilleur == 4.0
+    let score = j.partie.score
+    j.partie.finie = PAS
+    gagner(mut j, G_COUP, 1.0, 100.0, SANS_TITRE, 0.0, 0.0)
+    assert j.partie.score == score // la partie finie, plus rien ne compte
+}
+
+test "quoi qu'il arrive, ni le score, ni le chrono, ni le meilleur enchaînement ne baissent quand on gagne quelque chose" (seed: u64, mut random: std.Tape) {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(2, au_hasard(mut random)) }
+}
+
+priv fn laisser_passer(mut j: Jeu) {
+    for _ in 0..200 {
+        let score = j.partie.score
+        let chrono = j.partie.chrono
+        let meilleur = j.partie.meilleur
+        let type = parmi(mut j, 15.0)
+        let points = tirage(mut j) * 300.0
+        gagner(mut j, type, tirage(mut j) * 3.0, points, SANS_TITRE, 0.0, 0.0)
+        assert j.partie.score >= score && j.partie.chrono >= chrono && j.partie.meilleur >= meilleur
+        assert j.partie.combo >= 1.0 && j.partie.meilleur >= j.partie.combo
+        j.partie.duree += tirage(mut j) * 5.0
+    }
+}
+
+test "le score ne se change en crédits qu'une seule fois" (seed: u64, mut random: std.Tape) {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(3, au_hasard(mut random)) }
+}
+
+priv fn verser(mut j: Jeu) {
+    j.progres.credits = 100.0
+    j.progres.niveau = parmi(mut j, 4.0).to_f64()
+    j.partie.score = std.f64.floor(tirage(mut j) * 90000.0)
+    let moitie = encaisser_credits(mut j) // quitter et revenir au garage, autant de fois que l'on veut
+    assert encaisser_credits(mut j) == moitie
+    assert j.progres.credits == 100.0 + moitie
+    j.partie.score += 1000.0
+    j.partie.gagnee = 1.0
+    let tout = encaisser_credits(mut j)
+    assert tout > moitie && j.progres.credits == 100.0 + tout
+    assert encaisser_credits(mut j) == tout && j.progres.credits == 100.0 + tout
+}
+
+// ---------- La course ----------
+
+test "trois check-points différents font un tour, et tourner autour du même n'en fait aucun" {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(8, 1) }
+}
+
+priv fn passer_des_portes(mut j: Jeu) {
+    j.batis[0].nb_portes = PORTES
+    for k in 0..PORTES { j.batis[0].portes[k] = Porte { x: 100.0 * k.to_f64(), z: 0.0, cap: 0.0, large: 20.0 } }
+    j.terrains[0].nb_route = 100
+    j.partie.nb_recents = 1.0 // le départ compte comme la porte 0
+    for k in 1..4 {
+        let p = vec(100.0 * k.to_f64(), 0.0, 0.0)
+        j.m.corps[corps_de(MOI)].p = p
+        for _ in 0..50 { animer_course(mut j) } // rester sous la porte ne la compte pas deux fois
+        assert j.partie.comptes[G_PORTE] == std.f64.min(k.to_f64(), 2.0)
+    }
+    assert j.partie.comptes[G_TOUR] == 1.0 && j.partie.arceaux == 0.0
+}
+
+test "gagner la course ouvre sa mission et le niveau au-dessus ; gagner la mission ouvre le circuit suivant ; et rien ne se referme" (seed: u64, mut random: std.Tape) {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(4, au_hasard(mut random)) }
+}
+
+priv fn ouvrir_la_suite(mut j: Jeu) {
+    assert !mission_ouverte(j, 0, 0)
+    vaincre(mut j, F_CIRCUIT)
+    assert mission_ouverte(j, 0, 0) && j.progres.ouverts[1] == 0.0 && j.progres.ouverts[0] == 0.0
+    assert j.partie.nouveau == 0.0 && j.partie.nouvelle_mission == 1.0
+    vaincre(mut j, F_MISSION) // déjà gagnée : rien de plus
+    assert j.progres.ouverts[0] == 0.0
+    for _ in 0..200 {
+        let avant = j.progres.clone()
+        let n = parmi(mut j, 4.0)
+        if avant.ouverts[n] < 0.0 { continue }
+        j.progres.niveau = n.to_f64()
+        j.progres.circuit = parmi(mut j, avant.ouverts[n] + 1.0).to_f64()
+        let c = j.progres.circuit.to_u64()
+        let arene = c == CIRCUITS - 1
+        let en_mission = arene || mission_ouverte(j, c, n) && chance(mut j, 0.5)
+        j.partie.mission = if en_mission { FUITE } else { AUCUN }
+        j.partie.finie = 0.0
+        j.partie.nb_ouverts = 0
+        vaincre(mut j, F_MISSION)
+        for k in 0..4 {
+            assert j.progres.ouverts[k] >= avant.ouverts[k] && j.progres.ouverts[k] <= (CIRCUITS - 1).to_f64()
+            assert j.progres.courses[k] >= avant.courses[k] && j.progres.courses[k] <= j.progres.ouverts[k]
+            assert j.progres.couronnes[k] >= avant.couronnes[k]
+        }
+        if en_mission && !arene { assert j.progres.ouverts[n] > c.to_f64() }
+        if j.partie.nouveau != AUCUN { assert j.partie.nouveau <= j.progres.ouverts[j.partie.nouveau_niveau.to_u64()] }
+    }
+}
+
+test "un défi réussi paie une fois pour toutes, et les trois donnent la peinture" {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(5, 1) }
+}
+
+priv fn relever_un_defi(mut j: Jeu) {
+    j.partie.coupee = 1.0
+    for _ in 0..5 { animer_defis(mut j) }
+    assert j.progres.credits == 300.0 && j.progres.defis[0] == 1.0 && !tous_faits(j, 0)
+    j.partie.vol_max = 2.5
+    j.partie.gagnee = 1.0
+    for _ in 0..5 { animer_defis(mut j) }
+    assert j.progres.credits == 900.0 && tous_faits(j, 0) && j.progres.peinture == 0.0
+    assert j.partie.defis == 7.0
+}
+
+test "détruite, je perds du temps contre la montre et une vie en survie, et la dernière finit la partie" {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(9, 1) }
+}
+
+priv fn perdre_du_temps(mut j: Jeu) {
+    j.r.fragilite = 1.0
+    j.degats = 1.0
+    j.autos[MOI].f.degats = 1.0
+    abimer(mut j, 0.4)
+    assert j.autos[MOI].vie == 0.6 && j.partie.chrono == 90.0
+    abimer(mut j, 0.7)
+    assert j.autos[MOI].vie == 0.0 && j.autos[MOI].morte > 0.0 && j.partie.chrono == 80.0
+    abimer(mut j, 0.7) // une épave n'explose pas deux fois
+    assert j.partie.chrono == 80.0 && j.partie.detruite == 1.0
+    j.partie.survie = 1.0
+    j.partie.vies = 2.0
+    for restantes in 0..2 {
+        reparer(mut j)
+        assert j.autos[MOI].vie == 1.0 && j.partie.finie == 0.0
+        abimer(mut j, 2.0)
+        assert j.partie.vies == 1.0 - restantes.to_f64()
+    }
+    assert j.partie.finie > 0.0 && j.partie.titre == F_VIES && j.partie.chrono == 80.0
+}
+
+test "le rival qui file revient plus fort, sans fin ni excès ; battu, il laisse sa place" {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(10, 1) }
+}
+
+priv fn poursuivre_un_rival(mut j: Jeu) {
+    j.nb_voitures = 4
+    for k in 0..4 {
+        j.voitures[k] = k.to_u32()
+        j.autos[k].f.nom = k.to_f64() + 2.0
+        j.autos[k].f.caractere = if k == 1 { EN_CHEF } else { FROUSSARD }
+    }
+    j.partie.duree = 60.0
+    designer(mut j)
+    assert j.progres.rival == AUCUN // aucun n'a assez souffert
+    j.autos[1].affront = 0.9 // un chef ne devient jamais un rival
+    j.autos[2].affront = 0.5
+    j.autos[3].affront = 0.4
+    designer(mut j)
+    assert j.progres.rival == 4.0 && j.progres.force == 1.0
+    let prime_avant = prime(j.progres.force, 1.0)
+    for _ in 0..10 { designer(mut j) }
+    assert j.progres.force == 5.0 && prime(j.progres.force, 1.0) > prime_avant
+    j.livre.vehicules[1].allure = 1.0
+    let dur = affuter(j.livre.vehicules[1], 5.0)
+    assert dur.allure > 1.0 && dur.allure <= 1.2
+    j.autos[2].vaincu = 1.0
+    designer(mut j)
+    assert j.progres.rival == AUCUN
+}
+
+// ---------- Les morceaux et les annonces ----------
+
+test "mille morceaux n'en gardent que les derniers, chacun à sa place" (seed: u64, mut random: std.Tape) {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(6, au_hasard(mut random)) }
+}
+
+priv fn semer_des_morceaux(mut j: Jeu) {
+    let neuf = j.eclats[0].clone()
+    for n in 0..1000 {
+        neuf.couleur = n.to_f64()
+        neuf.m.age = if chance(mut j, 0.2) { 9.0 } else { 0.0 } // certains sont déjà vieux
+        ajouter(mut j, neuf)
+        assert j.nb_morceaux <= MAX_MORCEAUX
+        assert j.eclats[j.morceaux[j.nb_morceaux - 1]].couleur == n.to_f64()
+        if n % 97 == 0 { animer_morceaux(mut j, PAS) }
+    }
+    let vus: [u32; 480] = [0; 480]
+    for k in 0..MAX_MORCEAUX { vus[j.morceaux[k]] += 1 }
+    for k in 0..MAX_MORCEAUX { assert vus[k] == 1 }
+}
+
+test "trop d'étincelles ne font perdre aucune annonce, et rien ne déborde" {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(7, 1) }
+}
+
+priv fn annoncer_trop(mut j: Jeu) {
+    let o = vec(0.0, 0.0, 0.0)
+    for _ in 0..10000 { jeter(mut j, o, o, 0.0, 1.0, 1.0, 1.0, 0.0) }
+    let plein = j.echo.nb
+    assert plein <= DECOR
+    dire(mut j, P_DEFI, 1.0, 2.0, 3.0, 1.0, true)
+    assert j.echo.nb == plein + 8 && j.echo.l[plein] == DIRE
+    for _ in 0..10000 { dire(mut j, P_DEFI, 1.0, 2.0, 3.0, 1.0, true) }
+    assert j.echo.nb <= PLEIN
+}

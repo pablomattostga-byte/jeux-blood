@@ -1,10 +1,10 @@
 // Ce qui se lit et se touche : compteurs, garage, commandes, réglages, éditeur. Aucune règle ici.
 import { REGLAGES } from './reglages.js';
-import { CONSEILS, DUREE_CONSEIL, SURNOMS, conseiller, cleDefi, prime, tousFaits } from './carriere.js';
+import { CONSEILS, DUREE_CONSEIL, SURNOMS, conseiller, cleDefi } from './carriere.js';
 import { VEHICULES, CARACTERES, TYPES, POUVOIRS, SPECIAUX, CIRCUITS, ATELIER, NIVEAUX, CHEF_DES, CHEFS, PEINTURES, ZOMBIES } from './monde.js';
 import {
   brancher, borne, memoire, R, origine, base, pouvoirs, etat, capRoute, hauteur, NEUTRE, moi, chef, rivaux, remettre, objets, asseoir, ajouts, retraits, poserObjet, oterObjet,
-  partie, progres, beta, BUTS, viser3, VAGUES, peintureGagnee, changerPeinture, garderProgres, missionOuverte, depotProche, commencer, prixReparation, reparable, payerReparation, cloturer, aMoi, niveau, niveauSuivant, essayer, voiture, choisirVoiture, acheter, prixPiece,
+  partie, progres, beta, BUTS, viser3, tousFaits, primeRival, VAGUES, peintureGagnee, changerPeinture, garderProgres, missionOuverte, depotProche, commencer, prixReparation, reparable, payerReparation, cloturer, aMoi, niveau, niveauSuivant, essayer, voiture, choisirVoiture, acheter, prixPiece,
   ameliorable, ameliorer, auMaximum, aSpecial, specialAchetable, acheterSpecial, chargee, utiliser, changerMode, changerStade, rentrer,
 } from './regles.js';
 import { regard, regarder, porte, debosseler, formerFantome, placerFantome, dimensionner } from './dessin.js';
@@ -184,8 +184,8 @@ function listerDefis(c) { // ceux du circuit montré, la peinture, et le rival q
   const fait = k => progres.defis.includes(cleDefi(vu, k)), n = c.defis.filter((_, k) => fait(k)).length, r = progres.rival, l = (t, non) => Object.assign(document.createElement('p'), { textContent: t, className: non ? 'non' : '' });
   $('voir-defis').textContent = auxDefis ? 'Retour' : c.arene ? 'Carrière' : `Défis ${n}/${c.defis.length}`;
   if (!auxDefis) return;
-  const lignes = c.arene ? [l(carriere())] : [...c.defis.map((d, k) => l(`${fait(k) ? '✓' : '○'} ${d.mot}`, !fait(k))), ...tousFaits(c.defis, vu, progres.defis) ? [] : [l(`${Math.round(R.creditDefi * NIVEAUX[vuN].gain)} crédits chacun, et la peinture « ${PEINTURES[vu].nom} »`)]];
-  if (r) lignes.push(l(`${SURNOMS[r.nom]} (${r.nom}, force ${r.force}) : prime de ${Math.round(prime(r, NIVEAUX[vuN].gain) * R.primeRival)} crédits`));
+  const lignes = c.arene ? [l(carriere())] : [...c.defis.map((d, k) => l(`${fait(k) ? '✓' : '○'} ${d.mot}`, !fait(k))), ...tousFaits(vu) ? [] : [l(`${Math.round(R.creditDefi * NIVEAUX[vuN].gain)} crédits chacun, et la peinture « ${PEINTURES[vu].nom} »`)]];
+  if (r) lignes.push(l(`${SURNOMS[r.nom]} (${r.nom}, force ${r.force}) : prime de ${primeRival(r, vuN)} crédits`));
   if (PEINTURES.some((_, k) => peintureGagnee(k))) {
     const b = Object.assign(document.createElement('button'), { id: 'peinture', textContent: `Peinture : ${peintureGagnee(Math.max(0, progres.peinture)) && PEINTURES[progres.peinture]?.nom || 'd’origine'}` });
     b.onclick = () => { changerPeinture(); prendre(voiture); note(523, 0.08, 0.12); }; lignes.push(b);
