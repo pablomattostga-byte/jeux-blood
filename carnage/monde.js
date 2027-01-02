@@ -177,13 +177,14 @@ export const POUVOIRS = {
 
 // Les passerelles : une grande rampe au bord de la route, un saut, puis une route en l'air qui coupe le virage et retombe plus loin.
 // de et a : points de route (un tous les 2,5 m) ; cote : -1 à gauche, 1 à droite ; trou : où sauter, entre 0 et 1 (0 = pas de trou), elan : hauteur du petit tremplin juste avant ;
-// bonus : [type, position entre 0 et 1, décalage vers la droite, hauteur au-dessus du tablier].
+// lance, pose : sur combien de mètres elle prolonge sa rampe, puis arrive dans l'axe de la route (0 : selon sa longueur). Un saut tout droit, même en turbo, doit retomber dessus.
+// bonus : [type, position entre 0 et 1, décalage vers la droite, hauteur au-dessus du tablier]. Que du bon : ni caisse ni baril, elles sont déjà plus longues et plus risquées.
 const PASSERELLES_DUNES = [
-  { de: 34, a: 108, cote: 1, trou: 0, bonus: [['caisse', 0.4, -3], ['caisse', 0.4, -1.4], ['baril', 0.42, 3], ['horde', 0.62, 0], ['caisson', 0.8, 3.5]] },
-  { de: 160, a: 252, cote: -1, trou: 0.55, bonus: [['horde', 0.36, 0], ['sablier', 0.575, 0, 1.2], ['baril', 0.75, 3], ['baril', 0.77, -3]] },
-  { de: 382, a: 468, cote: -1, trou: 0.6, elan: 1.2, bonus: [['caisse', 0.35, 2], ['caisse', 0.35, 3.6], ['baril', 0.38, -3], ['sablier', 0.625, 0, 1.2], ['horde', 0.8, 0]] },
-  { de: 606, a: 696, cote: -1, trou: 0.5, bonus: [['horde', 0.35, 0], ['sablier', 0.525, 0, 1.2], ['caisse', 0.7, -3], ['caisse', 0.7, 3], ['baril', 0.72, 0]] },
-  { de: 766, a: 842, cote: 1, trou: 0, bonus: [['baril', 0.35, 0], ['caisson', 0.55, -3.5], ['horde', 0.7, 0]] },
+  { de: 20, a: 88, cote: 1, trou: 0, lance: 60, pose: 55, bonus: [['sablier', 0.52, 0], ['horde', 0.66, 0], ['caisson', 0.84, 0]] },
+  { de: 233, a: 309, cote: 1, trou: 0, pose: 80, bonus: [['sablier', 0.52, 0], ['horde', 0.66, 0], ['caisson', 0.84, 0]] },
+  { de: 449, a: 521, cote: 1, trou: 0, lance: 60, pose: 55, bonus: [['sablier', 0.52, 0], ['horde', 0.66, 0], ['caisson', 0.84, 0]] },
+  { de: 602, a: 682, cote: -1, trou: 0, lance: 60, pose: 80, bonus: [['sablier', 0.52, 0], ['horde', 0.66, 0], ['caisson', 0.84, 0]] },
+  { de: 750, a: 830, cote: -1, trou: 0.75, lance: 150, pose: 80, bonus: [['horde', 0.6, 0], ['sablier', 0.775, 0, 1.2], ['caisson', 0.92, 0]] },
 ];
 
 // Les zombies. errant : passif, en horde. enrage : isolé, il court vers toi et s'accroche. colosse : rare, lent, il arrête une voiture.
@@ -222,7 +223,7 @@ const baignade = (x, z, k = 1) => [['caisson', x, z, 0, 0.9], ['sablier', x + 11
 const OBJETS_DUNES = [
   ...baignade(180, -40), ...depot(168, -46),
   // sur la route, à droite : on peut les éviter par la gauche
-  ['tremplin', 108, -195.7, 0.71], ['tremplin', 273.4, 213.2, -2.28], ['tremplin', -291.1, 106.7, 1.32],
+  ['tremplin', 283.2, -77.3, -2.33], ['tremplin', -31.1, -242.7, -0.86],
   // la ruelle : des immeubles, un bus en travers, un cul-de-sac
   ['immeuble', -165, -144, 0], ['immeuble', -141, -144, 0], ['immeuble', -117, -144, 0],
   ['immeuble', -165, -107, 0], ['immeuble', -141, -107, 0], ['immeuble', -117, -107, 0], ['immeuble', -88, -125.5, 0],
@@ -253,12 +254,13 @@ const toitCache = (x, z) => [['envol', x, z + 37, 1.57], ['hangar', x, z, 1.57],
 const poser = (nom, ...lieux) => lieux.map(([x, z]) => [nom, x, z, 0]);
 
 const PASSERELLES_SALINE = [
-  { de: 300, a: 376, cote: 1, trou: 0.55, bonus: [['horde', 0.36, 0], ['sablier', 0.575, 0, 1.2], ['baril', 0.75, 3]] },
-  { de: 624, a: 736, cote: -1, trou: 0, bonus: [['caisse', 0.4, -3], ['baril', 0.42, 3], ['horde', 0.62, 0], ['caisson', 0.8, 3.5]] },
+  { de: 170, a: 306, cote: -1, trou: 0.3, pose: 80, bonus: [['sablier', 0.325, 0, 1.2], ['horde', 0.54, 0], ['caisson', 0.7, 0]] },
+  { de: 410, a: 506, cote: 1, trou: 0, lance: 60, bonus: [['sablier', 0.52, 0], ['horde', 0.66, 0], ['caisson', 0.84, 0]] },
+  { de: 710, a: 834, cote: 1, trou: 0, bonus: [['sablier', 0.52, 0], ['horde', 0.66, 0], ['caisson', 0.84, 0]] },
 ];
 const OBJETS_SALINE = [
   ...baignade(-60, -200), ...depot(-72, -206),
-  ['tremplin', 27.4, -177.6, -0.82], ['tremplin', -298.6, 208.1, 1.83], ['tremplin', 122.8, 172, 2.19],
+  ['tremplin', -310.3, -13.1, 1.42], ['tremplin', -298.6, 208.1, 1.83], ['tremplin', 122.8, 172, 2.19],
   ...village(-170, -110), ...toitCache(230, -60),
   ...poser('sablier', [-315, -350], [345, 270], [350, -55], [-175, 350]),
   ...poser('horde', [-200, -40], [-60, -90], [60, 20], [170, -90], [230, 100], [-220, 200], [-20, 200], [-240, -220]), ['bus', 60, -40, 2], ['bus', -210, 30, 1],
@@ -266,14 +268,13 @@ const OBJETS_SALINE = [
   ...[[20, 130], [250, -135], [-270, 120], [-110, 275], [105, 230], [135, -5], [190, -350], [350, -225], [-350, 190], [200, 350]].flatMap(([x, z]) => depot(x, z)),
 ];
 const PASSERELLES_CANYON = [
-  { de: 90, a: 162, cote: 1, trou: 0, bonus: [['horde', 0.36, 0], ['sablier', 0.575, 0], ['baril', 0.75, 3]] },
-  { de: 357, a: 433, cote: 1, trou: 0.5, bonus: [['caisse', 0.35, 2], ['sablier', 0.525, 0, 1.2], ['horde', 0.8, 0]] },
-  { de: 699, a: 783, cote: 1, trou: 0, bonus: [['caisse', 0.4, -3], ['baril', 0.42, 3], ['caisson', 0.7, 3.5]] },
-  { de: 900, a: 972, cote: 1, trou: 0.5, bonus: [['sablier', 0.525, 0, 1.2], ['baril', 0.72, 0], ['horde', 0.8, 0]] },
+  { de: 290, a: 362, cote: 1, trou: 0.6, pose: 80, bonus: [['horde', 0.45, 0], ['sablier', 0.625, 0, 1.2], ['caisson', 0.8, 0]] },
+  { de: 624, a: 700, cote: 1, trou: 0, lance: 60, pose: 80, bonus: [['sablier', 0.52, 0], ['horde', 0.66, 0], ['caisson', 0.84, 0]] },
+  { de: 765, a: 845, cote: -1, trou: 0, pose: 80, bonus: [['sablier', 0.52, 0], ['horde', 0.66, 0], ['caisson', 0.84, 0]] },
 ];
 const OBJETS_CANYON = [
   ...baignade(-100, -120, -1), ...depot(-112, -128),
-  ['tremplin', 237.9, 116.8, -0.64],
+  ['tremplin', -240.2, -169.2, 2.34], ['tremplin', -195.6, 239.5, 1.09],
   ...village(-90, 40), ...toitCache(150, -10),
   ...poser('sablier', [350, -70], [-185, 350], [-350, 95], [95, -350]),
   ...poser('horde', [-120, -60], [20, -100], [100, 60], [120, 170], [-170, -170], [240, -10], [-30, 180], [-230, 200]), ['bus', 40, 0, 2], ['bus', 120, 130, 1],
@@ -284,20 +285,21 @@ const OBJETS_CANYON = [
 // Les routes secondaires : par = les points à suivre, du départ de la route au retour, dans le sens de la course.
 // Chacune porte un check-point en son milieu, qui compte pour le tour. butin : [type, position entre 0 et 1, décalage vers la droite].
 export const BUTIN = [['caisse', 0.28, -1.3], ['caisse', 0.28, 1.3], ['horde', 0.42], ['sablier', 0.66]];
-export const SAUT = [['tremplin', 0.25], ['horde', 0.42], ['caisse', 0.6, -2.5], ['caisse', 0.6, 2.5], ['sablier', 0.7]];
+const sauter = u => [['tremplin', u], ['horde', u + 0.17], ['caisse', u + 0.24, -2.5], ['caisse', u + 0.24, 2.5], ['sablier', u + 0.3]]; // la rampe se pose là où la piste reste droite, pour retomber dessus
+export const SAUT = sauter(0.25);
 const CHEMINS_DUNES = [
   { par: [[-250, -60], [-190, -75], [-115, -75], [-45, -45], [-25, 15], [50, 30], [125, 0], [205, 30]] }, // d'ouest en est, devant le village
   { par: [[50, -170], [60, -60], [75, 20], [70, 90], [25, 140], [5, 185]] },
-  { par: [[-90, -275], [-88, -335], [0, -345], [104, -345], [192, -330], [215, -262]], butin: SAUT },
+  { par: [[-90, -275], [-88, -335], [0, -345], [104, -345], [192, -330], [215, -262]], butin: sauter(0.33) },
   { par: [[300, 170], [345, 215], [330, 300], [240, 342], [165, 335], [140, 288]] },
-  { par: [[-120, 288], [-125, 328], [-220, 342], [-325, 318], [-345, 250], [-305, 165]], butin: SAUT },
+  { par: [[-120, 288], [-125, 328], [-220, 342], [-325, 318], [-345, 250], [-305, 165]], butin: sauter(0.32) },
 ];
 const CHEMINS_SALINE = [
   { par: [[-318, 10], [-240, -15], [-160, -30], [-90, 0], [-20, -50], [45, -100], [95, -125]] },
   { par: [[0, -215], [-30, -180], [-70, -90], [-85, -5], [-60, 60]] },
   { par: [[-275, -270], [-265, -338], [-205, -345], [-100, -345], [0, -345], [60, -338], [95, -260], [70, -155]], butin: SAUT },
   { par: [[265, -180], [295, -215], [345, -180], [350, -55], [350, 60], [345, 140], [290, 185]] },
-  { par: [[290, 185], [342, 265], [250, 335], [150, 318], [60, 335], [-30, 340], [-80, 298]], butin: SAUT },
+  { par: [[290, 185], [342, 265], [250, 335], [150, 318], [60, 335], [-30, 340], [-80, 298]], butin: sauter(0.6) },
   { par: [[312, 110], [250, 105], [200, 60], [130, 60], [60, 100]] },
 ];
 const CHEMINS_CANYON = [
@@ -318,13 +320,13 @@ const rues = (coins, r = 30) => coins.flatMap((c, i) => { // des lignes droites 
   return [[-r - 26, 0], [-r, 0], [-r * 0.293, r * 0.293], [0, r], [0, r + 26]].map(([k, q]) => [c[0] + a[0] * k + b[0] * q, c[1] + a[1] * k + b[1] * q]);
 });
 const PASSERELLES_CITE = [
-  { de: 112, a: 212, cote: 1, trou: 0.55, bonus: [['horde', 0.36, 0], ['sablier', 0.575, 0, 1.2], ['baril', 0.75, 3]] },
-  { de: 510, a: 610, cote: 1, trou: 0, bonus: [['caisse', 0.4, -3], ['baril', 0.42, 3], ['horde', 0.62, 0], ['caisson', 0.8, 3.5]] },
-  { de: 790, a: 880, cote: 1, trou: 0.5, bonus: [['caisse', 0.35, 2], ['sablier', 0.525, 0, 1.2], ['baril', 0.72, 0], ['horde', 0.8, 0]] },
+  { de: 84, a: 196, cote: 1, trou: 0.34, lance: 100, bonus: [['sablier', 0.365, 0, 1.2], ['horde', 0.58, 0], ['caisson', 0.74, 0]] },
+  { de: 508, a: 600, cote: 1, trou: 0, lance: 60, pose: 80, bonus: [['sablier', 0.52, 0], ['horde', 0.66, 0], ['caisson', 0.84, 0]] },
+  { de: 780, a: 872, cote: 1, trou: 0, lance: 60, pose: 80, bonus: [['sablier', 0.52, 0], ['horde', 0.66, 0], ['caisson', 0.84, 0]] },
 ];
 const OBJETS_CITE = [
   ...baignade(0, 0),
-  ['tremplin', -297, -20, 1.57], ['tremplin', 303, -90, -1.57], ['tremplin', 20, 297, 3.14],
+  ['tremplin', -296.5, 41, 1.57], ['tremplin', 303, -90, -1.57], ['tremplin', 20, 297, 3.14],
   ...toitCache(240, 0),
   ...poser('sablier', [-120, -128], [0, 128], [-240, -160], [120, 8]),
   ...poser('horde', [0, 0], [-120, 0], [120, -120], [-120, 120], [0, -120], [-180, -10], [60, 0], [180, -100], [-60, 120], [-240, 60], [240, 110], [100, 120], [-240, 240], [0, -210]),

@@ -75,7 +75,7 @@ function poserCircuit(v, c) {
   v.obstacles.set(c.obstacles.map(o => NOMS.objets.indexOf(o))); v.route.set(c.route.flat());
   if (c.ville) { v.mailles.set(c.mailles); v.plan.set([...c.ville.join('')].map(q => PATES.indexOf(q))); }
   remplir(v.chemins, c.chemins, poserChemin); remplir(v.objets, c.objets, poserLigne); remplir(v.debris, c.debris ?? [], poserPiece); remplir(v.bassins, c.bassins, (b, l) => Object.assign(b, { x: l.x, z: l.z, r: l.r, fond: l.fond, rive: l.rive, onde: l.onde }));
-  remplir(v.ponts, c.passerelles, (p, l) => { Object.assign(p, { de: l.de, a: l.a, cote: l.cote, trou: l.trou, elan: l.elan ?? 0.7, nbBonus: l.bonus.length }); remplir(p.bonus, l.bonus, poserButin); });
+  remplir(v.ponts, c.passerelles, (p, l) => { Object.assign(p, { de: l.de, a: l.a, cote: l.cote, trou: l.trou, elan: l.elan ?? 0.7, lance: l.lance ?? 0, pose: l.pose ?? 0, nbBonus: l.bonus.length }); remplir(p.bonus, l.bonus, poserButin); });
 }
 {
   const L = J.livre, pouvoirs = { ...POUVOIRS, ...SPECIAUX };

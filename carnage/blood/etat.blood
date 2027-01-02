@@ -349,6 +349,9 @@ pub struct Pont {
     pub cote: f64
     pub trou: f64
     pub elan: f64
+    /// Sur combien de mètres elle prolonge sa rampe, puis arrive dans l'axe de la route ; 0 : selon sa longueur.
+    pub lance: f64
+    pub pose: f64
     pub nb_bonus: u64
     pub bonus: [Butin; 6]
 }

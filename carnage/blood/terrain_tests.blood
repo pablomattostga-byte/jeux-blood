@@ -20,8 +20,8 @@ pub fn vide() -> Terrain {
 pub fn carre() -> Terrain {
     let t = vide()
     tracer(mut t, [-200.0, -200.0, 0.0, -200.0, 200.0, -200.0, 200.0, 200.0, -200.0, 200.0])
-    piste_sous(mut t, 20, 90, 1.0, 16.0)
-    let _ = dresser(mut t, 20, 90, 1.0, 16.0, 0.0, 0.0)
+    piste_sous(mut t, 20, 90, 1.0, 16.0, 0.0, 0.0)
+    let _ = dresser(mut t, 20, 90, 1.0, 16.0, 0.0, 0.0, 0.0, 0.0)
     quadriller(mut t)
     t
 }

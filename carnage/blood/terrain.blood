@@ -281,7 +281,7 @@ struct Trace {
     p: [f64; 8]
 }
 
-priv fn courber(t: Terrain, de: i64, a: i64, cote: f64, rampe: f64) -> Trace {
+priv fn courber(t: Terrain, de: i64, a: i64, cote: f64, rampe: f64, lance: f64, pose: f64) -> Trace {
     let b = point_route(t, de)
     let f = point_route(t, a)
     let depart = cap_route(t, de)
@@ -296,12 +296,14 @@ priv fn courber(t: Terrain, de: i64, a: i64, cote: f64, rampe: f64) -> Trace {
     let dx = f.x + std.f64.sin(fin) * cote * 6.0
     let dz = f.z + std.f64.cos(fin) * cote * 6.0
     let k = 0.36 * std.f64.hypot(dx - ax, dz - az)
-    Trace { x, z, cap, p: [ax, az, ax + c * k, az - s * k, dx - std.f64.cos(fin) * k, dz + std.f64.sin(fin) * k, dx, dz] }
+    let l = if lance > 0.0 { lance } else { k }
+    let m = if pose > 0.0 { pose } else { k }
+    Trace { x, z, cap, p: [ax, az, ax + c * l, az - s * l, dx - std.f64.cos(fin) * m, dz + std.f64.sin(fin) * m, dx, dz] }
 }
 
 /// Une piste sous chaque passerelle : qui tombe retrouve un chemin.
-pub fn piste_sous(mut t: Terrain, de: i64, a: i64, cote: f64, rampe: f64) {
-    let c = courber(t, de, a, cote, rampe)
+pub fn piste_sous(mut t: Terrain, de: i64, a: i64, cote: f64, rampe: f64, lance: f64, pose: f64) {
+    let c = courber(t, de, a, cote, rampe, lance, pose)
     piste(mut t, courbe.BEZIER, c.p, 0)
 }
 
@@ -440,8 +442,8 @@ pub struct Passerelle {
 }
 
 /// Construit une passerelle : assez haute pour passer dessous, sans jamais monter trop raide.
-pub fn dresser(mut t: Terrain, de: i64, a: i64, cote: f64, rampe: f64, trou: f64, elan: f64) -> Passerelle {
-    let c = courber(t, de, a, cote, rampe)
+pub fn dresser(mut t: Terrain, de: i64, a: i64, cote: f64, rampe: f64, trou: f64, elan: f64, lance: f64, pose: f64) -> Passerelle {
+    let c = courber(t, de, a, cote, rampe, lance, pose)
     let l: [f64; 201] = [0.0; 201]
     let n = std.f64.round(courbe.mesurer(courbe.BEZIER, c.p, mut l) / DALLE).to_u64()
     assert n < 128

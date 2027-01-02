@@ -86,7 +86,7 @@ priv fn baliser(mut j: Jeu) {
     let rampe = j.livre.modeles[ENVOL.to_u64()].rampe
     for c in 0..j.livre.circuits[k].nb_ponts {
         let p = j.livre.circuits[k].ponts[c]
-        terrain.piste_sous(mut j.terrains[k], p.de.to_i64(), p.a.to_i64(), p.cote, rampe)
+        terrain.piste_sous(mut j.terrains[k], p.de.to_i64(), p.a.to_i64(), p.cote, rampe, p.lance, p.pose)
         j.batis[k].chemins[n] = AUCUN
         n += 1
     }
@@ -97,7 +97,7 @@ priv fn dresser(mut j: Jeu) {
     let rampe = j.livre.modeles[ENVOL.to_u64()].rampe
     for c in 0..j.livre.circuits[k].nb_ponts {
         let p = j.livre.circuits[k].ponts[c]
-        j.batis[k].ponts[c] = terrain.dresser(mut j.terrains[k], p.de.to_i64(), p.a.to_i64(), p.cote, rampe, p.trou, p.elan)
+        j.batis[k].ponts[c] = terrain.dresser(mut j.terrains[k], p.de.to_i64(), p.a.to_i64(), p.cote, rampe, p.trou, p.elan, p.lance, p.pose)
     }
     j.batis[k].nb_ponts = j.livre.circuits[k].nb_ponts
     terrain.quadriller(mut j.terrains[k])
