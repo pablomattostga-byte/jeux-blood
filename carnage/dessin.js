@@ -330,7 +330,11 @@ for (const [g, k] of Object.entries(ZOMBIES)) if (g !== 'colosse') {
   if (PLUS[g]) attributs[g] = g === 'traqueur' || g === 'enrage' ? troupeau(PLUS[g](1), 12, sec(chairs), true) : troupeau(PLUS[g](1), 12); // leurs membres bougent
 }
 const braises = troupeau(YEUX(), 24, grener(new THREE.MeshBasicMaterial({ fog: false, vertexColors: true }), { vivant: true, ombre: true }), true), ROUGE = new THREE.Color(5, 0.5, 0.1), AMBRE = new THREE.Color(4, 2, 0.3); braises.castShadow = false;
-const SPECTRE = new THREE.Color(1.7, 1.3, 3.2), CLAIR = new THREE.Color(3, 2.2, 1.6), BLANC = new THREE.Color(1, 1, 1);
+// Le cortège : mes revenants sont violets, ceux d'un chef rouges, avec sous eux le même cercle que sous la voiture de ce chef
+const AMI = new THREE.Color(1.5, 1.1, 3.4), ENNEMI = new THREE.Color(3.4, 0.7, 0.5), ROND_AMI = new THREE.Color('#7a4dff'), ROND_ENNEMI = new THREE.Color('#ff2a12'), cercles = new THREE.InstancedMesh(new THREE.RingGeometry(0.72, 1, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.75, depthWrite: false, fog: false }), 40), suzerains = new Set();
+cercles.frustumCulled = false; cercles.count = 0; cercles.setColorAt(0, ROND_AMI); scene.add(cercles);
+function cercler(x, y, z, r, ami) { if (cercles.count > 39) return; const i = cercles.count++; moule.rotation.set(0, 0, 0); moule.position.set(x, y + 0.12, z); moule.scale.setScalar(r); moule.updateMatrix(); cercles.setMatrixAt(i, moule.matrix); cercles.setColorAt(i, ami ? ROND_AMI : ROND_ENNEMI); }
+const CLAIR = new THREE.Color(3, 2.2, 1.6), BLANC = new THREE.Color(1, 1, 1);
 const ondes = Array.from({ length: 4 }, () => { // le cri se voit : des cercles qui s'élargissent
   const o = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#d9c8ff', transparent: true, depthWrite: false, side: THREE.DoubleSide }));
   o.t = 9; o.visible = false; scene.add(o); return o;
@@ -339,13 +343,13 @@ function onde(z, couleur = '#d9c8ff') { const o = ondes.reduce((a, b) => a.t > b
 function dessinerZombies(dt) {
   for (const g in attributs) attributs[g].count = 0;
   for (const f of foules) f.count = 0;
-  braises.count = 0;
+  braises.count = cercles.count = 0; suzerains.clear();
   zombies.forEach((z, rang) => {
     const d = Math.hypot(z.x - lieux.x, z.z - lieux.z);
     if (z.vol && !z.corps || d > 330 || !z.prise && !visible(z.x, z.y + 1, z.z, 2.5)) return;
     const foule = foules[d < PROCHE ? 0 : 1], i = foule.count++;
-    const furieux = z.spectre || z.genre === 'enrage' || z.furie > monde.time;
-    foule.setColorAt(i, z.spectre ? SPECTRE : peau[furieux ? 'enrage' : z.genre]);
+    const furieux = z.spectre && z.course > 0 || z.genre === 'enrage' || z.furie > monde.time;
+    foule.setColorAt(i, z.spectre ? z.maitre === moi ? AMI : ENNEMI : peau[furieux ? 'enrage' : z.genre]);
     const patte = z.genre === 'enrage' && !z.corps, k = z.pousse * TAILLE * hausse(z); // le grimpeur court à quatre pattes
     moule.position.set(z.x, z.y, z.z); if (patte) { moule.position.x -= Math.cos(z.cap) * 1.1 * k; moule.position.z += Math.sin(z.cap) * 1.1 * k; moule.position.y += (0.5 + 0.07 * Math.sin(z.phase * 2)) * k; }
     moule.rotation.set(patte ? 0 : Math.sin(z.phase) * 0.16, z.cap, patte ? -1.35 + 0.12 * Math.cos(z.phase) : z.cible && z.course > 0 ? -0.5 : furieux || z.genre === 'kamikaze' ? -0.35 : z.genre === 'hurleur' ? 0.15 : -0.12, 'YXZ');
@@ -357,7 +361,8 @@ function dessinerZombies(dt) {
       moule.matrix.compose(pied, m.q, grandeur.setScalar(t));
     }
     foule.setMatrixAt(i, moule.matrix); foule.vie.setXYZ(i, z.phase, z.corps ? 1.1 : z.prise ? 0.25 : furieux || z.genre === 'kamikaze' ? 0.85 : 0.5, z.corps ? 1 : z.prise ? 3 : patte ? 2 : 0); const h = HABITS[rang % HABITS.length]; foule.habit.setXYZ(i, h.r, h.g, h.b);
-    if (!z.corps && !z.vol && (z.genre === 'enrage' || z.genre === 'traqueur') && braises.count < 24) { braises.setColorAt(braises.count, z.genre === 'enrage' ? ROUGE : z.cible ? ROUGE : AMBRE); braises.vie.setXYZ(braises.count, foule.vie.getX(i), foule.vie.getY(i), foule.vie.getZ(i)); braises.setMatrixAt(braises.count++, moule.matrix); }
+    if (!z.corps && !z.vol && (z.spectre || z.genre === 'enrage' || z.genre === 'traqueur') && braises.count < 24) { braises.setColorAt(braises.count, z.spectre ? z.maitre === moi ? AMI : ROUGE : z.genre === 'enrage' ? ROUGE : z.cible ? ROUGE : AMBRE); braises.vie.setXYZ(braises.count, foule.vie.getX(i), foule.vie.getY(i), foule.vie.getZ(i)); braises.setMatrixAt(braises.count++, moule.matrix); }
+    if (z.spectre && !z.vol) { suzerains.add(z.maitre); cercler(z.x, z.y, z.z, 0.85, z.maitre === moi); moule.rotation.order = 'YXZ'; }
     const sac = attributs[z.genre];
     if (sac && !z.vol && !z.corps && sac.count < 12) {
       if (z.genre === 'kamikaze') sac.setColorAt(sac.count, Math.sin(monde.time * (z.bip < 0.4 ? 30 : 8)) > 0 ? CLAIR : BLANC); // elle clignote
@@ -365,6 +370,8 @@ function dessinerZombies(dt) {
       sac.setMatrixAt(sac.count++, moule.matrix);
     }
   });
+  for (const v of suzerains) if (!v.morte && v !== moi) cercler(v.lieu.x, sol(v.lieu.x, v.lieu.z, v.lieu.y), v.lieu.z, v.profil.caisse[0] * 0.62, false);
+  cercles.instanceMatrix.needsUpdate = cercles.instanceColor.needsUpdate = true;
   braises.instanceMatrix.needsUpdate = braises.vie.needsUpdate = true; if (braises.instanceColor) braises.instanceColor.needsUpdate = true;
   moule.rotation.order = 'XYZ';
   for (const f of foules) { f.instanceMatrix.needsUpdate = f.vie.needsUpdate = f.habit.needsUpdate = true; if (f.instanceColor) f.instanceColor.needsUpdate = true; }

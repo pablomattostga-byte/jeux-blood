@@ -32,11 +32,13 @@ function tendre(m, de, a, long = 1) { // une pièce couchée le long de x, tendu
 }
 
 // ---------- Ce qu'il jette : des rochers, et l'ombre rouge de ce qui va tomber ----------
-const rocs = [], cibles = []; let cible = null;
+const rocs = [], cibles = []; let cible = null, rocher = null, botte = null;
 function preparerRocs() {
   const forme = new THREE.DodecahedronGeometry(1.7, 1), p = forme.attributes.position; for (let i = 0; i < p.count; i++) { const k = 0.82 + 0.3 * Math.abs(Math.sin(Math.round(p.getX(i) * 7) * 3.1 + Math.round(p.getY(i) * 7) * 5.7 + Math.round(p.getZ(i) * 7) * 1.3)); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); }
   forme.computeVertexNormals();
   const pierre = grener(new THREE.MeshLambertMaterial({ color: '#a08c72' }), { echelle: 0.5, force: 0.8 }), disque = new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2), rouge = () => new THREE.Mesh(disque, new THREE.MeshBasicMaterial({ color: '#ff2a12', transparent: true, depthWrite: false }));
+  rocher = { forme, matiere: pierre };
+  botte = { forme: new THREE.CylinderGeometry(1.25, 1.25, 2, 14).rotateX(Math.PI / 2), matiere: grener(new THREE.MeshLambertMaterial({ color: '#d9b860' }), { echelle: 0.4, force: 0.9 }) };
   for (let i = 0; i < 8; i++) { const r = new THREE.Mesh(forme, pierre), c = rouge(); r.castShadow = true; r.visible = c.visible = false; scene.add(r, c); rocs.push(r); cibles.push(c); }
   cible = rouge(); cible.visible = false; scene.add(cible);
 }
@@ -100,6 +102,7 @@ export function dessinerBoss(dt, camera, { modele, troupeau, sec }) {
   }
   boss.rocs.forEach((r, i) => {
     const la = r.t > 0; rocs[i].visible = cibles[i].visible = la; if (!la) return;
+    const quoi = genre === 1 ? botte : rocher; rocs[i].geometry = quoi.forme; rocs[i].material = quoi.matiere; // la Moissonneuse crache ses bottes de paille
     rocs[i].position.set(r.p.x, r.p.y, r.p.z); rocs[i].rotation.set(r.t * 3, r.t * 2 + i, 0); viserSol(cibles[i], r.but.x, r.but.z, 5, 1 - r.t / r.vol);
   });
   cible.visible = genre === 3 && (boss.etat === 4 || boss.etat === 5);

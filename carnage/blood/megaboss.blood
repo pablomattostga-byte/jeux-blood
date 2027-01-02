@@ -383,17 +383,86 @@ priv fn broyer_moi(mut j: Jeu, coute: f64, v: solides.Vec3) {
 
 // ---------- La moissonneuse-batteuse ----------
 
+/// En Facile, elle apprend son métier au joueur. Au-dessus : elle reprend son souffle plus vite, tourne mieux, enchaîne les charges,
+/// crache des bottes sur qui lui colle au train, et ne vient plus seule.
+pub fn souffle_coupe(niveau: f64) -> f64 { if niveau < 1.0 { 5.5 } else if niveau < 2.0 { 4.4 } else if niveau < 3.0 { 3.7 } else { 3.1 } }
+/// Combien de voitures l'accompagnent.
+pub fn acolytes(niveau: f64) -> f64 { std.f64.max(0.0, niveau - 1.0) }
+
+/// Ses acolytes : des voitures de la meute, qui partent avec elle et ne reviennent pas.
+priv fn appeler_les_acolytes(mut j: Jeu) {
+    let reste = if j.boss.genre == MOISSONNEUSE { acolytes(j.progres.niveau) } else { 0.0 }
+    for n in 0..4 {
+        let i: u64 = 2 + (if n == 0 { 6 } else if n == 1 { 5 } else if n == 2 { 7 } else { 2 }) // Enclume, Scorpion, Faucheuse, Teigne
+        if reste < 1.0 || j.autos[i].f.nom == j.autos[MOI].f.nom { continue }
+        presenter(mut j, i, true)
+        courir(mut j, i)
+        renaitre(mut j, i, 0.0, 0.0, 1.0)
+        let cote = if reste > 1.0 { 16.0 } else { -16.0 }
+        let p = monde_du_boss(j, vec(-4.0, 0.0, cote))
+        placer(mut j, i, p.x, p.z, j.boss.cap, std.f64.NEG_INFINITY)
+        reste -= 1.0
+    }
+}
+
+/// Un acolyte me coupe la route : il vise là où je serai, et contourne les lames de sa patronne.
+priv fn rabattre(mut j: Jeu, i: u64) {
+    if j.boss.etat == B_MORT { return }
+    let p = lieu(j, i)
+    let q = lieu(j, MOI)
+    let u = elan(j, MOI)
+    let t = std.f64.min(1.3, std.f64.hypot(q.x - p.x, q.z - p.z) / 24.0)
+    let x = q.x + u.x * t
+    let z = q.z + u.z * t
+    let l = vu_du_boss(j, p)
+    if l.x > -14.0 && l.x < 34.0 && std.f64.abs(l.z) < 17.0 {
+        let e = monde_du_boss(j, vec(l.x - 6.0, 0.0, calcul.signe(l.z) * 30.0))
+        x = e.x
+        z = e.z
+    }
+    viser_un_point(mut j, i, x, z, 21.0 + 2.0 * j.progres.niveau)
+}
+
+/// Elle roule droit vers ce point, sans dépasser cette allure (m/s). Une marche arrière en cours va à son terme.
+priv fn viser_un_point(mut j: Jeu, i: u64, x: f64, z: f64, vite: f64) {
+    if j.autos[i].recule > 0.0 { return }
+    let p = lieu(j, i)
+    let c = j.autos[i].c
+    let a = std.f64.atan2((x - p.x) * c.droite.x + (z - p.z) * c.droite.z, (x - p.x) * c.avant.x + (z - p.z) * c.avant.z)
+    let trop = std.f64.abs(a) > 1.0 && c.allure > 15.0 || c.allure > vite + 4.0
+    j.autos[i].c.cmd.volant = calcul.borner(a * 1.8, -1.0, 1.0)
+    j.autos[i].c.cmd.frein = calcul.vrai(trop)
+    j.autos[i].c.cmd.gaz = calcul.vrai(!trop && c.allure < vite)
+}
+
+/// Qui reste dans son dos reçoit ses bottes de paille, là où il sera.
+priv fn cracher_des_bottes(mut j: Jeu, dt: f64) {
+    let n = j.progres.niveau
+    let l = vu_du_boss(j, lieu(j, MOI))
+    let colle = n > 0.0 && j.boss.etat != B_FUME && l.x < -9.0 && l.x > -48.0 && std.f64.abs(l.z) < 14.0
+    j.boss.bras = if colle { j.boss.bras + dt } else { std.f64.max(0.0, j.boss.bras - dt) }
+    if j.boss.bras < 2.4 - 0.3 * n { return }
+    j.boss.bras -= 0.75
+    let p = lieu(j, MOI)
+    let u = elan(j, MOI)
+    jeter_roc(mut j, monde_du_boss(j, vec(-9.0, 5.0, 0.0)), p.x + u.x * 0.8 + hasard(mut j, 3.5), p.z + u.z * 0.8 + hasard(mut j, 3.5), 1.1)
+}
+
 priv fn rouler_la_moissonneuse(mut j: Jeu, dt: f64) {
     let etat = j.boss.etat
-    let k = rage_du_boss(j)
+    let n = j.progres.niveau
+    let k = rage_du_boss(j) * (1.0 + 0.05 * n)
+    let agile = 1.0 + 0.22 * n
     let a = vers_lui(j, j.boss.vu_x, j.boss.vu_z)
     let d = std.f64.hypot(j.boss.vu_x - j.boss.x, j.boss.vu_z - j.boss.z)
     let allure: f64 = 0.0
     let vire: f64 = 0.0
     let elan: f64 = 9.0
+    cracher_des_bottes(mut j, dt)
     if etat == B_CHASSE {
         allure = 12.0 * k
-        vire = calcul.borner(a * 2.0, -0.6, 0.6) * k
+        vire = calcul.borner(a * 2.0, -0.6, 0.6) * k * agile
+        j.boss.outil = calcul.vrai(n > 1.0) // une charge de plus avant de s'essouffler
         if d < 24.0 && std.f64.abs(a) > 1.2 { allure *= 0.5 } // elle se retourne
         j.boss.chaleur = std.f64.max(0.0, j.boss.chaleur - dt * 0.25)
         if j.boss.repos <= 0.0 && std.f64.abs(a) < 0.3 && d > 16.0 || j.boss.repos < -4.0 { // qui lui colle au train ne l'arrête pas : elle s'arrache tout droit
@@ -403,21 +472,25 @@ priv fn rouler_la_moissonneuse(mut j: Jeu, dt: f64) {
         }
     } else if etat == B_ARME { // le régime monte : elle va charger
         allure = 3.0
-        vire = calcul.borner(a * 3.0, -0.9, 0.9) * k
+        vire = calcul.borner(a * 3.0, -0.9, 0.9) * k * agile
         elan = 9.0 + 20.0 * j.boss.t
         j.boss.chaleur = std.f64.max(j.boss.chaleur, 0.25 * j.boss.t)
-        if j.boss.t > 1.1 / k { passer_a(mut j, B_CHARGE) }
+        if j.boss.t > 1.1 / k && (n == 0.0 || std.f64.abs(a) < 0.5 || j.boss.t > 2.2) { passer_a(mut j, B_CHARGE) }
     } else if etat == B_CHARGE {
         allure = 35.0 * k
-        vire = calcul.borner(a, -0.16, 0.16) * k
+        vire = calcul.borner(a, -0.16, 0.16) * k * agile
         elan = 30.0
         j.boss.chaleur = std.f64.min(1.0, j.boss.chaleur + dt * 0.3)
-        if j.boss.t > 3.3 || j.boss.chaleur >= 1.0 { passer_a(mut j, B_FUME) }
+        if j.boss.outil > 0.0 && j.boss.t > 0.8 && std.f64.abs(a) > 1.9 { // manqué : elle fait demi-tour et remet ça
+            j.boss.outil -= 1.0
+            passer_a(mut j, B_ARME)
+            voix(mut j, C_COLOSSE, d)
+        } else if j.boss.t > 3.3 || j.boss.chaleur >= 1.0 { passer_a(mut j, B_FUME) }
     } else { // à bout de souffle : plus rien ne tourne, le capot arrière rougeoie
         elan = 0.0
-        j.boss.chaleur = 1.0 - 0.45 * j.boss.t / 5.5
+        j.boss.chaleur = 1.0 - 0.45 * j.boss.t / souffle_coupe(n)
         vire = 0.12 * std.f64.sin(j.boss.t * 2.0)
-        if j.boss.t > 5.5 || j.boss.t > 0.5 && j.heure - j.boss.coup < 0.1 && j.boss.juste != 0.0 { // un bon coup la réveille
+        if j.boss.t > souffle_coupe(n) || j.boss.t > 0.5 && j.heure - j.boss.coup < 0.1 && j.boss.juste != 0.0 { // un bon coup la réveille
             passer_a(mut j, B_CHASSE)
             j.boss.repos = 3.5 / k
             j.boss.chaleur = 0.4
@@ -632,7 +705,7 @@ priv fn animer_rocs(mut j: Jeu, dt: f64) {
         j.boss.rocs[k].t -= dt
         j.boss.rocs[k].p = plus(j.boss.rocs[k].p, fois(j.boss.rocs[k].v, dt))
         j.boss.rocs[k].v.y -= j.r.gravite * dt
-        if j.boss.rocs[k].t <= 0.0 { frapper_le_sol(mut j, j.boss.rocs[k].but, RAYON_ROC, 0.35) }
+        if j.boss.rocs[k].t <= 0.0 { frapper_le_sol(mut j, j.boss.rocs[k].but, RAYON_ROC, if j.boss.genre == MOISSONNEUSE { 0.15 } else { 0.35 }) }
     }
 }
 

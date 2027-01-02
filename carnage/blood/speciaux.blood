@@ -755,7 +755,15 @@ priv fn tournoyer(mut j: Jeu, i: u64, dt: f64) {
 
 // ---------- Le cortège : des revenants aux ordres d'une voiture ----------
 
-/// Les morts d'à côté se relèvent ; s'il en manque, d'autres sortent de terre près de la voiture.
+/// Sa place dans l'escorte, sur deux files de part et d'autre de la voiture qui l'a relevé.
+priv fn dans_le_cortege(j: Jeu, i: u64, rang: u64) -> solides.Vec3 {
+    let cote = if rang % 2 == 0 { -1.0 } else { 1.0 }
+    let recule = 1.2 - 1.9 * (rang / 2).to_f64()
+    let a = j.autos[i].c
+    plus(lieu(j, i), plus(fois(a.avant, recule), fois(a.droite, cote * (j.autos[i].f.caisse[2] / 2.0 + 1.5))))
+}
+
+/// Les morts se relèvent aux côtés de la voiture, tournés comme elle : on voit à qui ils obéissent.
 priv fn relever_les_morts(mut j: Jeu, i: u64, dt: f64) {
     j.autos[i].seme -= dt
     if j.autos[i].seme > 0.0 { return }
@@ -775,11 +783,9 @@ priv fn relever_les_morts(mut j: Jeu, i: u64, dt: f64) {
     }
     if aux_ordres >= (if mien { 10 } else { 5 }) || pres == AUCUN && loin == AUCUN { return }
     let k = (if pres != AUCUN { pres } else { loin }).to_u64()
-    let b = zombie_la(j, k)
-    let ici = j.zombies[k].vol != 0.0 && std.f64.hypot(b.x - p.x, b.z - p.z) < 45.0
-    let a = tirage(mut j) * 7.0
-    let x = if ici { b.x } else { p.x + std.f64.cos(a) * 5.0 }
-    let z = if ici { b.z } else { p.z + std.f64.sin(a) * 5.0 }
+    let q = dans_le_cortege(j, i, aux_ordres)
+    let x = q.x
+    let z = q.z
     let y = sol_ici(j, x, z, p.y)
     j.zombies[k].b.genre = foule.ERRANT
     j.zombies[k].b.x = x
@@ -789,7 +795,8 @@ priv fn relever_les_morts(mut j: Jeu, i: u64, dt: f64) {
     j.zombies[k].entier = 0.0
     j.zombies[k].b.pousse = 0.0
     j.zombies[k].furie = 0.0
-    j.zombies[k].b.cap = a
+    j.zombies[k].b.cap = std.f64.atan2(-j.autos[i].c.avant.z, j.autos[i].c.avant.x)
+    j.zombies[k].b.course = 0.0
     j.zombies[k].spectre = i.to_f64()
     for _ in 0..8 {
         let v = vec(hasard(mut j, 2.0), 3.0 + hasard(mut j, 2.0), hasard(mut j, 2.0))
@@ -799,13 +806,13 @@ priv fn relever_les_morts(mut j: Jeu, i: u64, dt: f64) {
 
 const SPECTRE: u32 = 0xb9a4ff
 
-/// Un revenant : il glisse vers la proie la plus proche et éclate contre elle.
+/// Un revenant : il escorte sa voiture, puis s'élance vers la proie la plus proche d'elle et éclate contre.
 priv fn hanter(mut j: Jeu, k: u64, dt: f64) {
     let i = j.zombies[k].spectre.to_u64()
     let mien = i == MOI
     let ici = zombie_la(j, k)
     let proie = AUCUN
-    let m: f64 = 75.0
+    let m: f64 = 55.0
     for n in 0..j.nb_voitures {
         let a = j.voitures[n].to_u64()
         if !visee(mien, a) { continue }
@@ -817,17 +824,21 @@ priv fn hanter(mut j: Jeu, k: u64, dt: f64) {
         }
     }
     let a = if proie != AUCUN { proie.to_u64() } else { i }
-    let but = lieu(j, a)
     let u = elan(j, a)
-    let t = std.f64.min(0.5, m / 40.0)
+    let rang: u64 = 0
+    for n in 0..k { if j.zombies[n].spectre == i.to_f64() { rang += 1 } }
+    let but = if proie != AUCUN { lieu(j, a) } else { dans_le_cortege(j, i, rang) }
+    let t = if proie != AUCUN { std.f64.min(0.5, m / 40.0) } else { dt }
     let dx = but.x + u.x * t - ici.x
     let dz = but.z + u.z * t - ici.z
     let l = longueur(dx, dz)
-    let pas = std.f64.min(l, (if proie == AUCUN && l < 6.0 { 0.0 } else if mien { 38.0 } else { 23.0 }) * j.zombies[k].b.pousse * dt)
+    let vite = if proie == AUCUN { norme(u) + 14.0 } else if mien { 38.0 } else { 23.0 }
+    let pas = std.f64.min(l, vite * (if proie == AUCUN { 1.0 } else { j.zombies[k].b.pousse }) * dt)
     let x = ici.x + dx / l * pas
     let z = ici.z + dz / l * pas
     let y = std.f64.max(sol_ici(j, x, z, ici.y), ici.y - 9.0 * dt)
-    j.zombies[k].b.cap = std.f64.atan2(-dz, dx)
+    j.zombies[k].b.cap = if proie == AUCUN { std.f64.atan2(-j.autos[i].c.avant.z, j.autos[i].c.avant.x) } else { std.f64.atan2(-dz, dx) }
+    j.zombies[k].b.course = calcul.vrai(proie != AUCUN)
     j.zombies[k].b.x = x
     j.zombies[k].b.y = y
     j.zombies[k].b.z = z

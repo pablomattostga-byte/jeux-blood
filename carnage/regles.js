@@ -73,6 +73,7 @@ class Zombie {
   get corps() { return this.tout.vol && this.tout.entier ? this.tout.corps : null; }
   get prise() { return PRISES[this.tout.prise]; }
   get spectre() { return this.tout.spectre >= 0; }
+  get maitre() { return this.spectre ? troupe[this.tout.spectre] : null; } // un revenant : la voiture à qui il obéit
 }
 relayer(Zombie, z => z.b, ['x', 'y', 'z', 'cap', 'phase', 'pousse', 'course', 'bip', 'repos']);
 relayer(Zombie, z => z.tout, ['vol', 'monte', 'furie']);

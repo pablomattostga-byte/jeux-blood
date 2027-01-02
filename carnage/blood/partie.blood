@@ -461,6 +461,7 @@ pub fn commencer(mut j: Jeu) {
     sur_la_route(mut j, MOI, rangee(lignes, ici), file(ici))
     appeler_boss(mut j)
     semer_ble(mut j)
+    appeler_les_acolytes(mut j)
     for i in 0..rivaux {
         let v = j.voitures[i + 1].to_u64()
         let g = if i < ici { i } else { i + 1 }

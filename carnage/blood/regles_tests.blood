@@ -44,6 +44,7 @@ priv fn mettre_en_scene(mut j: Jeu, scene: u32, graine: u32) {
         25 => changer_de_mode(mut j)
         26 => tourner_autour(mut j)
         27 => peser_contre_lui(mut j)
+        28 => s_essouffler(mut j)
         _ => assert false
     }
 }
@@ -820,6 +821,34 @@ priv fn peser_contre_lui(mut j: Jeu) {
     for _ in 0..20 { remettre_les_caissons(mut j, PAS) }
     assert j.objets[0].casse == 0.0 && j.objets[1].casse == 1.0
     for r in 0..30 { assert dans_le_caisson(TOMBEREAU, r) == LOURD && dans_le_caisson(0.0, r) < PROPRES }
+}
+
+test "plus le niveau monte, moins la moissonneuse reste à découvert, et plus elle est entourée" (seed: u64, mut random: std.Tape) {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(28, au_hasard(mut random)) }
+}
+
+priv fn s_essouffler(mut j: Jeu) {
+    j.carte = repaire(j, MOISSONNEUSE).to_u64()
+    j.partie.mission = BOSS
+    j.r.allure_boss = 1.0
+    for n in 0..4 {
+        j.progres.niveau = n.to_f64()
+        j.boss.genre = MOISSONNEUSE
+        j.boss.vie = 1.0
+        j.boss.coup = -9.0
+        passer_a(mut j, B_FUME)
+        let t: f64 = 0.0
+        while j.boss.etat == B_FUME && t < 9.0 {
+            j.boss.t += 0.02
+            t += 0.02
+            rouler_la_moissonneuse(mut j, 0.02)
+        }
+        assert std.f64.abs(t - souffle_coupe(j.progres.niveau)) < 0.05
+        if n > 0 { assert souffle_coupe(j.progres.niveau) < souffle_coupe(j.progres.niveau - 1.0) }
+        assert acolytes(j.progres.niveau) == (if n < 2 { 0.0 } else { n.to_f64() - 1.0 })
+    }
 }
 
 test "un méga-boss immobile pendant le décompte part quand même" {

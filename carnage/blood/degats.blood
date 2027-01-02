@@ -68,6 +68,7 @@ priv fn conduire(mut j: Jeu, i: u64, dt: f64) {
     j.autos[i].c.cmd.volant = v.volant
     j.autos[i].c.cmd.gaz = v.gaz
     j.autos[i].c.cmd.frein = v.frein
+    if en_mission(j, BOSS) { rabattre(mut j, i) }
     if signal & pilotes.CALME != 0 { j.autos[i].humeur *= 0.6 + tirage(mut j) * 0.8 }
     decoincer(mut j, i, dt)
 }
