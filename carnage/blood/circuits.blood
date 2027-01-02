@@ -366,9 +366,9 @@ priv fn semer(mut j: Jeu) {
             let quoi = terrain.tirer(mut s.a)
             if quoi < 0.5 {
                 if !ville { semer_un(mut j, s, ARBRE, p.x + std.f64.sin(c) * e, p.z + std.f64.cos(c) * e, 11.0, 0.0, 0.0) }
-            } else if quoi < 0.6 { // une pile de caisses au bord de la route, parfois piégée
-                let u = p.x + std.f64.sin(c) * cote * 9.5
-                let w = p.z + std.f64.cos(c) * cote * 9.5
+            } else if quoi < (if ville { 0.53 } else { 0.57 }) { // une pile de caisses près de la route, parfois piégée
+                let u = p.x + std.f64.sin(c) * cote * 12.5
+                let w = p.z + std.f64.cos(c) * cote * 12.5
                 let dx = std.f64.cos(c) * 1.5
                 let dz = -std.f64.sin(c) * 1.5
                 semer_un(mut j, s, CAISSE, u, w, 9.0, c, 0.0)
@@ -389,7 +389,10 @@ priv fn semer(mut j: Jeu) {
     allecher(mut j)
 }
 
-/// De quoi écraser un adversaire au bord de la route, d'un côté puis de l'autre.
+/// Ce qui est dur reste à cette distance du bord de la route.
+const RETRAIT: f64 = 5.0
+
+/// De quoi écraser un adversaire, à l'écart de la route : peu, et jamais à l'extérieur d'un virage, là où l'on sort en dérapant.
 priv fn border(mut j: Jeu, mut s: Semis) {
     let t = j.carte
     let n = j.terrains[t].nb_route
@@ -400,15 +403,17 @@ priv fn border(mut j: Jeu, mut s: Semis) {
         let nom = j.livre.circuits[t].obstacles[std.f64.floor(terrain.tirer(mut s.b) * sortes.to_f64()).to_u64()]
         let p = point_route(j, i.to_f64())
         let c = cap_route(j, i.to_f64())
-        let e = cote * (LARGE + (if nom == MURET { 2.0 } else if nom == CONTENEUR { 3.2 } else { 3.6 }))
+        let tourne = calcul.replier(cap_route(j, i.to_f64() + 8.0) - cap_route(j, i.to_f64() - 16.0))
+        if std.f64.abs(tourne) > 0.2 { cote = -calcul.signe(tourne) }
+        let e = cote * (LARGE + RETRAIT + terrain.tirer(mut s.b) * 3.0)
         let x = p.x + std.f64.sin(c) * e
         let z = p.z + std.f64.cos(c) * e
         let pose = if nom == ROCHER { terrain.tirer(mut s.b) * 3.0 } else { c + (terrain.tirer(mut s.b) * 2.0 - 1.0) * 0.15 }
-        if semer_un(mut j, s, nom, x, z, LARGE + 1.2, pose, 0.0) {
+        if semer_un(mut j, s, nom, x, z, LARGE + RETRAIT - 0.5, pose, 0.0) {
             s.durs[s.nb_durs] = solides.Zombie { x, z, debout: 0.0 }
             s.nb_durs += 1
         }
-        i += 11 + std.f64.floor(terrain.tirer(mut s.b) * 7.0).to_u64()
+        i += 32 + std.f64.floor(terrain.tirer(mut s.b) * 16.0).to_u64()
         cote = -cote
     }
 }

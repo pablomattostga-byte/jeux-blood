@@ -22,7 +22,7 @@ function paysage() {
   if (vu) { for (const x of decor) scene.add(x); caches[0] = decor[0]; semis = vu.semis; vuX = 1e9; }
   else { terrasser(); inonder(); daller(); semer(); decors.set(carte, { decor, semis }); }
   signaler();
-  modeles.rocher.teintes = [0, 1, 2].map(k => new THREE.Color(carte.sol[k]).multiplyScalar(0.95 + k * 0.12));
+  modeles.rocher.teintes = [0, 1, 2].map(k => new THREE.Color(carte.roche ?? carte.sol[k]).multiplyScalar(0.95 + k * 0.12));
   modeles.arbre.changer(PLANTES[carte.plante]);
 }
 function terrasser() { // le sol
@@ -416,7 +416,7 @@ for (const [nom, t] of Object.entries(TYPES)) {
   modeles[nom] = deuxFinesses(fin => f(fin, t), 200, net, rayon, 420, nom === 'arbre' ? sec({ translucide: 0.9 }) : undefined);
 }
 const FACADES = ['#ffffff', '#d9a58c', '#c9c0a8', '#a9b7c4', '#e6d3b0', '#b9a3a0'].map(c => new THREE.Color(c)); for (const nom of ['immeuble', 'tour', 'boutique']) modeles[nom].teintes = FACADES;
-modeles.pavillon.teintes = ['#f4efe2', '#b4cad6', '#ecca8c', '#b7c995', '#e0a68c', '#c3b2c9'].map(c => new THREE.Color(c)); modeles.conteneur.teintes = ['#a8492f', '#3f6a8c', '#5d7a4a', '#c0761f', '#26394d', '#7a4f74'].map(c => new THREE.Color(c));
+modeles.pavillon.teintes = ['#f4efe2', '#b4cad6', '#ecca8c', '#b7c995', '#e0a68c', '#c3b2c9'].map(c => new THREE.Color(c)); modeles.conteneur.teintes = ['#a8492f', '#3f6a8c', '#5d7a4a', '#c0761f', '#d8b43a', '#7a4f74'].map(c => new THREE.Color(c));
 modeles.garee.teintes = ['#b04a3a', '#4f7f9c', '#d8d2c4', '#5f7a55', '#c9a24f', '#55535c'].map(c => new THREE.Color(c));
 for (const m of [modeles.pavillon, modeles.conteneur, modeles.gradin, modeles.rocher, modeles.immeuble, modeles.tour, modeles.boutique, modeles.hangar, modeles.tremplin, modeles.envol, modeles.bocage, modeles.falaise, modeles.palissade]) m.simple.castShadow = true;
 const TEMPS = new THREE.Color('#fff'), SOIN = new THREE.Color(0.22, 1, 1.1); modeles.sablier.teintes = [TEMPS]; // l'or du sablier passe au vert en Survie, où il répare

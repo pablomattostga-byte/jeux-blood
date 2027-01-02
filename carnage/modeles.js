@@ -103,6 +103,8 @@ export const brasColosse = () => deux(s => lier([ // au repère de l'épaule
 
 // ---------- Plantes ----------
 const rocher = (x, y, z, r, k, c, n = 8, m = 5) => boule(x, y, z, r, r * 0.72, r * 0.86, c, { n, m, creux: (b, a) => 0.82 + 0.34 * alea(Math.round(b * 2.2) * 7 + Math.round(a * 2.5) * 13 + k) });
+// un jalon à bandes orange et blanches, planté sur ce qui est dur près de la route : on le voit venir de loin, des deux côtés
+const jalon = (x, z, y) => [pave([0.14, 3.6, 0.14, x, y + 0.9, z, '#3a3532'], 0), suite(4, i => pave([0.2, 0.42, 0.95, x, y + 1.25 + i * 0.42, z, i % 2 ? '#fff6e2' : '#ff6a1f'], 0))];
 export const PLANTES = {
   cactus: fin => { // un saguaro cannelé, trois bras et une fleur
     const cote = (l, n) => tube(l, '#6f8f4a', { n: fin ? n : n / 2, lisse: fin ? 2 : 1, creux: fin ? a => 1 + 0.11 * cos(a * n / 2) : undefined, teint: (i, j) => fin && j % 2 ? '#4f6c34' : '#7f9f56' });
@@ -200,9 +202,9 @@ export const OBJETS = {
   muret: fin => { // un séparateur de voies, cinq mètres, à larges bandes rouges et blanches sur un pied noir : il se voit sur le sel comme sur le bitume
     const P = [[0.45, -0.6], [0.45, 0.25], [0.2, 0.55], [0.14, 1.3], [-0.14, 1.3], [-0.2, 0.55], [-0.45, 0.25], [-0.45, -0.6]], L = suite(6, i => -2.5 + i);
     return [nappe(L.map(x => P.map(([z, y]) => [x, y, z])), '#aaa59c', { teint: (i, j) => j < 1 || j > 6 ? '#26211f' : i % 2 ? '#f2ead8' : '#e2481c' }), deux(s => nappe([P.slice(0, 4).map(([z, y]) => [s * 2.5, y, z]), P.slice(4).reverse().map(([z, y]) => [s * 2.5, y, z])], '#8d8880', { envers: s < 0 })),
-      fin && [pave([0.35, 0.16, 0.3, -1.3, 1.34, 0, '#3a3532']), boule(1.7, 1.4, 0, 0.12, 0.12, 0.12, '#ffb02e', { n: 8, m: 5 })]];
+      jalon(0, 0, 1.2), fin && [pave([0.35, 0.16, 0.3, -1.3, 1.34, 0, '#3a3532']), boule(1.7, 1.4, 0, 0.12, 0.12, 0.12, '#ffb02e', { n: 8, m: 5 })]];
   },
-  rocher: fin => [rocher(0, 0.55, 0, 2.35, 3, '#ffffff', fin ? 15 : 8, fin ? 10 : 5), rocher(1.5, 0.1, 1.2, 1.05, 8, '#dcd6d0', fin ? 10 : 6, fin ? 7 : 4), rocher(-1.3, 0, -1.3, 0.9, 5, '#e8e2da', fin ? 9 : 5, fin ? 6 : 4)],
+  rocher: fin => [rocher(0, 0.55, 0, 2.35, 3, '#ffffff', fin ? 15 : 8, fin ? 10 : 5), rocher(1.5, 0.1, 1.2, 1.05, 8, '#dcd6d0', fin ? 10 : 6, fin ? 7 : 4), rocher(-1.3, 0, -1.3, 0.9, 5, '#e8e2da', fin ? 9 : 5, fin ? 6 : 4), jalon(0, 0, 1.2)],
   conteneur: fin => { // neuf mètres de tôle ondulée ; sa couleur change d'un exemplaire à l'autre
     const r = fin ? 0.04 : 0, o = [pave([8.9, 2.5, 2.3, 0, 1.3, 0, '#d9d4cc'], 0), deux(s => deux(t => [pave([0.2, 2.8, 0.2, s * 4.4, 1.2, t * 1.15, '#b8b2a8'], r), pave([9, 0.18, 0.16, 0, 1.3 + s * 1.28, t * 1.17, '#b8b2a8'], r)])), deux(s => deux(t => pave([0.06, 2.2, 0.06, 4.5, 1.3, s * (0.15 + 0.35 * (t > 0)), '#8f8a82'], 0)))];
     if (fin) o.push(suite(20, i => deux(s => pave([0.2, 2.4, 0.08, -4 + i * 0.42, 1.3, s * 1.17, i % 2 ? '#cfc9c0' : '#e2ddd5'], 0))), deux(s => pave([0.1, 2.2, 1, -4.5, 1.3, s * 0.55, '#c9c3ba'])));
