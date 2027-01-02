@@ -41,6 +41,7 @@ export const REGLAGES = {
     entendre: [40, 0, 120, 5, 'Distance où on les entend (m)'],
   },
   'Pouvoir de la voiture': {
+    blindageRivaux: [30, 0, 100, 5, 'Rivaux : solidité en plus par difficulté (%)'],
     armureRage: [80, 0, 100, 5, 'Rage : dégâts absorbés (%)'],
     coupRage: [3, 1, 6, 0.5, 'Rage : force de tes coups (×)'],
     scoreSpecial: [10000, 1000, 60000, 1000, 'Score à faire pour le charger'],

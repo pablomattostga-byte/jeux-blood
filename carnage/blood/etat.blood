@@ -215,6 +215,7 @@ pub struct Reglages {
     pub masse_cible: f64
     pub solidite: f64
     /// Ce que la Rage absorbe des dégâts reçus, en pour cent.
+    pub blindage_rivaux: f64
     pub armure_rage: f64
     pub coup_rage: f64
     pub ecrasement: f64
@@ -454,6 +455,8 @@ pub struct Livre {
     pub departs: [f64; 4]
     pub allures: [f64; 4]
     pub renfort: [f64; 4]
+    /// Par niveau, ce qui multiplie la solidité du fuyard.
+    pub fuyard: [f64; 4]
     /// Par palier, de 0 à 9 : agressivité, allure, solidité, brutalité, dégâts.
     pub durete: [f64; 50]
     pub chef_des: f64

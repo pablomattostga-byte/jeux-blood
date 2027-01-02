@@ -314,13 +314,18 @@ priv fn casser(mut j: Jeu, i: u64, avant: f64, de: Option<solides.Vec3>) {
     if avant > 0.25 && vie <= 0.25 && vie > 0.0 { perdre(mut j, i, de) }
 }
 
+/// Le fuyard a la vie dure, surtout aux niveaux durs.
+priv fn endurance(j: Jeu, i: u64) -> f64 { if i.to_f64() == j.partie.proie && !grand(j, i) { 1.6 * j.livre.fuyard[j.progres.niveau.to_u64()] } else { 1.0 } }
+
+/// Ni un chef, ni le fuyard des niveaux durs, ne partent d'un seul coup.
+priv fn coriace(j: Jeu, i: u64) -> bool { grand(j, i) || endurance(j, i) > 1.6 }
+
 /// Les zombies, les murs et les autres ne font que l'affaiblir : elle fume et se traîne, mais c'est à moi de l'achever.
 priv fn blesser(mut j: Jeu, i: u64, degats: f64) {
     if j.autos[i].morte != 0.0 { return }
     let avant = j.autos[i].vie
     let recus = degats * bouclier(mut j, i)
-    let proie = if i.to_f64() == j.partie.proie && !grand(j, i) { 1.6 } else { 1.0 }
-    j.autos[i].vie -= recus / (j.r.solidite * j.solidite * j.autos[i].f.solidite * proie) * (if j.autos[i].c.haut.y < 0.3 { j.r.acharnement } else { 1.0 })
+    j.autos[i].vie -= recus / (j.r.solidite * j.solidite * j.autos[i].f.solidite * endurance(j, i)) * (if j.autos[i].c.haut.y < 0.3 { j.r.acharnement } else { 1.0 })
     let plancher = if grand(j, i) || j.autos[i].rival != 0.0 { std.f64.max(1.0, j.r.achever) } else { j.r.achever } // même à zéro, un chef et mon rival ne partent que de ma main
     if par_moi(j, i) { j.autos[i].affront += avant - j.autos[i].vie } else if i != MOI && plancher > 0.0 {
         j.autos[i].vie = std.f64.max(j.autos[i].vie, std.f64.min(avant, plancher / 100.0))

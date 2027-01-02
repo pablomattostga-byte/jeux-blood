@@ -54,6 +54,8 @@ priv fn mettre_en_scene(mut j: Jeu, scene: u32, graine: u32) {
         35 => chasser_le_chef(mut j)
         36 => s_accrocher(mut j)
         37 => refaire_un_mega(mut j)
+        38 => s_acharner_sur_le_fuyard(mut j)
+        39 => s_equiper(mut j)
         _ => assert false
     }
 }
@@ -115,6 +117,7 @@ priv fn preparer(mut j: Jeu, graine: u32) {
     j.livre.survie = [2.0, 2.0, 2.0, 2.0, 1.5]
     j.livre.departs = [1.0; 4]
     j.livre.allures = [1.0; 4]
+    j.livre.fuyard = [1.0; 4]
     j.progres.ouverts[0] = 0.0
     for v in 0..14 { j.progres.peintures[v] = AUCUN }
     j.progres.rival = AUCUN
@@ -1235,5 +1238,62 @@ priv fn larguer_une_caisse(mut j: Jeu) {
         assert j.dedans.caisse == L_ATTEND
         assert (j.autos[i].vie > 0.3) == (tour < 2) && (t > 30.0) == (tour == 2) // sans personne, elle s'en va
         j.m.corps[corps_de(i)].p = vec(200.0, 1.0, 200.0)
+    }
+}
+
+test "le fuyard tient mieux aux niveaux durs, mais le moindre coup lui coûte toujours de la vie" {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(38, 11) }
+}
+
+priv fn s_acharner_sur_le_fuyard(mut j: Jeu) {
+    let i: u64 = 2
+    j.r.solidite = 60.0
+    j.r.acharnement = 1.0
+    j.solidite = 1.0
+    j.autos[i].f.solidite = 1.0
+    j.autos[i].f.caractere = FROUSSARD // un chef, lui, n'est pas un fuyard
+    j.livre.fuyard = [1.0, 1.0, 2.0, 4.0]
+    j.partie.mission = FUITE
+    j.partie.proie = i.to_f64()
+    let pertes: [f64; 4] = [0.0; 4]
+    for n in 0..4 {
+        j.progres.niveau = n.to_f64()
+        j.autos[i].vie = 1.0
+        j.autos[i].morte = 0.0
+        blesser(mut j, i, 6.0)
+        pertes[n] = 1.0 - j.autos[i].vie
+        assert pertes[n] > 0.0
+    }
+    assert std.f64.abs(pertes[1] - pertes[0]) < 0.000001
+    assert std.f64.abs(pertes[2] * 2.0 - pertes[0]) < 0.000001
+    assert std.f64.abs(pertes[3] * 4.0 - pertes[0]) < 0.000001
+    for n in 0..4 { // écrasé d'un bond : fini aux deux premiers niveaux, entamé d'un tiers aux deux autres
+        j.progres.niveau = n.to_f64()
+        j.autos[i].vie = 1.0
+        j.autos[i].morte = 0.0
+        aplatir(mut j, i)
+        assert if n < 2 { j.autos[i].morte != 0.0 } else { std.f64.abs(j.autos[i].vie - 0.65) < 0.000001 }
+    }
+}
+
+test "un cran de blindage par difficulté : plus c'est dur, plus un rival résiste ; sa fiche d'origine ne bouge pas" (seed: u64, mut random: std.Tape) {
+    let aucun: Vec<Jeu> = []
+    assert carnage_scene(mut aucun, 0, 0) == 0
+    provide { Scenes } { assert rejouer(39, au_hasard(mut random)) }
+}
+
+priv fn s_equiper(mut j: Jeu) {
+    j.r.blindage_rivaux = tirage(mut j) * 100.0
+    let f = j.livre.rivaux[0].clone()
+    f.solidite = 0.5 + tirage(mut j)
+    let avant = f.solidite
+    for n in 0..4 {
+        j.progres.niveau = n.to_f64()
+        let g = blinder(j, f)
+        assert g.niveaux[BLINDAGE] == n.to_f64() && f.solidite == avant
+        assert g.solidite >= avant && (n > 0 || g.solidite == avant)
+        assert std.f64.abs(g.solidite - avant * (1.0 + j.r.blindage_rivaux / 100.0 * n.to_f64())) < 0.000001
     }
 }

@@ -164,7 +164,7 @@ function vetir(v) { // les tôles et les roues du véhicule que les règles vien
   const p = v.profil, [l, , e] = p.caisse, [k1 = 1, k2 = 1, l1 = 1, l2 = 1] = GROSSEUR[p.modele] ?? [];
   for (const t of [...v.toles.splice(0), ...v.lueurs?.splice(0) ?? []]) { v.auto.remove(t); t.geometry.dispose(); t.material.dispose(); }
   const tole = pieces => { const t = new THREE.Mesh(modele(pieces, true), peinture()); t.castShadow = t.receiveShadow = true; v.auto.add(t); v.toles.push(t); return t; };
-  tole(voiture(p, p.niveaux ?? { parechocs: 2, moteur: 2, blindage: 1 }, v === moi ? 1 : 0));
+  tole(voiture(p, p.niveaux, v === moi ? 1 : 0));
   v.marteau = p.modele === 'enclume' ? tole(marteau(p.couleur)) : null;
   const luire = (pieces, o) => { const t = new THREE.Mesh(modele(pieces), new THREE.MeshBasicMaterial(o)); v.auto.add(t); v.lueurs.push(t); return t; };
   v.lueurs = []; v.arcs = v === moi && p.modele === 'anguille' ? [1, 2, 3].map(i => { const a = luire(eclair(i * 20)); a.userData.k = i / 3; return a; }) : [];

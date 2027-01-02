@@ -56,7 +56,7 @@ class Voiture {
     for (const k of ['vitesse', 'acceleration', 'direction', 'frein', 'adherence', 'roulis', 'controle', 'courbe', 'angle', 'charge', 'turbo']) p[k] = f.profil[k];
     Object.defineProperty(p, 'masse', { get: () => f.profil.masse, enumerable: true }); // le pouvoir « Poids lourd » la change en route
     if (f.metal >= 0) p.metal = f.metal;
-    if (!rival) p.niveaux = Object.fromEntries(PIECES.map((k, i) => [k, f.niveaux[i]])); else delete p.niveaux;
+    p.niveaux = rival ? { parechocs: 2, moteur: 2, blindage: f.niveaux[2] } : Object.fromEntries(PIECES.map((k, i) => [k, f.niveaux[i]]));
     if (chef) p.caractere = 'chef';
     if (this.a.rival) p.surnom = SURNOMS[nom];
     this.profil = p; if (this.rang) this.type = p;

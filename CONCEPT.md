@@ -61,6 +61,10 @@ Moche, mais pas mou : caméra, secousses et son des chocs existent en version si
 
 **Invités, à sa demande :** sur Les Dunes, `invites: 2` ajoute sur la grille deux voitures d'un palier plus haut. Pas en mission.
 
+**L'Enfer, à sa demande :** très très dur, une victoire sur dix au plus, mais toujours possible : aucun coup bien placé n'est sans effet. Ne pas l'adoucir parce qu'un essai échoue.
+
+**Rivaux passés par l'atelier, à sa demande :** un cran de blindage par difficulté (`blinder`), visible sur la carrosserie ; chacun vaut `blindageRivaux` % de solidité en plus. Les chefs sont déjà au maximum. Le fuyard résiste encore plus (`fuyard` dans `NIVEAUX`), et en Difficile et en Enfer aucun pouvoir ne le détruit d'un seul coup (`coriace`).
+
 **Rival attitré, à sa demande :** hors mission, le rival que tu as le plus abîmé et laissé filer revient (`designer`, `affuter` dans `carriere.js`) : repeint en noir, marqué des pièces perdues, plus solide et plus rapide à chaque fuite (force 1 à 5), avec un surnom et une prime. Il ne meurt que de ta main.
 
 **Défis, à sa demande :** trois par circuit (`DEFIS` dans `monde.js`), des crédits chacun (`creditDefi`) ; les trois donnent une peinture (`PEINTURES`). Bouton « Défis » au garage.

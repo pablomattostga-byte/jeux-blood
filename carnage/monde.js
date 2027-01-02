@@ -76,10 +76,10 @@ export const CARACTERES = {
 
 // La difficulté : un palier de 0 à 9 = le circuit (0 à 3) + 2 × le niveau choisi (0 à 3). « des » (rivaux, zombies) : le palier où ils arrivent.
 // Gagner la course d'un circuit ouvre sa mission et le même circuit au niveau au-dessus ; réussir la mission ouvre le circuit suivant. gain : ce que valent les crédits ;
-// depart : la part du temps de départ ; allure et coureurs : combien de fois plus vite vont ceux qui font la course, et combien s'y ajoutent ; survie : combien de fois plus de tours.
+// depart : la part du temps de départ ; allure et coureurs : combien de fois plus vite vont ceux qui font la course, et combien s'y ajoutent ; survie : combien de fois plus de tours ; fuyard : combien de fois plus il résiste, en plus de son blindage.
 export const NIVEAUX = [
-  { nom: 'Facile', gain: 1, depart: 1, allure: 1, coureurs: 0, survie: 1.3 }, { nom: 'Normal', gain: 1.4, depart: 1, allure: 1, coureurs: 0, survie: 1.6 },
-  { nom: 'Difficile', gain: 2, depart: 0.8, allure: 1.08, coureurs: 1, survie: 2 }, { nom: 'Enfer', gain: 3, depart: 0.7, allure: 1.15, coureurs: 2, survie: 2 },
+  { nom: 'Facile', gain: 1, depart: 1, allure: 1, coureurs: 0, survie: 1.3, fuyard: 1 }, { nom: 'Normal', gain: 1.4, depart: 1, allure: 1, coureurs: 0, survie: 1.6, fuyard: 1 },
+  { nom: 'Difficile', gain: 2, depart: 0.8, allure: 1.08, coureurs: 1, survie: 2, fuyard: 1.9 }, { nom: 'Enfer', gain: 3, depart: 0.7, allure: 1.15, coureurs: 2, survie: 2, fuyard: 5.5 },
 ];
 export const DURETE = { // par palier : ce qui multiplie les réglages
   agressivite: [0.35, 0.55, 0.75, 0.9, 1, 1.15, 1.3, 1.45, 1.6, 1.7],

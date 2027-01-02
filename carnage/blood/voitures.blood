@@ -193,6 +193,14 @@ priv fn jouer(mut j: Jeu, i: u64, role: f64, f: Fiche) {
 
 priv fn origine(j: Jeu, i: u64) -> Fiche { if i == CHEF { du_chef(j, 0.0) } else { j.livre.rivaux[i - 2].clone() } }
 
+/// Eux aussi passent à l'atelier : un cran de blindage par difficulté. Un chef y est déjà passé.
+pub fn blinder(j: Jeu, f: Fiche) -> Fiche {
+    let g = f.clone()
+    g.niveaux[BLINDAGE] = j.progres.niveau
+    g.solidite = f.solidite * (1.0 + j.r.blindage_rivaux / 100.0 * j.progres.niveau)
+    g
+}
+
 priv fn mastodonte(j: Jeu) -> u64 {
     for k in 0..14 { if j.livre.vehicules[k].special == (PIETINEMENT - PROPRES).to_f64() { return k } }
     0
@@ -215,6 +223,7 @@ priv fn recruter(mut j: Jeu) {
     j.solidite = j.livre.durete[20 + rang]
     j.brutalite = j.livre.durete[30 + rang]
     j.degats = j.livre.durete[40 + rang]
+    let cran = j.progres.niveau * (1.0 + j.r.blindage_rivaux / 1000.0) // le curseur bougé, on les rhabille
     for i in 1..TROUPE {
         let k = if !arene { AUCUN } else if i == CHEF { 0.0 } else if i >= TROUPE - 3 { (i + 4 - TROUPE).to_f64() } else { AUCUN }
         j.autos[i].rival = 0.0
@@ -233,9 +242,9 @@ priv fn recruter(mut j: Jeu) {
             jouer(mut j, i, 200.0 + q, du_chef(j, q))
         } else if rival != AUCUN && rival == j.livre.rivaux[i - 2].nom && rival != mien {
             j.autos[i].rival = j.progres.force
-            jouer(mut j, i, 300.0 + j.progres.force, affuter(j.livre.rivaux[i - 2], j.progres.force))
+            jouer(mut j, i, 300.0 + j.progres.force * 10.0 + cran, affuter(blinder(j, j.livre.rivaux[i - 2]), j.progres.force))
         } else {
-            jouer(mut j, i, 0.0, origine(j, i))
+            jouer(mut j, i, cran, blinder(j, origine(j, i)))
         }
         let des = if i != CHEF { j.autos[i].f.des } else if mission == TETE { 0.0 } else { j.livre.chef_des }
         let absente = if boss { true } else if arene { k == AUCUN } else { j.autos[i].rival == 0.0 && p < des || j.autos[i].f.nom == mien }

@@ -102,7 +102,7 @@ priv fn visee(mien: bool, a: u64) -> bool { mien == (a != MOI) }
 priv fn aplatir(mut j: Jeu, a: u64) {
     j.autos[a].heurte = j.heure
     for _ in 0..8 { bosseler(mut j, a, plus(lieu(j, a), vec(hasard(mut j, 2.0), 1.0, hasard(mut j, 1.0))), 20.0) }
-    if grand(j, a) {
+    if coriace(j, a) {
         entamer(mut j, a, 0.35)
         return
     }
@@ -113,8 +113,8 @@ priv fn aplatir(mut j: Jeu, a: u64) {
     j.autos[a].c.prevue = elan(j, a)
 }
 
-/// Un chef ne part pas d'un seul coup : il perd une part de sa solidité.
-priv fn entamer(mut j: Jeu, a: u64, part: f64) { blesser(mut j, a, j.r.solidite * j.solidite * j.autos[a].f.solidite * part) }
+/// Qui est coriace ne part pas d'un seul coup : il perd une part de sa solidité.
+priv fn entamer(mut j: Jeu, a: u64, part: f64) { blesser(mut j, a, j.r.solidite * j.solidite * j.autos[a].f.solidite * endurance(j, a) * part) }
 
 /// Un chef en perd une part ; les autres, des dégâts comptés.
 priv fn meurtrir(mut j: Jeu, a: u64, part: f64, degats: f64) { if grand(j, a) { entamer(mut j, a, part) } else { blesser(mut j, a, degats) } }
@@ -500,7 +500,7 @@ priv fn trancher(mut j: Jeu, i: u64, dt: f64) {
         let s = calcul.signe(d.z)
         let w = j.m.corps[corps_de(i)].w
         for _ in 0..5 { bosseler(mut j, a, lieu(j, a), 22.0) }
-        if grand(j, a) { entamer(mut j, a, 0.25) } else {
+        if coriace(j, a) { entamer(mut j, a, 0.25) } else {
             j.autos[a].tranchee = 1.0
             exploser(mut j, a)
         }
