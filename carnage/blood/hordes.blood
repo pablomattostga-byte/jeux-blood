@@ -122,6 +122,17 @@ priv fn deplacer_horde(mut j: Jeu) {
     j.horde.y = 0.0
     j.horde.large = 6.0
     j.horde.reste = 9.0
+    let nid = nid_en_vue(j)
+    if nid != AUCUN && j.partie.mission != BOSS { // ils sortent du nid, surtout si je quitte la route pour lui
+        let o = j.objets[nid.to_u64()]
+        let loin = std.f64.hypot(o.x - p.x, o.z - p.z)
+        if loin > 45.0 && chance(mut j, if loin_route(j, p.x, p.z) > 14.0 { 0.9 } else { 0.2 }) {
+            j.horde.x = o.x
+            j.horde.z = o.z
+            j.horde.large = 11.0
+            return
+        }
+    }
     if bons > 0.0 && chance(mut j, 0.5) {
         let choisi = std.f64.floor(tirage(mut j) * bons)
         for n in 0..j.nb_objets {

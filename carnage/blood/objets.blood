@@ -179,7 +179,8 @@ priv fn apprendre_casse(mut j: Jeu, k: u64, autre: u64) {
         percer(mut j)
         casse = 0.1
     }
-    if j.objets[k].nom == NID && autre == corps_de(MOI) && norme(u) >= casse && j.objets[k].meche == 0.0 { percer(mut j) } // elle passe au travers
+    if j.objets[k].nom == NID && autre != corps_de(MOI) { return } // les rivaux ne me le prennent pas
+    if j.objets[k].nom == NID && norme(u) >= casse && j.objets[k].meche == 0.0 { percer(mut j) } // elle passe au travers
     let w = j.m.corps[j.objets[k].corps.to_u64()].v
     if norme(moins(u, w)) < casse || j.objets[k].meche != 0.0 { return }
     let i = if autre >= 1 && autre <= TROUPE && j.autos[autre - 1].absente == 0.0 { autre - 1 } else { TROUPE }
